@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import styles from "./WorkspaceShell.module.css";
 
-export type WorkspaceView = "overview" | "mapping" | "canvas" | "library" | "history" | "research" | "guide";
+export type WorkspaceView = "overview" | "mapping" | "canvas" | "library" | "versions" | "history" | "research" | "guide";
 const labels: Record<WorkspaceView, string> = {
   overview: "Overview",
   mapping: "Analysis",
   canvas: "BPMN Canvas",
   library: "BPMN Library",
+  versions: "Version History",
   history: "History",
   research: "Research",
   guide: "Guide",
@@ -18,6 +19,7 @@ const paths: Record<WorkspaceView, string> = {
   mapping: "M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h5",
   canvas: "M3 8h6v8H3z M15 8h6v8h-6z M9 12h6",
   library: "M4 4h4v16H4z M10 4h4v16h-4z M17 5l3 14",
+  versions: "M7 4v16 M7 8h10 M7 16h10 M17 8a2 2 0 1 0 0.01 0 M17 16a2 2 0 1 0 0.01 0 M7 4a2 2 0 1 0 0.01 0",
   history: "M3 4v5h5 M3 9a9 9 0 1 1 1 9 M12 7v5l3 2",
   research: "M8 3h8 M10 3v6L5 18q-1 3 2 3h10q3 0 2-3l-5-9V3 M8 15h8",
   guide: "M4 4h5q3 0 3 3q0-3 3-3h5v15h-5q-3 0-3 2q0-2-3-2H4z M12 7v14",
@@ -154,6 +156,7 @@ export function WorkspaceShell({
           {button("mapping")}
           {button("canvas")}
           {button("library")}
+          {button("versions")}
           {button("history")}
           <div className={styles.secondary}>
             {research && (

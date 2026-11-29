@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "CompareDailyProgress",
+      "expected": [
+        {
+          "file": "app/api/daily-progress/route.ts",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "DailyProgressChanged",
+      "expected": [
+        {
+          "file": "app/api/daily-progress/route.ts",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "KeepDailyProgress",
+      "expected": [
+        {
+          "file": "app/api/daily-progress/route.ts",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "PrepareProgressOutcome",
+      "expected": [
+        {
+          "file": "app/api/daily-progress/route.ts",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

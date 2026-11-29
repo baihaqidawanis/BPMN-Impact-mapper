@@ -148,7 +148,31 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		if err := validateRoutingPlanWithContext(s.Bundle.ProcessContext, changeMap[planKey(p.ChangeType, p.ElementID, "", "")], p); err != nil {
 			out = append(out, err.Error())
 		}
+		out = append(out, clientRetryLoopPolishIssues(s.Bundle.ProcessContext, p)...)
+		out = append(out, serverSwitchPolishIssues(s.Bundle.ProcessContext, p)...)
+		out = append(out, crossRequestNFCPolishIssues(s.Bundle.ProcessContext, p, headContracts)...)
 		return cleanStrings(out)
+	}
+	evalFieldHits := func(p FilePlan) int {
+		rel := append([]ProposalContract(nil), headContracts...)
+		rel = append(rel, schemaFactContractsForPlan(s.Bundle.ProcessContext, p, schemaFacts)...)
+		hits := 0
+		for _, field := range []string{p.CurrentBehavior, p.DesignRationale} {
+			if field == "" {
+				continue
+			}
+			probe := FilePlan{File: p.File, Layer: p.Layer, Action: p.Action, CurrentBehavior: field}
+			hits += len(migrationPrerequisiteIssuesWithRelated(s.Bundle, []FilePlan{probe}, rel))
+		}
+		for _, step := range p.ProposedChanges {
+			probe := FilePlan{File: p.File, Layer: p.Layer, Action: p.Action, ProposedChanges: []string{step}}
+			hits += len(migrationPrerequisiteIssuesWithRelated(s.Bundle, []FilePlan{probe}, rel))
+		}
+		for _, step := range p.Steps {
+			probe := FilePlan{File: p.File, Layer: p.Layer, Action: p.Action, Steps: []string{step}}
+			hits += len(migrationPrerequisiteIssuesWithRelated(s.Bundle, []FilePlan{probe}, rel))
+		}
+		return hits
 	}
 	for idx, p := range s.Draft {
 		if ctx.Err() != nil {
@@ -167,8 +191,9 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		}
 		var matchedCand *Candidate
 		for ci := range ch.Candidates {
-			if ch.Candidates[ci].File == p.File && ch.Candidates[ci].Symbol == p.Symbol {
+			if ch.Candidates[ci].File == p.File && (ch.Candidates[ci].Symbol == p.Symbol || ch.Candidates[ci].Symbol == "") {
 				c := ch.Candidates[ci]
+				c.Symbol = p.Symbol
 				matchedCand = &c
 				break
 			}
@@ -176,7 +201,8 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		var matchedDec *CandidateDecision
 		for di := range s.Decisions {
 			d := s.Decisions[di]
-			if d.ChangeType == p.ChangeType && d.ElementID == p.ElementID && d.File == p.File && d.Symbol == p.Symbol && d.Verdict == VerdictRelevant {
+			if d.ChangeType == p.ChangeType && d.ElementID == p.ElementID && d.File == p.File && (d.Symbol == p.Symbol || d.Symbol == "") && d.Verdict == VerdictRelevant {
+				d.Symbol = p.Symbol
 				matchedDec = &d
 				break
 			}
@@ -189,35 +215,91 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		input := s.Bundle
 		input.Changes = []ChangeInput{singleChange}
 		input.ContextID, _ = ComputeContextID(input)
-		feedback := make([]string, 0, len(oldIssues)+1)
-		feedback = append(feedback, fmt.Sprintf("POST-BATCH DETERMINISTIC POLISH: keep action=%s on %s and preserve all valid branches, forward migration numbers, and acceptance checks from your draft while fixing ONLY the specific schema/source issues below (also remove any inaccurate claim in current_behavior or design_rationale that pre-change code already queries a non-zero-only ledger table):", p.Action, p.File))
-		feedback = append(feedback, oldIssues...)
-		childID := "polish-" + agentDigest([]any{id, idx, input.ContextID, oldIssues})[:44]
-		child, err := (AgentEngine{
-			Model:            e.Model,
-			Tools:            e.Tools,
-			Store:            e.Store,
-			InitialDecisions: []CandidateDecision{*matchedDec},
-			InitialFeedback:  feedback,
-			InitialDraft:     []FilePlan{p},
-			RelatedProposals: headContracts,
-			DeferReview:      true,
-			Budget:           AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
-		}).Run(ctx, childID, input)
-		s.Turns += child.Turns
-		if err != nil || !child.AwaitingCombinedReview || len(child.Draft) != 1 {
-			continue
+		bestPlan := p
+		bestIssues := oldIssues
+		bestHits := evalFieldHits(p)
+		oldHits := bestHits
+		for attempt := 0; attempt < 2 && len(bestIssues) > 0; attempt++ {
+			if ctx.Err() != nil {
+				return
+			}
+			feedback := make([]string, 0, len(bestIssues)+1)
+			if attempt == 0 {
+				feedback = append(feedback, fmt.Sprintf("POST-BATCH DETERMINISTIC POLISH: keep action=%s on %s and preserve all valid branches, forward migration numbers, and acceptance checks from your draft while fixing ONLY the specific issues below across summary, current_behavior, design_rationale, proposed_changes, steps, and acceptance_checks:", bestPlan.Action, bestPlan.File))
+			} else {
+				feedback = append(feedback, fmt.Sprintf("POST-BATCH DETERMINISTIC POLISH RETRY (previous draft was rejected because it still violated the checks below — DO NOT copy the old wording verbatim): keep action=%s on %s, and explicitly rewrite EVERY sentence in summary, current_behavior, design_rationale, proposed_changes, steps, and acceptance_checks that violates the issues below:", bestPlan.Action, bestPlan.File))
+			}
+			feedback = append(feedback, bestIssues...)
+			runPolish := func(polishInput EvidenceBundle, suffix string) (AgentSession, error) {
+				childID := "polish-" + agentDigest([]any{id, idx, attempt, suffix, polishInput.ContextID, bestIssues, bestHits})[:44]
+				return (AgentEngine{
+					Model:            e.Model,
+					Tools:            e.Tools,
+					Store:            e.Store,
+					InitialDecisions: []CandidateDecision{*matchedDec},
+					InitialFeedback:  feedback,
+					InitialDraft:     []FilePlan{bestPlan},
+					RelatedProposals: headContracts,
+					DeferReview:      true,
+					Budget:           AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
+				}).Run(ctx, childID, polishInput)
+			}
+			child, err := runPolish(input, "full")
+			s.Turns += child.Turns
+			if (err != nil || !child.AwaitingCombinedReview || len(child.Draft) != 1) && input.ProcessContext != nil {
+				// On larger BPMN graphs (e.g. Switch / NFC), the full before/after
+				// process context plus prior draft can exceed context budget during
+				// 1-file polish. Retry once without the redundant ProcessContext
+				// (the prior FilePlan, source evidence, and exact deterministic
+				// feedback are already present); evalIssues still validates the
+				// polished output against the full s.Bundle.ProcessContext.
+				compactInput := input
+				compactInput.ProcessContext = nil
+				compactInput.ContextID, _ = ComputeContextID(compactInput)
+				headContractsCompact := headContracts
+				if !hasEveryZeroDifference(s.Bundle.ProcessContext, singleChange) && !hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
+					headContractsCompact = nil
+				}
+				childID := "polish-" + agentDigest([]any{id, idx, attempt, "compact", compactInput.ContextID, bestIssues, bestHits})[:44]
+				child, err = (AgentEngine{
+					Model:            e.Model,
+					Tools:            e.Tools,
+					Store:            e.Store,
+					InitialDecisions: []CandidateDecision{*matchedDec},
+					InitialFeedback:  feedback,
+					InitialDraft:     []FilePlan{bestPlan},
+					RelatedProposals: headContractsCompact,
+					DeferReview:      true,
+					Budget:           AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
+				}).Run(ctx, childID, compactInput)
+				s.Turns += child.Turns
+			}
+			if err != nil || !child.AwaitingCombinedReview || len(child.Draft) != 1 {
+				break
+			}
+			if _, err := child.ChangePlan(); err != nil {
+				break
+			}
+			polished := child.Draft[0]
+			if polished.File != p.File || polished.Action != p.Action {
+				break
+			}
+			if polished.Symbol == "" && p.Symbol != "" {
+				polished.Symbol = p.Symbol
+			}
+			if polished.Symbol != p.Symbol {
+				break
+			}
+			newIssues := evalIssues(polished)
+			newHits := evalFieldHits(polished)
+			if len(newIssues) < len(bestIssues) || (len(newIssues) == len(bestIssues) && newHits < bestHits) {
+				bestPlan = polished
+				bestIssues = newIssues
+				bestHits = newHits
+			}
 		}
-		if _, err := child.ChangePlan(); err != nil {
-			continue
-		}
-		polished := child.Draft[0]
-		if polished.File != p.File || polished.Symbol != p.Symbol || polished.Action != p.Action {
-			continue
-		}
-		newIssues := evalIssues(polished)
-		if len(newIssues) < len(oldIssues) {
-			s.Draft[idx] = polished
+		if len(bestIssues) < len(oldIssues) || (len(bestIssues) == len(oldIssues) && bestHits < oldHits) {
+			s.Draft[idx] = bestPlan
 			s.Revisions++
 		}
 	}

@@ -348,7 +348,11 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 			return out, err
 		}
 	}
-	if len(input) > 24<<10 {
+	maxInputBytes := 24 << 10
+	if m.contextSize >= 32768 {
+		maxInputBytes = max(maxInputBytes, m.contextSize-m.maxOutput-4096)
+	}
+	if len(input) > maxInputBytes {
 		return out, fmt.Errorf("%w: use a smaller evidence bundle", planning.ErrAgentContextLimit)
 	}
 	schema, err := agentActionSchema(t.Role)

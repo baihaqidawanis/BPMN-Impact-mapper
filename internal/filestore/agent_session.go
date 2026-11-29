@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
@@ -19,6 +21,7 @@ import (
 type AgentSessionStore struct{ Root string }
 
 var agentSessionID = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+var topLevelSessionFile = regexp.MustCompile(`^[a-f0-9]{32}\.json$`)
 
 type agentEnvelope struct {
 	SHA256  string                `json:"sha256"`
@@ -176,4 +179,50 @@ func (store AgentSessionStore) Load(ctx context.Context, id string) (planning.Ag
 		return out, errors.New("agent checkpoint integrity mismatch")
 	}
 	return envelope.Session, nil
+}
+
+func (store AgentSessionStore) ListByAnalysis(ctx context.Context, analysisID string) ([]planning.StoredSession, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !validAnalysisID.MatchString(analysisID) {
+		return []planning.StoredSession{}, nil
+	}
+	root, err := filepath.Abs(store.Root)
+	if err != nil || store.Root == "" {
+		return nil, errors.New("session root required")
+	}
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return []planning.StoredSession{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []planning.StoredSession
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if entry.IsDir() || !topLevelSessionFile.MatchString(entry.Name()) {
+			continue
+		}
+		id := strings.TrimSuffix(entry.Name(), ".json")
+		session, err := store.Load(ctx, id)
+		if err != nil || session.Bundle.AnalysisID != analysisID {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, planning.StoredSession{Session: session, UpdatedAt: info.ModTime().UTC()})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].UpdatedAt.Equal(out[j].UpdatedAt) {
+			return out[i].UpdatedAt.After(out[j].UpdatedAt)
+		}
+		return out[i].Session.ID > out[j].Session.ID
+	})
+	return out, nil
 }

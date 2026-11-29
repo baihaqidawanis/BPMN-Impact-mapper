@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "CheckReceiptCorrection",
+      "expected": [
+        {
+          "file": "frontend/features/purchasing/goods-receipt-panel.tsx",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "ReceiptCorrectionAvailable",
+      "expected": [
+        {
+          "file": "frontend/features/purchasing/goods-receipt-panel.tsx",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "ShowReceiptCorrection",
+      "expected": [
+        {
+          "file": "frontend/features/purchasing/goods-receipt-panel.tsx",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

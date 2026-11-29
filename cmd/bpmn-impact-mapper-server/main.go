@@ -115,6 +115,7 @@ func run(arguments []string) error {
 	}
 	handler := api.Handler{
 		Library:        filestore.BPMNLibrary{Root: filepath.Join(root, "bpmn-library")},
+		Versions:       filestore.NewBPMNVersionStore(filepath.Join(root, "bpmn-versions")),
 		Agents:         agents,
 		Analyzer:       wiring.NewAnalyzerWithSemanticEmbedder(embedder),
 		Store:          filestore.ReportStore{Root: filepath.Join(root, "analyses")},

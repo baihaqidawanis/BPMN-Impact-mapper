@@ -56,6 +56,15 @@ func validateRoutingPlanWithContext(pc *domain.ProcessContext, change ChangeInpu
 	if plan.Action == domain.ActionNoAction || plan.Layer == "documentation" {
 		return nil
 	}
+	if err := validateClientRetryLoopRouting(pc, plan); err != nil {
+		return err
+	}
+	if err := validateServerSwitchRouting(pc, plan); err != nil {
+		return err
+	}
+	if err := validateCrossRequestNFCRouting(pc, plan); err != nil {
+		return err
+	}
 	perItem := hasEveryZeroDifference(pc, change)
 	if !perItem && len(change.BranchChanges) == 0 {
 		return nil

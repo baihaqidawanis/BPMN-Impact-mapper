@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -118,7 +119,7 @@ func Markdown(plan ChangePlan) []byte {
 	}
 	sort.Strings(files)
 	for i, file := range files {
-		actionTag := string(groups[file][0].Action)
+		actionTag := mergedGroupAction(groups[file])
 		if actionTag != "" {
 			fmt.Fprintf(&out, "### %d. `%s` (%s)\n\n", i+1, singleLine(file), actionTag)
 		} else {
@@ -232,9 +233,42 @@ func Markdown(plan ChangePlan) []byte {
 	return out.Bytes()
 }
 
+// mergedGroupAction selects the strongest action across all non-NO_ACTION
+// proposals targeting the same file so Markdown headings stay consistent with
+// JSON whenever a file mixes VERIFY and MODIFY/ADD/REMOVE proposals.
+func mergedGroupAction(items []FilePlan) string {
+	rank := map[string]int{
+		"ADD":       4,
+		"MODIFY":    3,
+		"REMOVE":    2,
+		"VERIFY":    1,
+		"NO_ACTION": 0,
+	}
+	best := ""
+	bestRank := -1
+	for _, item := range items {
+		act := string(item.Action)
+		if r, ok := rank[act]; ok {
+			if r > bestRank {
+				bestRank = r
+				best = act
+			}
+			continue
+		}
+		if act != "" && best == "" {
+			best = act
+		}
+	}
+	return best
+}
+
+var (
+	nonSQLFilePrefixRe = regexp.MustCompile(`(?i)^in\s+` + "`" + `?([^` + "`" + `,\s]+)` + "`" + `?,?\s+`)
+	migrationNumRe     = regexp.MustCompile(`\b0*(\d{3,})_[a-z0-9_]+\.(?:up|down)\.sql\b`)
+)
+
 func collectMarkdownPrerequisites(plan ChangePlan) []string {
-	var out []string
-	seen := map[string]bool{}
+	var raw []string
 	for _, p := range plan.Plans {
 		if p.Action == "NO_ACTION" {
 			continue
@@ -242,15 +276,90 @@ func collectMarkdownPrerequisites(plan ChangePlan) []string {
 		for _, step := range append(append([]string{}, p.ProposedChanges...), p.Steps...) {
 			low := strings.ToLower(step)
 			if strings.Contains(low, "forward migration") || strings.Contains(low, "new migration") || strings.Contains(low, "alter table") {
-				clean := singleLine(step)
-				if !seen[clean] {
-					seen[clean] = true
-					out = append(out, clean)
+				clean := cleanPrerequisiteStep(step)
+				if clean != "" {
+					raw = append(raw, clean)
 				}
 			}
 		}
 	}
+	if len(raw) == 0 {
+		return nil
+	}
+	// Deduplicate by normalized text, then collapse redundant bullets that target
+	// the same numbered migration (or generic unnumbered migration summaries when
+	// a concrete numbered forward migration is already present), keeping the most
+	// informative (rollback-aware, longest) phrasing.
+	byKey := map[string]string{}
+	var keyOrder []string
+	hasNumbered := false
+	for _, item := range raw {
+		numKey := ""
+		if m := migrationNumRe.FindStringSubmatch(strings.ToLower(item)); len(m) == 2 {
+			numKey = "mig:" + m[1]
+			hasNumbered = true
+		}
+		key := numKey
+		if key == "" {
+			key = "txt:" + normalizePrerequisiteKey(item)
+		}
+		prev, exists := byKey[key]
+		if !exists {
+			byKey[key] = item
+			keyOrder = append(keyOrder, key)
+			continue
+		}
+		if prerequisiteScore(item) > prerequisiteScore(prev) {
+			byKey[key] = item
+		}
+	}
+	var out []string
+	for _, key := range keyOrder {
+		item := byKey[key]
+		if hasNumbered && strings.HasPrefix(key, "txt:") && isGenericMigrationSummary(item) {
+			continue
+		}
+		out = append(out, item)
+	}
 	return out
+}
+
+func cleanPrerequisiteStep(step string) string {
+	clean := singleLine(step)
+	if m := nonSQLFilePrefixRe.FindStringSubmatchIndex(clean); len(m) == 4 {
+		path := strings.ToLower(clean[m[2]:m[3]])
+		if !strings.HasSuffix(path, ".sql") {
+			rest := strings.TrimSpace(clean[m[1]:])
+			if rest != "" {
+				runes := []rune(rest)
+				runes[0] = unicode.ToUpper(runes[0])
+				clean = string(runes)
+			}
+		}
+	}
+	return clean
+}
+
+func normalizePrerequisiteKey(s string) string {
+	replacer := strings.NewReplacer("`", "", "'", "", "\"", "")
+	return strings.ToLower(singleLine(replacer.Replace(s)))
+}
+
+func prerequisiteScore(s string) int {
+	low := strings.ToLower(s)
+	score := len(s)
+	if strings.Contains(low, "rollback") || strings.Contains(low, ".down.sql") {
+		score += 400
+	}
+	if strings.Contains(low, "remap") || strings.Contains(low, "block") || strings.Contains(low, "existing") {
+		score += 400
+	}
+	return score
+}
+
+func isGenericMigrationSummary(s string) bool {
+	low := strings.ToLower(s)
+	return len(s) < 120 && !strings.Contains(low, "rollback") && !strings.Contains(low, ".sql")
 }
 
 // isInternalRetryNoise hides internal model-retry and batch-diagnostic traces

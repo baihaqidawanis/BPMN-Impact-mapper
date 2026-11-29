@@ -135,7 +135,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	batchIndex := 0
 	for i, change := range original.Changes {
-		initial, reserve := e.seedCandidates(change.Candidates)
+		initial, reserve := e.seedCandidatesWithContext(s.Bundle.ProcessContext, change.Candidates)
 		batches := focusedSeedBatches(initial)
 		draftStart := len(s.Draft)
 		ultraSupplement := false
@@ -295,7 +295,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 				s.FocusedReview.BatchesNeedingReview++
 			}
 			s.FocusedReview.CandidatesProcessed += len(seeds)
-			if position == len(batches)-1 && len(reserve) > 0 && lightNeedsMoreSource(change.Candidates, s.Draft[draftStart:]) {
+			if position == len(batches)-1 && len(reserve) > 0 && lightNeedsMoreSourceWithContext(s.Bundle.ProcessContext, change.Candidates, s.Draft[draftStart:]) {
 				if e.UltraLight {
 					reserve = ultraLightReserve(initial, reserve, s.Draft[draftStart:])
 				}
@@ -336,6 +336,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 			return pause("Focused plan correction interrupted; prepared drafts are preserved.", revisionErr)
 		}
 		if revised {
+			e.polishDeterministicPlanIssues(ctx, id+"-postrev", &s)
 			review, turns, err = auditor.reviewCombinedPlan(ctx, id+"-revised", s)
 			s.Turns += turns
 		}
@@ -352,7 +353,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 					plans = append(plans, plan)
 				}
 			}
-			if lightNeedsMoreSource(change.Candidates, plans) {
+			if lightNeedsMoreSourceWithContext(s.Bundle.ProcessContext, change.Candidates, plans) {
 				issues = append(issues, fmt.Sprintf("Ultra Light left source coverage unresolved for %s/%s. Consider reviewing the remaining mapped candidates.", change.ChangeType, change.ElementID))
 			}
 		}

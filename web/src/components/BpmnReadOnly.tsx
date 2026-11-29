@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
+import { showExclusiveGatewayMarkers } from "@/lib/bpmnGatewayMarkers";
 import styles from "./BpmnLibrary.module.css";
 
 export function BpmnReadOnly({xml,onSelect}:{xml:string;onSelect:(id:string)=>void}) {
@@ -22,7 +23,7 @@ export function BpmnReadOnly({xml,onSelect}:{xml:string;onSelect:(id:string)=>vo
         ]);
         if(disposed || !container.current)return;
         instance=new Viewer({container:container.current,additionalModules:[TokenSimulationViewerModule]});viewer.current=instance;
-        await instance.importXML(xml);if(disposed)return;
+        await instance.importXML(showExclusiveGatewayMarkers(xml));if(disposed)return;
         instance.get<{zoom:(value:string)=>void}>("canvas").zoom("fit-viewport");
         instance.on("element.click",(event:{element:{id:string}})=>select.current(event.element.id));
         // Navigation between files is explicit; never let the native drilldown

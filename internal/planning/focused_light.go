@@ -71,6 +71,27 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 		}
 		candidates = append(prioritized, candidates...)
 	}
+	clientRetryLoop := hasClientOnlyRetryLoop(bundle.ProcessContext)
+	if clientRetryLoop {
+		// Prioritize the owning frontend UI component (including a contiguous
+		// read_source window covering its submit handler and buttons) and the
+		// backend store's pre-switch version guard before spending slots on tests.
+		for _, c := range candidates {
+			if lightFileRole(c.File, c.Module, c.Layer) == "frontend" && !files[c.File] {
+				requests = append(requests, ToolRequest{Name: "read_source", File: c.File, StartLine: 15})
+				files[c.File] = true
+				roles["frontend"] = true
+				if len(requests) == limit {
+					return requests
+				}
+				requests = append(requests, ToolRequest{Name: "read_source", File: c.File, StartLine: 40})
+				if len(requests) == limit {
+					return requests
+				}
+				break
+			}
+		}
+	}
 	for _, allowRepeatedRole := range []bool{false, true} {
 		// Use a spare lookup before inspecting another file with the same role.
 		// A call-graph result helps distinguish an owner from a test-only helper.
@@ -96,6 +117,27 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 			}
 			file := c.File
 			parts := []string{c.Symbol, behavior, processName}
+			if clientRetryLoop && role == "backend" {
+				// Avoid jumping straight into the action case so pre-switch FOR UPDATE
+				// and version != version conflict guards remain visible in evidence.
+				rc := extractRedoContract(bundle.ProcessContext)
+				parts = []string{c.Symbol, "Transition version ErrConflict update status", strings.ToLower(rc.PreStatus)}
+			} else if clientRetryLoop && role == "frontend" {
+				rc := extractRedoContract(bundle.ProcessContext)
+				parts = append(parts, "action", rc.RetryAction, "version status catch error")
+			} else if hasServerOnlyCrossBranchSwitch(bundle.ProcessContext) && role == "test" {
+				sc := extractSwitchContract(bundle.ProcessContext)
+				parts = []string{sc.PrimaryAction, sc.AltAction, "maker checker self review"}
+			} else if hasServerOnlyCrossBranchSwitch(bundle.ProcessContext) && role == "backend" {
+				sc := extractSwitchContract(bundle.ProcessContext)
+				parts = append([]string{c.Symbol, sc.PrimaryAction, sc.AltAction}, sc.ConditionQueryTerms...)
+			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "test" {
+				nc := extractNFCContract(bundle.ProcessContext)
+				parts = append([]string{nc.SubmitAction}, append(nc.ReviewActions, "self review")...)
+			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "backend" {
+				nc := extractNFCContract(bundle.ProcessContext)
+				parts = append([]string{c.Symbol, nc.SubmitAction}, append(nc.ReviewActions, "role version status")...)
+			}
 			if role == "migration" {
 				parts = []string{processName, behavior, "create table alter constraint check status snapshot counted"}
 				// Paired rollback filenames are leads to the forward
@@ -107,7 +149,9 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 			for _, branch := range change.BranchChanges {
 				parts = append(parts, branch.NewCondition, branch.NewLabel)
 			}
-			parts = append(parts, change.ElementID)
+			if !(clientRetryLoop && role == "backend") {
+				parts = append(parts, change.ElementID)
+			}
 			query := ""
 			for _, word := range strings.Fields(strings.Join(parts, " ")) {
 				if len(query)+len(word)+1 <= 200 {
@@ -186,8 +230,83 @@ func hasRelatedImplementationProposal(related []ProposalContract, changes []Chan
 // implementation or test role. Other symbols and files remain available in
 // rank order if the first draft leaves a gap.
 func (e FocusedEngine) seedCandidates(candidates []Candidate) (initial, reserve []Candidate) {
+	return e.seedCandidatesWithContext(nil, candidates)
+}
+
+func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, candidates []Candidate) (initial, reserve []Candidate) {
 	if !e.Light && !e.UltraLight {
 		return candidates, nil
+	}
+	if hasServerOnlyCrossBranchSwitch(pc) {
+		// In a server-lane cross-branch switch with zero changed userTasks,
+		// seed only the top backend persistence owner and top integration test
+		// (skipping frontend, /domain/, /http/ handler, and doc candidates) so
+		// batches stay fast, compact, and free of CONTEXT_LIMIT fragmentation.
+		var picked []Candidate
+		pickedRoles := map[string]bool{}
+		pickedFiles := map[string]bool{}
+		for _, c := range candidates {
+			role := lightFileRole(c.File, c.Module, c.Layer)
+			if role != "backend" && role != "test" {
+				continue
+			}
+			lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
+			base := path.Base(lower)
+			if strings.Contains("/"+lower, "/domain/") || strings.Contains("/"+lower, "/http/") ||
+				strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") {
+				continue
+			}
+			if pickedRoles[role] || pickedFiles[c.File] {
+				continue
+			}
+			picked = append(picked, c)
+			pickedRoles[role] = true
+			pickedFiles[c.File] = true
+			if len(picked) == 2 {
+				break
+			}
+		}
+		if len(picked) > 0 && (pickedRoles["backend"] || !hasUnclassifiedCodeCandidate(candidates)) {
+			return picked, nil
+		}
+	}
+	if hasCrossRequestStoredRouteNFC(pc) {
+		// In a cross-request stored-route NFC flow, seed the top matching
+		// non-domain backend owner, top integration test, and top forward SQL
+		// migration (as read-only schema evidence), skipping frontend, /domain/,
+		// unrelated sibling modules, and docs to avoid 17-change context bloat.
+		var picked []Candidate
+		pickedRoles := map[string]bool{}
+		pickedFiles := map[string]bool{}
+		migIdx := preferredMigration(candidates)
+		for i, c := range candidates {
+			role := lightFileRole(c.File, c.Module, c.Layer)
+			if role != "backend" && role != "test" && role != "migration" {
+				continue
+			}
+			if role == "migration" && i != migIdx {
+				continue
+			}
+			if role == "backend" && !isPreferredNFCBackend(pc, c) {
+				continue
+			}
+			lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
+			if role == "test" && strings.Contains("/"+lower, "/domain/") {
+				continue
+			}
+			if pickedRoles[role] || pickedFiles[c.File] {
+				continue
+			}
+			picked = append(picked, c)
+			pickedRoles[role] = true
+			pickedFiles[c.File] = true
+			if len(picked) == 3 {
+				break
+			}
+		}
+		if len(picked) > 0 && (pickedRoles["backend"] || !hasUnclassifiedCodeCandidate(candidates)) {
+			return picked, nil
+		}
 	}
 	files := map[string]bool{}
 	roles := map[string]bool{}
@@ -262,9 +381,22 @@ func ultraLightReserve(initial, reserve []Candidate, plans []FilePlan) []Candida
 }
 
 func lightNeedsMoreSource(candidates []Candidate, plans []FilePlan) bool {
+	return lightNeedsMoreSourceWithContext(nil, candidates, plans)
+}
+
+func lightNeedsMoreSourceWithContext(pc *domain.ProcessContext, candidates []Candidate, plans []FilePlan) bool {
 	roles, proposed := lightEditRoles(plans)
 	if !proposed {
 		return true
+	}
+	if hasClientOnlyRetryLoop(pc) && roles["frontend"] {
+		return false
+	}
+	if hasServerOnlyCrossBranchSwitch(pc) && roles["backend"] && roles["test"] {
+		return false
+	}
+	if hasCrossRequestStoredRouteNFC(pc) && roles["backend"] && roles["test"] {
+		return false
 	}
 	for _, c := range candidates {
 		role := lightFileRole(c.File, c.Module, c.Layer)
@@ -295,12 +427,30 @@ func lightTestRole(role string) bool {
 	return role == "test" || role == "frontend_test"
 }
 
+func hasUnclassifiedCodeCandidate(candidates []Candidate) bool {
+	for _, c := range candidates {
+		if lightFileRole(c.File, c.Module, c.Layer) != "" {
+			continue
+		}
+		ext := strings.ToLower(path.Ext(c.File))
+		if c.Layer == "documentation" || ext == ".md" || ext == ".txt" || ext == ".json" || ext == ".yaml" || ext == ".yml" || ext == ".sql" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 func lightFileRole(file, module, layer string) string {
 	file = strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
 	name := path.Base(file)
+	ext := path.Ext(file)
 	switch {
-	case path.Ext(file) == ".sql" && (strings.Contains("/"+file, "/migrations/") ||
+	case ext == ".sql" && (strings.Contains("/"+file, "/migrations/") ||
+		strings.Contains("/"+file, "/migrate/") ||
 		strings.HasSuffix(name, ".up.sql") || strings.HasSuffix(name, ".down.sql")):
+		return "migration"
+	case ext != ".md" && (strings.Contains("/"+file, "/migrations/") || strings.Contains("/"+file, "/migrate/")):
 		return "migration"
 	case strings.HasSuffix(name, "_test.go"):
 		return "test"
@@ -310,13 +460,20 @@ func lightFileRole(file, module, layer string) string {
 		return "frontend_test"
 	case layer == "test" ||
 		strings.Contains(name, ".test.") || strings.Contains(name, ".spec.") ||
-		strings.Contains("/"+file, "/test/") || strings.Contains("/"+file, "/tests/"):
+		strings.Contains("/"+file, "/test/") || strings.Contains("/"+file, "/tests/") ||
+		strings.HasSuffix(name, "test.php") ||
+		(ext == ".py" && (strings.HasPrefix(name, "test_") || strings.HasSuffix(name, "_test.py"))) ||
+		strings.HasSuffix(name, "test.java") || strings.HasSuffix(name, "tests.cs"):
 		return "test"
-	case layer == "documentation" || path.Ext(file) == ".md" || path.Ext(file) == ".sql":
+	case layer == "documentation" || ext == ".md" || ext == ".sql" ||
+		strings.HasPrefix(file, "scripts/") || strings.Contains("/"+file, "/scripts/"):
 		return ""
-	case module == "frontend" || layer == "frontend" || strings.HasPrefix(file, "frontend/"):
+	case module == "frontend" || layer == "frontend" || strings.HasPrefix(file, "frontend/") ||
+		strings.HasSuffix(name, ".blade.php") || strings.Contains("/"+file, "/views/") ||
+		ext == ".tsx" || ext == ".jsx" || ext == ".vue" || ext == ".svelte" || ext == ".twig" || ext == ".ejs" || ext == ".hbs" || ext == ".html":
 		return "frontend"
-	case module == "backend" || strings.HasPrefix(file, "backend/") || path.Ext(file) == ".go":
+	case module == "backend" || strings.HasPrefix(file, "backend/") ||
+		ext == ".go" || ext == ".php" || ext == ".py" || ext == ".java" || ext == ".kt" || ext == ".cs" || ext == ".rb" || ext == ".rs":
 		return "backend"
 	default:
 		return ""

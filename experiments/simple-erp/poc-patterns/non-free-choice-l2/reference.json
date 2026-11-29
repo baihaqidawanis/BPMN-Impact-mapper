@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "MODIFY_TASK_LABEL",
+      "element_id": "role_staff_l2_pr_stage1",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.TransitionRequest",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "MODIFY_TASK_LABEL",
+      "element_id": "role_staff_l2_pr_stage2",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.TransitionRequest",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

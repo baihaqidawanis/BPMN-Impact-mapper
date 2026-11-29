@@ -17,6 +17,7 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/agentjobs"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/app"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/bpmnlib"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/bpmnver"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/mapping"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
@@ -34,6 +35,7 @@ const (
 
 type Handler struct {
 	Library        bpmnlib.Store
+	Versions       bpmnver.Store
 	Agents         *agentjobs.Service
 	Analyzer       app.Analyzer
 	Store          reportstore.Store
@@ -53,10 +55,14 @@ func (handler Handler) ServeHTTP(writer http.ResponseWriter, request *http.Reque
 		handler.agentSettings(writer, request)
 	case request.URL.Path == "/api/v1/bpmn-library" || strings.HasPrefix(request.URL.Path, "/api/v1/bpmn-library/"):
 		handler.library(writer, request)
+	case strings.HasPrefix(request.URL.Path, "/api/v1/bpmn-versions/"):
+		handler.bpmnVersions(writer, request)
 	case request.Method == http.MethodPost && request.URL.Path == "/api/v1/capabilities/agents/check":
 		handler.agentCapability(writer, request)
 	case request.Method == http.MethodPost && isAgentStart(request.URL.Path):
 		handler.startAgents(writer, request)
+	case request.Method == http.MethodGet && isAgentStart(request.URL.Path):
+		handler.listAgentSessions(writer, request)
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/api/v1/agent-sessions/") && strings.HasSuffix(request.URL.Path, "/draft-plan"):
 		handler.exportAgentDraft(writer, request)
 	case request.Method == http.MethodDelete && strings.HasPrefix(request.URL.Path, "/api/v1/agent-sessions/"):
@@ -79,6 +85,8 @@ func (handler Handler) ServeHTTP(writer http.ResponseWriter, request *http.Reque
 		handler.createAnalysis(writer, request)
 	case request.Method == http.MethodPost && isAnalysisPlansPath(request.URL.Path):
 		handler.createPlan(writer, request)
+	case request.Method == http.MethodDelete && strings.HasPrefix(request.URL.Path, "/api/v1/analyses/"):
+		handler.deleteAnalysis(writer, request)
 	case request.Method == http.MethodGet && strings.HasPrefix(request.URL.Path, "/api/v1/analyses/"):
 		handler.getAnalysis(writer, request)
 	case request.Method == http.MethodGet && strings.HasPrefix(request.URL.Path, "/api/v1/plans/"):
@@ -139,6 +147,35 @@ func (handler Handler) listAnalyses(writer http.ResponseWriter, request *http.Re
 	writeJSON(writer, http.StatusOK, struct {
 		Analyses []domain.ReportSummary `json:"analyses"`
 	}{values})
+}
+
+func (handler Handler) deleteAnalysis(writer http.ResponseWriter, request *http.Request) {
+	if handler.Store == nil {
+		handler.internalError(writer, errors.New("report store is not configured"))
+		return
+	}
+	id := strings.TrimPrefix(request.URL.Path, "/api/v1/analyses/")
+	if id == "" || strings.Contains(id, "/") {
+		http.NotFound(writer, request)
+		return
+	}
+	if handler.Agents != nil && handler.Agents.IsAnalysisActive(id) {
+		writeAPIError(writer, http.StatusConflict, "AGENT_BUSY", "Stop the active AI review for this analysis before deleting it.")
+		return
+	}
+	deleter, ok := handler.Store.(reportstore.Deleter)
+	if !ok {
+		writeAPIError(writer, http.StatusNotImplemented, "DELETE_UNSUPPORTED", "Deleting saved analyses is not supported by this store.")
+		return
+	}
+	if err := deleter.Delete(request.Context(), id); errors.Is(err, reportstore.ErrNotFound) {
+		writeAPIError(writer, http.StatusNotFound, "NOT_FOUND", "Analysis report not found.")
+		return
+	} else if err != nil {
+		handler.internalError(writer, err)
+		return
+	}
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 func (handler Handler) createAnalysis(writer http.ResponseWriter, request *http.Request) {

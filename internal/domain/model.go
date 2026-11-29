@@ -249,4 +249,5 @@ type ReportSummary struct {
 	Candidates       int            `json:"candidates"`
 	Unresolved       int            `json:"unresolved"`
 	Warnings         int            `json:"warnings"`
+	CreatedAt        string         `json:"created_at,omitempty"`
 }

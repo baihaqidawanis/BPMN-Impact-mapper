@@ -1,0 +1,268 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="DefinitionsCalendar" targetNamespace="urn:form-am:calendar-save">
+  <bpmn:process id="CalendarSave" name="Simpan penanda kalender operasional" isExecutable="false">
+    <bpmn:laneSet id="CalendarLanes">
+      <bpmn:lane id="AdminLane" name="Admin">
+        <bpmn:flowNodeRef>CalendarStart</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SubmitMarker</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="SystemLane" name="Sistem Form AM">
+        <bpmn:flowNodeRef>CheckDate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>DateDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SaveMarker</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PrepareInvalidDate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ResultJoin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ShowResult</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CalendarEnd</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CompareMarker</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>MarkerChanged</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PrepareNoChange</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>MarkerOutcomeJoin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PrepareMarkerOutcome</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="CalendarStart" name="Perlu ubah kalender">
+      <bpmn:outgoing>StartToInput</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="SubmitMarker" name="Isi tanggal dan simpan penanda">
+      <bpmn:incoming>StartToInput</bpmn:incoming>
+      <bpmn:outgoing>InputToCheck</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="CheckDate" name="Periksa keabsahan tanggal">
+      <bpmn:documentation>Tanggal harus merupakan tanggal kalender yang valid. Entri tanggal yang sudah lewat dapat disimpan.</bpmn:documentation>
+      <bpmn:incoming>InputToCheck</bpmn:incoming>
+      <bpmn:outgoing>DateChecked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="DateDecision" name="Tanggal memenuhi syarat?" gatewayDirection="Diverging">
+      <bpmn:incoming>DateChecked</bpmn:incoming>
+      <bpmn:outgoing>DateAccepted</bpmn:outgoing>
+      <bpmn:outgoing>DateRejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="SaveMarker" name="Simpan penanda kalender">
+      <bpmn:documentation>Tambahkan atau perbarui penanda untuk tanggal tersebut. Jika penyimpanan gagal, siapkan hasil gagal.</bpmn:documentation>
+      <bpmn:incoming>MarkerChangedYes</bpmn:incoming>
+      <bpmn:outgoing>SavedResult</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="PrepareInvalidDate" name="Siapkan pesan penolakan tanggal">
+      <bpmn:documentation>Tanggal tidak valid. Tampilkan pesan dan jangan menyimpan penanda.</bpmn:documentation>
+      <bpmn:incoming>DateRejected</bpmn:incoming>
+      <bpmn:outgoing>InvalidResult</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ResultJoin" name="" gatewayDirection="Converging">
+      <bpmn:incoming>InvalidResult</bpmn:incoming>
+      <bpmn:incoming>MarkerOutcomePrepared</bpmn:incoming>
+      <bpmn:outgoing>ShowCalendarResult</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="ShowResult" name="Tampilkan hasil penyimpanan">
+      <bpmn:incoming>ShowCalendarResult</bpmn:incoming>
+      <bpmn:outgoing>FinishCalendar</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="CalendarEnd" name="Hasil diterima">
+      <bpmn:incoming>FinishCalendar</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="StartToInput" sourceRef="CalendarStart" targetRef="SubmitMarker" />
+    <bpmn:sequenceFlow id="InputToCheck" sourceRef="SubmitMarker" targetRef="CheckDate" />
+    <bpmn:sequenceFlow id="DateChecked" sourceRef="CheckDate" targetRef="DateDecision" />
+    <bpmn:sequenceFlow id="DateAccepted" sourceRef="DateDecision" targetRef="CompareMarker" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Tanggal valid</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="DateRejected" sourceRef="DateDecision" targetRef="PrepareInvalidDate" name="Tidak">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Tanggal tidak valid</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="SavedResult" sourceRef="SaveMarker" targetRef="MarkerOutcomeJoin" />
+    <bpmn:sequenceFlow id="InvalidResult" sourceRef="PrepareInvalidDate" targetRef="ResultJoin" />
+    <bpmn:sequenceFlow id="ShowCalendarResult" sourceRef="ResultJoin" targetRef="ShowResult" />
+    <bpmn:sequenceFlow id="FinishCalendar" sourceRef="ShowResult" targetRef="CalendarEnd" />
+    <bpmn:serviceTask id="CompareMarker" name="Bandingkan isi penanda">
+      <bpmn:documentation>Untuk tanggal yang sama, bandingkan jenis hari, keterangan, dan catatan dengan penanda manual tersimpan. Bandingkan hasil setelah normalisasi input. Jika belum ada penanda manual, perlakukan sebagai entri baru.</bpmn:documentation>
+      <bpmn:incoming>DateAccepted</bpmn:incoming>
+      <bpmn:outgoing>MarkerCompared</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="MarkerChanged" name="Ada perubahan?" gatewayDirection="Diverging">
+      <bpmn:incoming>MarkerCompared</bpmn:incoming>
+      <bpmn:outgoing>MarkerChangedYes</bpmn:outgoing>
+      <bpmn:outgoing>MarkerChangedNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="PrepareNoChange" name="Pertahankan penanda lama">
+      <bpmn:documentation>Lewati penyimpanan jika penanda manual yang sama sudah ada. Pertahankan data dan waktu perubahan, serta jangan catat audit penyimpanan baru.</bpmn:documentation>
+      <bpmn:incoming>MarkerChangedNo</bpmn:incoming>
+      <bpmn:outgoing>NoChangeResult</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="MarkerCompared" sourceRef="CompareMarker" targetRef="MarkerChanged" />
+    <bpmn:sequenceFlow id="MarkerChangedYes" sourceRef="MarkerChanged" targetRef="SaveMarker" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Belum ada penanda manual atau isi penanda berbeda</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="MarkerChangedNo" sourceRef="MarkerChanged" targetRef="PrepareNoChange" name="Tidak">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Penanda manual sudah ada dan seluruh isinya sama</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="NoChangeResult" sourceRef="PrepareNoChange" targetRef="MarkerOutcomeJoin" />
+    <bpmn:exclusiveGateway id="MarkerOutcomeJoin" name="" gatewayDirection="Converging">
+      <bpmn:incoming>SavedResult</bpmn:incoming>
+      <bpmn:incoming>NoChangeResult</bpmn:incoming>
+      <bpmn:outgoing>MarkerOutcomeJoined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="PrepareMarkerOutcome" name="Siapkan hasil aksi kalender">
+      <bpmn:documentation>Gunakan hasil cabang untuk menyiapkan pesan berhasil disimpan, gagal disimpan, atau tidak ada perubahan. Kirim hasil melalui respons kalender yang sama.</bpmn:documentation>
+      <bpmn:incoming>MarkerOutcomeJoined</bpmn:incoming>
+      <bpmn:outgoing>MarkerOutcomePrepared</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="MarkerOutcomeJoined" sourceRef="MarkerOutcomeJoin" targetRef="PrepareMarkerOutcome" />
+    <bpmn:sequenceFlow id="MarkerOutcomePrepared" sourceRef="PrepareMarkerOutcome" targetRef="ResultJoin" />
+  </bpmn:process>
+  <bpmn:collaboration id="CalendarCollaboration">
+    <bpmn:participant id="CalendarPool" name="Form AM" processRef="CalendarSave" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="CalendarCollaboration">
+      <bpmndi:BPMNShape id="CalendarPool_di" bpmnElement="CalendarPool" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2280" height="570" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AdminLane_di" bpmnElement="AdminLane" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2250" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SystemLane_di" bpmnElement="SystemLane" isHorizontal="true">
+        <dc:Bounds x="50" y="210" width="2250" height="400" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CalendarStart_di" bpmnElement="CalendarStart">
+        <dc:Bounds x="105" y="95.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="61.0" y="144.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubmitMarker_di" bpmnElement="SubmitMarker">
+        <dc:Bounds x="235" y="73.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckDate_di" bpmnElement="CheckDate">
+        <dc:Bounds x="500" y="317.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DateDecision_di" bpmnElement="DateDecision" isMarkerVisible="true">
+        <dc:Bounds x="745" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="670" y="399" width="160" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SaveMarker_di" bpmnElement="SaveMarker">
+        <dc:Bounds x="1240" y="257.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PrepareInvalidDate_di" bpmnElement="PrepareInvalidDate">
+        <dc:Bounds x="875" y="487.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ResultJoin_di" bpmnElement="ResultJoin" isMarkerVisible="true">
+        <dc:Bounds x="1830" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1792.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ShowResult_di" bpmnElement="ShowResult">
+        <dc:Bounds x="1950" y="317.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CalendarEnd_di" bpmnElement="CalendarEnd">
+        <dc:Bounds x="2195" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2151.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CompareMarker_di" bpmnElement="CompareMarker">
+        <dc:Bounds x="875" y="317.5" width="165" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="MarkerChanged_di" bpmnElement="MarkerChanged" isMarkerVisible="true">
+        <dc:Bounds x="1110" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1058" y="281" width="130" height="32" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PrepareNoChange_di" bpmnElement="PrepareNoChange">
+        <dc:Bounds x="1240" y="394.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="MarkerOutcomeJoin_di" bpmnElement="MarkerOutcomeJoin" isMarkerVisible="true">
+        <dc:Bounds x="1510" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1472.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PrepareMarkerOutcome_di" bpmnElement="PrepareMarkerOutcome">
+        <dc:Bounds x="1625" y="317.5" width="178" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="StartToInput_di" bpmnElement="StartToInput">
+        <di:waypoint x="147.0" y="116.0" />
+        <di:waypoint x="235" y="116.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="InputToCheck_di" bpmnElement="InputToCheck">
+        <di:waypoint x="410" y="116.0" />
+        <di:waypoint x="455" y="116" />
+        <di:waypoint x="455" y="360" />
+        <di:waypoint x="500" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DateChecked_di" bpmnElement="DateChecked">
+        <di:waypoint x="680" y="360.0" />
+        <di:waypoint x="745" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DateAccepted_di" bpmnElement="DateAccepted">
+        <di:waypoint x="800.0" y="360.0" />
+        <di:waypoint x="875" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="805" y="322" width="60" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DateRejected_di" bpmnElement="DateRejected">
+        <di:waypoint x="772.5" y="387.5" />
+        <di:waypoint x="772.5" y="530" />
+        <di:waypoint x="875" y="530.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="803" y="495" width="60" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SavedResult_di" bpmnElement="SavedResult">
+        <di:waypoint x="1415" y="300.0" />
+        <di:waypoint x="1537.5" y="300" />
+        <di:waypoint x="1537.5" y="332.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="InvalidResult_di" bpmnElement="InvalidResult">
+        <di:waypoint x="1050" y="530.0" />
+        <di:waypoint x="1857.5" y="530" />
+        <di:waypoint x="1857.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ShowCalendarResult_di" bpmnElement="ShowCalendarResult">
+        <di:waypoint x="1885.0" y="360.0" />
+        <di:waypoint x="1950" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FinishCalendar_di" bpmnElement="FinishCalendar">
+        <di:waypoint x="2130" y="360.0" />
+        <di:waypoint x="2195" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MarkerCompared_di" bpmnElement="MarkerCompared">
+        <di:waypoint x="1040" y="360.0" />
+        <di:waypoint x="1110" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MarkerChangedYes_di" bpmnElement="MarkerChangedYes">
+        <di:waypoint x="1137.5" y="332.5" />
+        <di:waypoint x="1137.5" y="300" />
+        <di:waypoint x="1240" y="300.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1170" y="266" width="56" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MarkerChangedNo_di" bpmnElement="MarkerChangedNo">
+        <di:waypoint x="1137.5" y="387.5" />
+        <di:waypoint x="1137.5" y="437" />
+        <di:waypoint x="1240" y="437.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1170" y="401" width="58" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="NoChangeResult_di" bpmnElement="NoChangeResult">
+        <di:waypoint x="1415" y="437.0" />
+        <di:waypoint x="1537.5" y="437" />
+        <di:waypoint x="1537.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MarkerOutcomeJoined_di" bpmnElement="MarkerOutcomeJoined">
+        <di:waypoint x="1565.0" y="360.0" />
+        <di:waypoint x="1625" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MarkerOutcomePrepared_di" bpmnElement="MarkerOutcomePrepared">
+        <di:waypoint x="1803" y="360.0" />
+        <di:waypoint x="1830" y="360.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

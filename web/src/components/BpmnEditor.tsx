@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type Modeler from "bpmn-js/lib/Modeler";
 import type NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
+import { showExclusiveGatewayMarkers } from "@/lib/bpmnGatewayMarkers";
 import { compareBpmnVisuals, type VisualDiff } from "@/lib/bpmnVisualDiff";
 import styles from "./BpmnEditor.module.css";
 
@@ -96,13 +97,13 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
           additionalModules: [TokenSimulationViewerModule],
         });
         viewer.current = before;
-        await before.importXML(baselineXml);
+        await before.importXML(showExclusiveGatewayMarkers(baselineXml));
         instance = new BpmnModeler({
           container: container.current,
           additionalModules: [TokenSimulationModelerModule],
         });
         modeler.current = instance;
-        const { warnings } = await instance.importXML(await initial.text());
+        const { warnings } = await instance.importXML(showExclusiveGatewayMarkers(await initial.text()));
         if (disposed) return;
         await refresh();
         before.get<{ zoom: (value: string, center?: { x: number; y: number }) => void }>("canvas").zoom("fit-viewport", { x: 0, y: 0 });
@@ -170,7 +171,7 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
     if (!window.confirm("Reset this draft to the original baseline?")) return;
     setReady(false);
     try {
-      await modeler.current?.importXML(await baseline.text());
+      await modeler.current?.importXML(showExclusiveGatewayMarkers(await baseline.text()));
       modeler.current?.get<{ zoom: (value: string, center?: { x: number; y: number }) => void }>("canvas").zoom("fit-viewport", { x: 0, y: 0 });
       await refreshPreview.current?.();
       setDirty(true);

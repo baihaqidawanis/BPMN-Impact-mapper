@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "LockApprovalRoute",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.TransitionRequest",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "LockedRouteDecision",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.TransitionRequest",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

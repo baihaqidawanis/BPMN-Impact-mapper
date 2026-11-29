@@ -56,6 +56,19 @@ export async function getAnalysis(analysisID: string, signal?: AbortSignal): Pro
   return await response.json() as Report;
 }
 
+export async function deleteAnalysis(analysisID: string): Promise<void> {
+  const response = await fetch(`/backend/api/v1/analyses/${encodeURIComponent(analysisID)}`, { method: "DELETE" });
+  if (response.status === 204 || response.ok) return;
+  let message = `Could not delete analysis (${response.status}).`;
+  try {
+    const payload = (await response.json()) as APIErrorPayload;
+    if (payload.error?.message) message = payload.error.message;
+  } catch {
+    // Keep generic fallback.
+  }
+  throw new Error(message);
+}
+
 export async function getAnalysisBPMN(id: string, signal?: AbortSignal): Promise<{before_xml:string;after_xml:string}|null> {
  const response=await fetch(`/backend/api/v1/analyses/${encodeURIComponent(id)}/bpmn-inputs.json`,{cache:"no-store",signal});
  if(response.status===404)return null;

@@ -51,6 +51,7 @@ type View struct {
 	Decisions      []planning.CandidateDecision    `json:"decisions,omitempty"`
 	Events         []planning.AgentEvent           `json:"events,omitempty"`
 	Issues         []string                        `json:"issues,omitempty"`
+	SourceWarnings []string                        `json:"source_warnings,omitempty"`
 }
 
 type Service struct {
@@ -225,8 +226,14 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 	fail := func(status, message string) { v.Status = status; v.Message = message; s.put(v) }
 	source, err := s.Source(ctx, repo)
 	if err != nil {
+		if s.LogError != nil {
+			s.LogError(err)
+		}
 		fail("FAILED", "Source could not be prepared. Check the repository path, ignore warnings and data-directory boundary.")
 		return
+	}
+	if inventory, ok := source.(interface{ Warnings() []string }); ok {
+		v.SourceWarnings = inventory.Warnings()
 	}
 	if err := source.CheckBundle(bundle); err != nil {
 		fail("FAILED", "A candidate file/function is missing from the current source. Run mapping again against this repository.")
@@ -252,7 +259,9 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light"}).Run(ctx, v.SessionID, bundle)
 	}
 	if session.ID != "" {
+		warnings := v.SourceWarnings
 		v = viewSession(session)
+		v.SourceWarnings = warnings
 		v.ActiveMillis = clock.elapsed()
 		v.ChangeIndex = clock.changeIndex
 	}
@@ -359,6 +368,7 @@ func (s *Service) Get(ctx context.Context, id string) (View, error) {
 		return View{}, err
 	}
 	result := viewSession(session)
+	result.SourceWarnings = v.SourceWarnings
 	// Current parents already store observations with parent change indices.
 	// Only older sessions need reconstruction from numbered child checkpoints.
 	if session.FullReview == nil && len(session.Observations) == 0 && (session.FocusedReview == nil || !session.FocusedReview.CombinedReviewOnly) && (len(session.Bundle.Changes) > 1 || session.FocusedReview != nil) {
@@ -445,6 +455,117 @@ func (s *Service) Stop(id string) error {
 	}
 	s.cancel()
 	return nil
+}
+
+type SessionSummary struct {
+	SessionID    string    `json:"session_id"`
+	AnalysisID   string    `json:"analysis_id"`
+	Status       string    `json:"status"`
+	Mode         string    `json:"mode"`
+	Model        string    `json:"model"`
+	Turns        int       `json:"turns"`
+	Revisions    int       `json:"revisions"`
+	ActiveMillis *int64    `json:"active_ms,omitempty"`
+	ChangeIndex  *int      `json:"change_index,omitempty"`
+	PlanID       string    `json:"plan_id,omitempty"`
+	EditFiles    int       `json:"edit_files"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+func (s *Service) IsAnalysisActive(analysisID string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.active {
+		return false
+	}
+	if v, ok := s.views[s.activeID]; ok && v.AnalysisID == analysisID {
+		return true
+	}
+	return false
+}
+
+func (s *Service) ListByAnalysis(ctx context.Context, analysisID string) ([]SessionSummary, error) {
+	if s == nil || s.Sessions == nil {
+		return []SessionSummary{}, nil
+	}
+	lister, ok := s.Sessions.(planning.AgentSessionLister)
+	if !ok {
+		return []SessionSummary{}, nil
+	}
+	stored, err := lister.ListByAnalysis(ctx, analysisID)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	activeID := ""
+	if s.active {
+		activeID = s.activeID
+	}
+	viewsCopy := make(map[string]View, len(s.views))
+	for k, v := range s.views {
+		viewsCopy[k] = v
+	}
+	s.mu.Unlock()
+
+	seen := map[string]bool{}
+	out := make([]SessionSummary, 0, len(stored)+1)
+	for _, item := range stored {
+		sess := item.Session
+		seen[sess.ID] = true
+		edited := map[string]bool{}
+		for _, p := range sess.Draft {
+			if p.Action == domain.ActionModify || p.Action == domain.ActionAdd || p.Action == domain.ActionRemove {
+				edited[p.File] = true
+			}
+		}
+		planID, _ := sess.ArchivedPlanID()
+		status := sess.Status
+		activeMs := sess.ActiveMillis
+		if sess.ID == activeID {
+			if v, ok := viewsCopy[sess.ID]; ok {
+				status = v.Status
+				if v.Status == "RUNNING" || v.Status == "STARTING" {
+					activeMs = v.withLiveElapsed().ActiveMillis
+				}
+			}
+		} else if status == "RUNNING" {
+			status = "PAUSED"
+		}
+		out = append(out, SessionSummary{
+			SessionID:    sess.ID,
+			AnalysisID:   sess.Bundle.AnalysisID,
+			Status:       status,
+			Mode:         sessionMode(sess),
+			Model:        sess.Identity.Model,
+			Turns:        sess.Turns,
+			Revisions:    sess.Revisions,
+			ActiveMillis: activeMs,
+			ChangeIndex:  sess.ChangeIndex,
+			PlanID:       planID,
+			EditFiles:    len(edited),
+			UpdatedAt:    item.UpdatedAt,
+		})
+	}
+	if activeID != "" && !seen[activeID] {
+		if v, ok := viewsCopy[activeID]; ok && v.AnalysisID == analysisID {
+			out = append([]SessionSummary{{
+				SessionID:    v.SessionID,
+				AnalysisID:   v.AnalysisID,
+				Status:       v.Status,
+				Mode:         v.Mode,
+				Model:        v.Provider.Model,
+				Turns:        v.Turns,
+				Revisions:    v.Revisions,
+				ActiveMillis: v.withLiveElapsed().ActiveMillis,
+				ChangeIndex:  v.ChangeIndex,
+				UpdatedAt:    time.Now().UTC(),
+			}}, out...)
+		}
+	}
+	return out, nil
 }
 
 // Runtime bundles gain discovered evidence and README context. Engines bind the

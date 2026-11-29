@@ -4,12 +4,37 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/agenttools"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/ingest"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
 )
+
+func TestOversizedFilesWarnWithoutBlockingAvailableCandidates(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{"calendar.php": "<?php function saveMarker() {}", "large.pdf": strings.Repeat("x", 65)} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := agenttools.New(context.Background(), root, ingest.Options{MaxFileSize: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warnings := s.Warnings(); len(warnings) != 1 || warnings[0] != "skipped oversized file: large.pdf" {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+	bundle := planning.EvidenceBundle{Changes: []planning.ChangeInput{{Candidates: []planning.Candidate{{File: "calendar.php"}}}}}
+	if err := s.CheckBundle(bundle); err != nil {
+		t.Fatal(err)
+	}
+	bundle.Changes[0].Candidates[0].File = "large.pdf"
+	if err := s.CheckBundle(bundle); err == nil {
+		t.Fatal("missing candidate accepted")
+	}
+}
 
 func TestReadOnlySourceTools(t *testing.T) {
 	root := t.TempDir()

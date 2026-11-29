@@ -13,6 +13,7 @@ import { ComparisonView } from "@/components/ComparisonView";
 import { EvaluationDashboard } from "@/components/EvaluationDashboard";
 import { BlindReviewPack } from "@/components/BlindReviewPack";
 import { AnalysisHistory } from "@/components/AnalysisHistory";
+import { VersionHistoryView } from "@/components/VersionHistoryView";
 import { ReviewPanel } from "@/components/ReviewPanel";
 import { PlanningContextView } from "@/components/PlanningContextView";
 import { BatchAnalysis } from "@/components/BatchAnalysis";
@@ -35,7 +36,7 @@ export default function Home() {
     const query = new URL(window.location.href).searchParams;
     const target = query.get("view");
     if (target === "analysis") setView("mapping");
-    else if (target && ["overview", "mapping", "canvas", "library", "history", "research", "guide"].includes(target)) setView(target as WorkspaceView);
+    else if (target && ["overview", "mapping", "canvas", "library", "versions", "history", "research", "guide"].includes(target)) setView(target as WorkspaceView);
     else if (query.has("analysis")) setView("mapping");
   }, []);
   const [comparison, setComparison] = useState<Report[]>([]);
@@ -220,11 +221,13 @@ export default function Home() {
           <h1>
             {view === "library"
               ? "BPMN library"
-              : view === "history"
-                ? "Saved analyses"
-                : view === "research"
-                  ? "Method evaluation"
-                  : "Guide"}
+              : view === "versions"
+                ? "BPMN version history"
+                : view === "history"
+                  ? "Saved analyses"
+                  : view === "research"
+                    ? "Method evaluation"
+                    : "Guide"}
           </h1>
         </div>
       )}
@@ -361,9 +364,28 @@ export default function Home() {
         />
       </div>
 
+      <div hidden={view !== "versions"} className={styles.historyPage}>
+        <VersionHistoryView
+          active={view === "versions"}
+          refreshKey={report?.analysis_id ?? ""}
+          repositoryPath={repositoryPath}
+          baseline={baseline}
+          edited={edited}
+          onOpenReport={(saved, repoPath) => {
+            if (repoPath) rememberAnalysisRepository(saved.analysis_id, repoPath);
+            setReport(saved);
+            setWorkspaceStage("mapping");
+            setComparison([]);
+            setError("");
+            navigate("mapping");
+          }}
+        />
+      </div>
+
       <div hidden={view !== "history"} className={styles.historyPage}>
         <AnalysisHistory
           refreshKey={report?.analysis_id ?? ""}
+          onOpenVersionHistory={() => navigate("versions")}
           onOpen={saved => {
             setReport(saved);
             setWorkspaceStage("mapping");

@@ -93,6 +93,7 @@ export interface ReportSummary {
   candidates: number;
   unresolved: number;
   warnings: number;
+  created_at?: string;
 }
 
 export interface APIErrorPayload {

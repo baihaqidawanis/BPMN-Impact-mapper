@@ -2,8 +2,7 @@
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_supervisor_l3_pr_review" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-pr-review" exporter="Simple ERP source-backed documentation" exporterVersion="1">
   <bpmn:process id="Process_role_supervisor_l3_pr_review" name="Review Purchase Request - Supervisor" isExecutable="false">
     <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
-Bypass self-review Super Admin memeriksa role aktif di database; guard status/versi tetap berlaku. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.
-backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn:documentation>
+Bypass self-review Super Admin memeriksa role aktif di database; guard status/versi tetap berlaku. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
     <bpmn:laneSet id="Lanes_role_supervisor_l3_pr_review">
       <bpmn:lane id="Lane_role_supervisor_l3_pr_review_0" name="Supervisor">
         <bpmn:flowNodeRef>role_supervisor_l3_pr_review_start</bpmn:flowNodeRef>
@@ -17,13 +16,10 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
         <bpmn:flowNodeRef>role_supervisor_l3_pr_review_effect1</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>role_supervisor_l3_pr_review_result_activity</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>role_supervisor_l3_pr_review_done</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>LoadFirstReview</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_Flow_4_prepare_result</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>ReviewEntryJoin</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>ReturnPRForRevision</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>ResubmitRevisedPR</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>DecisionAuditJoin</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>ReviewOutcomeJoin</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>RedoValidationFailure</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="RevisionStaff" name="Staff">
         <bpmn:flowNodeRef>EditReturnedPR</bpmn:flowNodeRef>
@@ -34,8 +30,8 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
     </bpmn:startEvent>
     <bpmn:userTask id="role_supervisor_l3_pr_review_input" name="Pilih approve, reject, atau request revision">
       <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku. Panel PR tidak menyediakan input alasan reject; API tetap menerima reason.</bpmn:documentation>
-      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_1</bpmn:outgoing>
       <bpmn:incoming>EnterReview</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_1</bpmn:outgoing>
     </bpmn:userTask>
     <bpmn:serviceTask id="role_supervisor_l3_pr_review_check" name="Lock PR; SUBMITTED; versi cocok; Supervisor bukan creator; Super Admin boleh self-review">
       <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Bypass self-review Super Admin memeriksa role aktif di database; guard status/versi tetap berlaku.</bpmn:documentation>
@@ -58,18 +54,18 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
       <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_8</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:serviceTask id="role_supervisor_l3_pr_review_effect1" name="Simpan reviewer; audit PUR-PR-003; commit">
-      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_3</bpmn:outgoing>
       <bpmn:incoming>DecisionReadyForAudit</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_3</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:endEvent id="role_supervisor_l3_pr_review_done" name="Respons dikirim">
       <bpmn:incoming>role_supervisor_l3_pr_review_result_to_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_0" sourceRef="role_supervisor_l3_pr_review_start" targetRef="LoadFirstReview" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_0" sourceRef="role_supervisor_l3_pr_review_start" targetRef="ReviewEntryJoin" />
     <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_1" sourceRef="role_supervisor_l3_pr_review_input" targetRef="role_supervisor_l3_pr_review_check" />
     <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_2" sourceRef="role_supervisor_l3_pr_review_check" targetRef="role_supervisor_l3_pr_review_valid" />
-    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_3" sourceRef="role_supervisor_l3_pr_review_effect1" targetRef="ReviewOutcomeJoin" name="Aksi selesai; hasil diterima" />
-    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_4" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="RedoValidationFailure" name="Tidak; Ditolak / gagal; tidak commit">
-      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_3" sourceRef="role_supervisor_l3_pr_review_effect1" targetRef="role_supervisor_l3_pr_review_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_4" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="role_supervisor_l3_pr_review_Flow_4_prepare_result" name="Review gagal">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Permintaan review gagal diproses</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_5" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="role_supervisor_l3_pr_review_positive" name="Approve">
       <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Approve</bpmn:conditionExpression>
@@ -81,58 +77,43 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
     <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_8" sourceRef="role_supervisor_l3_pr_review_negative" targetRef="DecisionAuditJoin" />
     <bpmn:sendTask id="role_supervisor_l3_pr_review_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
       <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_result_joined</bpmn:incoming>
       <bpmn:outgoing>role_supervisor_l3_pr_review_result_to_end</bpmn:outgoing>
-      <bpmn:incoming>ReturnReviewOutcome</bpmn:incoming>
     </bpmn:sendTask>
     <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_result_to_end" sourceRef="role_supervisor_l3_pr_review_result_activity" targetRef="role_supervisor_l3_pr_review_done" />
-    <bpmn:serviceTask id="LoadFirstReview" name="Muat PR yang menunggu review">
-      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_0</bpmn:incoming>
-      <bpmn:outgoing>FirstReviewReady</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:exclusiveGateway id="ReviewEntryJoin" name="Masuk ke review PR" gatewayDirection="Converging">
-      <bpmn:incoming>FirstReviewReady</bpmn:incoming>
-      <bpmn:outgoing>EnterReview</bpmn:outgoing>
-      <bpmn:incoming>BackToReview</bpmn:incoming>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_pr_review_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_3</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_4_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_result_joined</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="ReturnPRForRevision" name="Simpan catatan dan status REVISION_REQUIRED">
-      <bpmn:documentation>Reviewer yang berhak meminta revisi pada PR SUBMITTED dengan versi cocok dan catatan terisi. Simpan status, catatan, audit, dan versi baru dalam satu transaksi. Kirim respons setelah commit sebelum menunggu perbaikan dari Staff.</bpmn:documentation>
+    <bpmn:task id="role_supervisor_l3_pr_review_Flow_4_prepare_result" name="Siapkan respons konflik (409)">
+      <bpmn:documentation>Jika review gagal diproses, misalnya karena versi berbeda, status bukan SUBMITTED, atau alasan reject kosong, handler mengembalikan HTTP 409. Jalur ini tidak menyimpan keputusan review.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_4_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_4_prepared" sourceRef="role_supervisor_l3_pr_review_Flow_4_prepare_result" targetRef="role_supervisor_l3_pr_review_result_merge" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_result_joined" sourceRef="role_supervisor_l3_pr_review_result_merge" targetRef="role_supervisor_l3_pr_review_result_activity" />
+    <bpmn:exclusiveGateway id="ReviewEntryJoin" name="Masuk ke review PR" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_0</bpmn:incoming>
+      <bpmn:incoming>BackToReview</bpmn:incoming>
+      <bpmn:outgoing>EnterReview</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="EditReturnedPR" name="Perbaiki dan kirim ulang PR">
+      <bpmn:documentation>Sebelum Staff mengedit, reviewer yang berwenang meminta revisi pada PR SUBMITTED dengan versi cocok dan catatan terisi. Sistem menyimpan REVISION_REQUIRED, catatan, audit, dan versi baru dalam satu transaksi. Kirim respons setelah commit sebelum menunggu perbaikan dari Staff. Pada request terpisah, hanya pembuat dapat mengirim ulang PR REVISION_REQUIRED dengan versi cocok. Sistem menyimpan revisi dan versi baru sebagai SUBMITTED pada ID yang sama, mencatat audit, lalu commit. Hanya resubmit yang berhasil kembali ke review. Request gagal tidak mengubah status atau versi. REJECTED tetap terminal.</bpmn:documentation>
       <bpmn:incoming>RevisionRequested</bpmn:incoming>
-      <bpmn:outgoing>ReturnedToStaff</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:userTask id="EditReturnedPR" name="Perbaiki PR yang sama dan ajukan ulang">
-      <bpmn:incoming>ReturnedToStaff</bpmn:incoming>
-      <bpmn:outgoing>ApplyRevision</bpmn:outgoing>
-    </bpmn:userTask>
-    <bpmn:serviceTask id="ResubmitRevisedPR" name="Validasi revisi dan simpan PR sebagai SUBMITTED">
-      <bpmn:documentation>Pada request terpisah, pembuat mengirim ulang PR REVISION_REQUIRED dengan versi cocok. Simpan revisi dan versi baru pada ID yang sama, audit, commit, lalu kembalikan PR ke antrean review. Versi usang atau pengirim yang berbeda gagal tanpa perubahan. REJECTED tetap terminal.</bpmn:documentation>
-      <bpmn:incoming>ApplyRevision</bpmn:incoming>
       <bpmn:outgoing>BackToReview</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="FirstReviewReady" sourceRef="LoadFirstReview" targetRef="ReviewEntryJoin" />
+    </bpmn:userTask>
     <bpmn:sequenceFlow id="EnterReview" sourceRef="ReviewEntryJoin" targetRef="role_supervisor_l3_pr_review_input" />
-    <bpmn:sequenceFlow id="RevisionRequested" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="ReturnPRForRevision" name="Minta revisi">
+    <bpmn:sequenceFlow id="RevisionRequested" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="EditReturnedPR" name="Minta revisi">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">action = request_revision dan catatan tidak kosong</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="ReturnedToStaff" sourceRef="ReturnPRForRevision" targetRef="EditReturnedPR" />
-    <bpmn:sequenceFlow id="ApplyRevision" sourceRef="EditReturnedPR" targetRef="ResubmitRevisedPR" />
     <bpmn:exclusiveGateway id="DecisionAuditJoin" name="Gabung hasil keputusan" gatewayDirection="Converging">
       <bpmn:incoming>role_supervisor_l3_pr_review_Flow_7</bpmn:incoming>
       <bpmn:incoming>role_supervisor_l3_pr_review_Flow_8</bpmn:incoming>
       <bpmn:outgoing>DecisionReadyForAudit</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:sequenceFlow id="DecisionReadyForAudit" sourceRef="DecisionAuditJoin" targetRef="role_supervisor_l3_pr_review_effect1" />
-    <bpmn:exclusiveGateway id="ReviewOutcomeJoin" name="Gabung hasil review" gatewayDirection="Converging">
-      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_3</bpmn:incoming>
-      <bpmn:incoming>ReviewValidationFailureReady</bpmn:incoming>
-      <bpmn:outgoing>ReturnReviewOutcome</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="RedoValidationFailure" name="Siapkan respons gagal validasi review">
-      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_4</bpmn:incoming>
-      <bpmn:outgoing>ReviewValidationFailureReady</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="ReviewValidationFailureReady" sourceRef="RedoValidationFailure" targetRef="ReviewOutcomeJoin" />
-    <bpmn:sequenceFlow id="ReturnReviewOutcome" sourceRef="ReviewOutcomeJoin" targetRef="role_supervisor_l3_pr_review_result_activity" />
-    <bpmn:sequenceFlow id="BackToReview" sourceRef="ResubmitRevisedPR" targetRef="ReviewEntryJoin" name="Kembali ke antrean review" />
+    <bpmn:sequenceFlow id="BackToReview" sourceRef="EditReturnedPR" targetRef="ReviewEntryJoin" name="Kirim ulang berhasil" />
   </bpmn:process>
   <bpmn:collaboration id="Collab_role_supervisor_l3_pr_review">
     <bpmn:participant id="Pool_role_supervisor_l3_pr_review" name="Simple ERP" processRef="Process_role_supervisor_l3_pr_review" />
@@ -140,16 +121,16 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
   <bpmndi:BPMNDiagram id="StructuralDiagram">
     <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_supervisor_l3_pr_review">
       <bpmndi:BPMNShape id="Pool_role_supervisor_l3_pr_review_di" bpmnElement="Pool_role_supervisor_l3_pr_review" isHorizontal="true">
-        <dc:Bounds x="20" y="40" width="2480" height="960" />
+        <dc:Bounds x="20" y="40" width="2480" height="810" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_role_supervisor_l3_pr_review_0_di" bpmnElement="Lane_role_supervisor_l3_pr_review_0" isHorizontal="true">
         <dc:Bounds x="50" y="40" width="2450" height="170" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_role_supervisor_l3_pr_review_1_di" bpmnElement="Lane_role_supervisor_l3_pr_review_1" isHorizontal="true">
-        <dc:Bounds x="50" y="210" width="2450" height="580" />
+        <dc:Bounds x="50" y="210" width="2450" height="420" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="RevisionStaff_di" bpmnElement="RevisionStaff" isHorizontal="true">
-        <dc:Bounds x="50" y="790" width="2450" height="210" />
+        <dc:Bounds x="50" y="630" width="2450" height="220" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_start_di" bpmnElement="role_supervisor_l3_pr_review_start">
         <dc:Bounds x="90" y="104.0" width="42.0" height="42.0" />
@@ -187,8 +168,14 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
       <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_result_activity_di" bpmnElement="role_supervisor_l3_pr_review_result_activity">
         <dc:Bounds x="2080" y="352.5" width="210" height="85.0" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="LoadFirstReview_di" bpmnElement="LoadFirstReview">
-        <dc:Bounds x="190" y="352.5" width="184" height="85.0" />
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_result_merge_di" bpmnElement="role_supervisor_l3_pr_review_result_merge">
+        <dc:Bounds x="1950" y="367.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1912.5" y="429.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_Flow_4_prepare_result_di" bpmnElement="role_supervisor_l3_pr_review_Flow_4_prepare_result">
+        <dc:Bounds x="1450" y="216.5" width="220" height="85.0" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ReviewEntryJoin_di" bpmnElement="ReviewEntryJoin">
         <dc:Bounds x="435" y="367.5" width="55.0" height="55.0" />
@@ -196,14 +183,8 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
           <dc:Bounds x="291" y="444" width="150" height="28" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ReturnPRForRevision_di" bpmnElement="ReturnPRForRevision">
-        <dc:Bounds x="1300" y="622.5" width="225" height="85.0" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EditReturnedPR_di" bpmnElement="EditReturnedPR">
-        <dc:Bounds x="1600" y="846.5" width="220" height="85.0" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ResubmitRevisedPR_di" bpmnElement="ResubmitRevisedPR">
-        <dc:Bounds x="1860" y="619.5" width="225" height="85.0" />
+        <dc:Bounds x="1300" y="673.5" width="225" height="85.0" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="DecisionAuditJoin_di" bpmnElement="DecisionAuditJoin">
         <dc:Bounds x="1535" y="367.5" width="55.0" height="55.0" />
@@ -211,20 +192,10 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
           <dc:Bounds x="1480" y="436" width="74" height="34" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ReviewOutcomeJoin_di" bpmnElement="ReviewOutcomeJoin">
-        <dc:Bounds x="1950" y="367.5" width="55.0" height="55.0" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1912.5" y="429.5" width="130" height="31" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="RedoValidationFailure_di" bpmnElement="RedoValidationFailure">
-        <dc:Bounds x="1450" y="216.5" width="220" height="85.0" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_0_di" bpmnElement="role_supervisor_l3_pr_review_Flow_0">
         <di:waypoint x="132.0" y="125.0" />
-        <di:waypoint x="150" y="125" />
-        <di:waypoint x="150" y="395" />
-        <di:waypoint x="190" y="395.0" />
+        <di:waypoint x="462.5" y="125" />
+        <di:waypoint x="462.5" y="367.5" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_1_di" bpmnElement="role_supervisor_l3_pr_review_Flow_1">
         <di:waypoint x="780" y="125.0" />
@@ -279,9 +250,14 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
         <di:waypoint x="2290" y="395.0" />
         <di:waypoint x="2380" y="395.0" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="FirstReviewReady_di" bpmnElement="FirstReviewReady">
-        <di:waypoint x="374" y="395.0" />
-        <di:waypoint x="435" y="395.0" />
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_4_prepared_di" bpmnElement="role_supervisor_l3_pr_review_Flow_4_prepared">
+        <di:waypoint x="1670" y="259.0" />
+        <di:waypoint x="1977.5" y="259" />
+        <di:waypoint x="1977.5" y="367.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_result_joined_di" bpmnElement="role_supervisor_l3_pr_review_result_joined">
+        <di:waypoint x="2005.0" y="395.0" />
+        <di:waypoint x="2080" y="395.0" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="EnterReview_di" bpmnElement="EnterReview">
         <di:waypoint x="490.0" y="395.0" />
@@ -291,44 +267,23 @@ backend/internal/purchasing/adapter/postgres/store.go :: TransitionRequest</bpmn
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="RevisionRequested_di" bpmnElement="RevisionRequested">
         <di:waypoint x="1158.75" y="408.75" />
-        <di:waypoint x="1158.75" y="665" />
-        <di:waypoint x="1300" y="665.0" />
+        <di:waypoint x="1158.75" y="716" />
+        <di:waypoint x="1300" y="716.0" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1170" y="627" width="118" height="30" />
+          <dc:Bounds x="1168" y="676" width="125" height="30" />
         </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="ReturnedToStaff_di" bpmnElement="ReturnedToStaff">
-        <di:waypoint x="1525" y="665.0" />
-        <di:waypoint x="1565" y="665" />
-        <di:waypoint x="1565" y="889" />
-        <di:waypoint x="1600" y="889.0" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="ApplyRevision_di" bpmnElement="ApplyRevision">
-        <di:waypoint x="1820" y="889.0" />
-        <di:waypoint x="1840" y="889" />
-        <di:waypoint x="1840" y="662" />
-        <di:waypoint x="1860" y="662.0" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DecisionReadyForAudit_di" bpmnElement="DecisionReadyForAudit">
         <di:waypoint x="1590.0" y="395.0" />
         <di:waypoint x="1640" y="395.0" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="ReviewValidationFailureReady_di" bpmnElement="ReviewValidationFailureReady">
-        <di:waypoint x="1670" y="259.0" />
-        <di:waypoint x="1977.5" y="259" />
-        <di:waypoint x="1977.5" y="367.5" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="ReturnReviewOutcome_di" bpmnElement="ReturnReviewOutcome">
-        <di:waypoint x="2005.0" y="395.0" />
-        <di:waypoint x="2080" y="395.0" />
-      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="BackToReview_di" bpmnElement="BackToReview">
-        <di:waypoint x="1972.5" y="704.5" />
-        <di:waypoint x="1972.5" y="963" />
-        <di:waypoint x="462.5" y="963" />
+        <di:waypoint x="1412.5" y="758.5" />
+        <di:waypoint x="1412.5" y="808" />
+        <di:waypoint x="462.5" y="808" />
         <di:waypoint x="462.5" y="422.5" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="970" y="925" width="250" height="32" />
+          <dc:Bounds x="810" y="773" width="190" height="30" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>

@@ -36,7 +36,6 @@ test("review sends the selected BPMN change and resumes with its saved scope", a
   const panel = page.getByTestId("qwen-review");
   await panel.getByLabel("Repository path for AI review").fill("C:\\fixture-repo");
   await panel.getByLabel("BPMN changes to review").selectOption(String(index));
-  await panel.getByRole("radio", { name: /Ultra Light/ }).check();
   await panel.getByRole("button", { name: "Run AI review", exact: true }).click();
   await expect.poll(() => starts.length).toBe(1);
   expect(starts[0]).toMatchObject({ change_index: index, mode: "ultra-light" });
@@ -67,7 +66,7 @@ test("Qwen review shows scoped progress, plan and restores without another model
   let starts = 0, polls = 0;
   await page.route("**/api/v1/capabilities/agents/check", route => route.fulfill({ json: { enabled: true, available: true, provider: identity, message: "Model metadata ready." } }));
   await page.route(`**/api/v1/analyses/${report.analysis_id}/agent-sessions`, async route => {
-    starts++; const body = route.request().postDataJSON(); expect(body.change_index).toBe(-1); expect(body.mode).toBe("full"); expect(body.repository_path).toBe("C:\\fixture-repo");
+    starts++; const body = route.request().postDataJSON(); expect(body.change_index).toBe(-1); expect(body.mode).toBe("ultra-light"); expect(body.repository_path).toBe("C:\\fixture-repo");
     await route.fulfill({ status: 202, json: { session_id: sessionID, analysis_id: report.analysis_id, provider: identity, status: "STARTING", role: "analyst", turns: 0, tools: 0, revisions: 0 } });
   });
   await page.route(`**/api/v1/agent-sessions/${sessionID}`, route => {
@@ -77,8 +76,6 @@ test("Qwen review shows scoped progress, plan and restores without another model
   await page.getByRole("group", { name: "Analysis workflow" }).getByRole("button", { name: "Planning", exact: true }).click();
   const panel = page.getByTestId("qwen-review");
   await expect(panel).toContainText("Connected");
-  await expect(panel.getByRole("radio", {name: /Light review/})).toBeChecked();
-  await panel.getByRole("radio", {name: /Full repository review/}).check();
   if (await panel.getByRole("button", {name: "Change path"}).isVisible()) {
     await panel.getByRole("button", {name: "Change path"}).click();
   }
@@ -110,7 +107,6 @@ test("Qwen review shows scoped progress, plan and restores without another model
   await expect(panel).toContainText("Query: validate reason");
   await expect(panel).toContainText("Returned source: application/submit.go");
   await expect(panel).toContainText("Next source window starts at line 42.");
-  await panel.getByRole("radio", {name: /Focused review/}).check();
   await expect(panel.getByRole("link", {name: "Download plan Markdown"})).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const files = panel.getByRole("region", { name: "Proposed file edits" });

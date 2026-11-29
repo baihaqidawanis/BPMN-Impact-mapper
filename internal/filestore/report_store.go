@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"time"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/report"
@@ -144,6 +145,9 @@ func (store ReportStore) List(ctx context.Context) ([]domain.ReportSummary, erro
 			return nil, err
 		}
 		summary := domain.ReportSummary{AnalysisID: value.AnalysisID, InputFingerprint: value.InputFingerprint, Method: value.Method, Repository: value.Repository, Changes: len(value.Changes), Warnings: len(value.Warnings)}
+		if reportStat, statErr := os.Stat(filepath.Join(root, entry.Name(), "impact-report.json")); statErr == nil {
+			summary.CreatedAt = reportStat.ModTime().UTC().Format(time.RFC3339)
+		}
 		for _, change := range domain.IndependentChanges(value.Changes) {
 			element := change.NewElement
 			if element == nil {
@@ -159,8 +163,34 @@ func (store ReportStore) List(ctx context.Context) ([]domain.ReportSummary, erro
 		}
 		result = append(result, summary)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].AnalysisID < result[j].AnalysisID })
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].CreatedAt != result[j].CreatedAt {
+			return result[i].CreatedAt > result[j].CreatedAt
+		}
+		return result[i].AnalysisID < result[j].AnalysisID
+	})
 	return result, nil
+}
+
+func (store ReportStore) Delete(ctx context.Context, analysisID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	directory, err := store.analysisDirectory(analysisID)
+	if err != nil {
+		return reportstore.ErrNotFound
+	}
+	info, err := os.Lstat(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return reportstore.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("inspect analysis directory: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return errors.New("refusing to delete non-directory or symlink")
+	}
+	return os.RemoveAll(directory)
 }
 
 func (store ReportStore) analysisDirectory(analysisID string) (string, error) {

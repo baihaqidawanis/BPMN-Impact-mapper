@@ -26,6 +26,7 @@ type Snapshot struct {
 	identity  string
 	files     map[string]string
 	lexical   *retrieval.BM25
+	warnings  []string
 }
 
 func digest(v any) string {
@@ -44,25 +45,27 @@ func New(ctx context.Context, repo string, options ingest.Options) (*Snapshot, e
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// Inventory warnings can mean incomplete input. Fail closed for agent tools;
-	// callers may choose a different approved scope rather than hide omissions.
-	if len(inv.Warnings) > 0 {
-		return nil, errors.New("source tool inventory has exclusions or warnings; approve a clean scope first")
+	for _, warning := range inv.Warnings {
+		if !strings.HasPrefix(warning, "skipped oversized file: ") {
+			return nil, errors.New("source tool inventory has exclusions or warnings; approve a clean scope first")
+		}
 	}
 	identity := digest(struct {
 		ToolVersion string
 		Registry    string
 		Artifacts   []domain.Artifact
 		Warnings    []string
-	}{"agent-source-tools-v15-test-call-scope", registry.Identity(), result.Artifacts, result.Warnings})
+	}{"agent-source-tools-v15-test-call-scope", registry.Identity(), result.Artifacts, append(result.Warnings, inv.Warnings...)})
 	files := make(map[string]string, len(inv.Files))
 	for _, file := range inv.Files {
 		files[file.RelativePath] = string(file.Content)
 	}
-	return &Snapshot{artifacts: result.Artifacts, identity: identity, files: files, lexical: retrieval.NewBM25(result.Artifacts)}, nil
+	return &Snapshot{artifacts: result.Artifacts, identity: identity, files: files, lexical: retrieval.NewBM25(result.Artifacts), warnings: inv.Warnings}, nil
 }
 
 func (s *Snapshot) Identity() string { return s.identity }
+
+func (s *Snapshot) Warnings() []string { return s.warnings }
 
 // MigrationHeads returns the highest-numbered historical .up.sql file per
 // directory across the approved read-only source snapshot.

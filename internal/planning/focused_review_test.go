@@ -250,4 +250,61 @@ func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
 	if s.Revisions != 1 || !strings.Contains(s.Draft[0].ProposedChanges[0], "inventory_adjustment_lines") || strings.Contains(s.Draft[0].CurrentBehavior, "stock movements") {
 		t.Fatalf("expected polished draft with inventory_adjustment_lines, got revisions=%d draft=%+v", s.Revisions, s.Draft[0])
 	}
+
+	// 3. Retry after verbatim echo: attempt 0 echoes unpolished draft -> attempt 1 retries with escalated POLISH RETRY feedback (without bloating RelatedProposals) and succeeds.
+	calls := 0
+	echoThenFixModel := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+		calls++
+		if calls == 1 {
+			return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{unpolished}}}, nil
+		}
+		joinedFB := strings.Join(turn.Feedback, "\n")
+		if !strings.Contains(joinedFB, "POLISH RETRY") {
+			t.Fatalf("expected escalated POLISH RETRY feedback on attempt 2, got: %s", joinedFB)
+		}
+		clean := unpolished
+		clean.CurrentBehavior = "TransitionAdjustment validates DRAFT status and version, then unconditionally sets status to SUBMITTED."
+		clean.ProposedChanges = []string{"Query inventory_adjustment_lines to compare counted_quantity against snapshot_quantity per line, setting status = 'NO_ADJUSTMENT' when all deltas are zero."}
+		clean.Steps = []string{"Create forward migration 000013_inventory_adjustment_status.up.sql altering inventory_adjustments status CHECK constraint to allow NO_ADJUSTMENT, with 000013_inventory_adjustment_status.down.sql blocking or remapping existing NO_ADJUSTMENT rows before restoring the prior CHECK constraint."}
+		return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{clean}}}, nil
+	}}
+	sRetry := AgentSession{Bundle: bundle, Decisions: []CandidateDecision{dec}, Draft: []FilePlan{unpolished}}
+	eRetry := FocusedEngine{UltraLight: true, Model: echoThenFixModel, Tools: tools, Store: memorySessions{}}
+	eRetry.polishDeterministicPlanIssues(context.Background(), "polish-retry", &sRetry)
+	if calls != 2 || sRetry.Revisions != 1 || strings.Contains(sRetry.Draft[0].CurrentBehavior, "stock movements") || !strings.Contains(sRetry.Draft[0].ProposedChanges[0], "inventory_adjustment_lines") {
+		t.Fatalf("expected retry polish to succeed on attempt 2, got calls=%d revisions=%d draft=%+v", calls, sRetry.Revisions, sRetry.Draft[0])
+	}
+}
+
+func TestCollectMarkdownPrerequisitesDeduplicatesAndStripsNonSQLPrefix(t *testing.T) {
+	plan := ChangePlan{
+		Plans: []FilePlan{
+			{
+				File:   "backend/internal/orders/store.go",
+				Action: domain.ActionModify,
+				ProposedChanges: []string{
+					"In `backend/internal/orders/store.go`, create a new forward migration file (e.g., `000013_order_status.up.sql`) to add `CLOSED` to the CHECK constraint, and include a rollback script.",
+					"Create new migration file to update database constraint for `CLOSED` status.",
+				},
+			},
+			{
+				File:   "backend/internal/orders/store.go",
+				Action: domain.ActionModify,
+				ProposedChanges: []string{
+					"Create a new forward migration file (e.g., `000013_order_status.up.sql`) to alter the `orders.status` CHECK constraint to include `CLOSED`, and provide a corresponding rollback script that handles existing `CLOSED` rows by remapping them or blocking rollback if any exist.",
+					"Create a new forward migration file (e.g., `000013_order_status.up.sql`) to alter the `orders.status` CHECK constraint to include 'CLOSED', and provide a corresponding rollback script that handles existing 'CLOSED' rows by remapping them or blocking rollback if any exist.",
+				},
+			},
+		},
+	}
+	got := collectMarkdownPrerequisites(plan)
+	if len(got) != 1 {
+		t.Fatalf("expected 1 deduplicated prerequisite, got %d: %#v", len(got), got)
+	}
+	if strings.HasPrefix(got[0], "In `backend/internal/orders/store.go`") {
+		t.Fatalf("non-sql prefix was not stripped: %q", got[0])
+	}
+	if !strings.Contains(got[0], "remapping") {
+		t.Fatalf("expected most complete rollback-aware bullet to win, got: %q", got[0])
+	}
 }

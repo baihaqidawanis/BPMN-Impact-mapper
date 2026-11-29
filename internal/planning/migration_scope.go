@@ -243,7 +243,7 @@ func migrationPrerequisiteIssuesWithRelated(bundle EvidenceBundle, plans []FileP
 				}
 				for _, ledger := range nonZeroTables {
 					ledgerPattern := strings.ReplaceAll(regexp.QuoteMeta(ledger), "_", `[_ ]`)
-					queryLedger := regexp.MustCompile(`(?i)\b(?:query(?:ing)?|queries|select(?:s|ing)?|read(?:s|ing)?|fetch(?:es|ing)?|retriev(?:e|es|ing)|load(?:s|ing)?|inspect(?:s|ing)?|join(?:s|ing)?|from)\b[^.;\n]{0,50}\b` + ledgerPattern + `\b`)
+					queryLedger := regexp.MustCompile(`(?i)\b(?:query(?:ing)?|queries|select(?:s|ing)?|read(?:s|ing)?|fetch(?:es|ing)?|retriev(?:e|es|ing)|load(?:s|ing)?|inspect(?:s|ing)?|join(?:s|ing)?|iterate(?:s|ing)?\s+(?:through|over)|loop(?:s|ing)?\s+(?:through|over)|scan(?:s|ning)?|from)\b[^.;\n]{0,70}\b` + ledgerPattern + `\b`)
 					for _, group := range [][]string{{p.CurrentBehavior, p.DesignRationale}, p.ProposedChanges, p.Steps} {
 						for _, step := range group {
 							if !negationCue.MatchString(step) && queryLedger.MatchString(step) {

@@ -58,7 +58,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 		part.Bundle = consistencyBundle(s.Bundle, part.Draft, false)
 		part.Decisions = consistencyDecisions(s.Decisions, part.Draft)
 		contracts := BuildProposalContracts(s.Draft, part.Draft)
-		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. No source tools are available. Return review only."
+		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
 		r, n, partErr := e.reviewConsistencyPart(ctx, fmt.Sprintf("%s-cf-%d", id, i), part, fileInstruction, contracts)
 		turns += n
 		if errors.Is(partErr, ErrAgentContextLimit) && len(part.Draft) == 1 && len(s.Bundle.Changes) > 1 {
@@ -76,7 +76,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 			// each in full before the mandatory cross-file contract pass.
 			r = AgentReview{Approved: true}
 			partErr = nil
-			targetInstruction := "FINAL TARGET SOURCE REVIEW: inspect this complete proposal against its source and all BPMN requirements. Cross-file coordination is checked separately afterward. Do not require this file to implement another file's responsibility. Verify function owner, exact operation, existing types and schema constraints. A missing excerpt is NEED_EVIDENCE, never proof of existing behavior. Check current behavior, proposed edits and acceptance checks for contradictions. Return review only."
+			targetInstruction := "FINAL TARGET SOURCE REVIEW: inspect this complete proposal against its source and all BPMN requirements. Cross-file coordination is checked separately afterward. Do not require this file to implement another file's responsibility. Verify function owner, exact operation, existing types and schema constraints. A missing excerpt is NEED_EVIDENCE, never proof of existing behavior. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. Check current behavior, proposed edits and acceptance checks for contradictions. Return review only."
 			for j, proposal := range part.Draft {
 				one := part
 				one.Draft = []FilePlan{proposal}
@@ -158,6 +158,13 @@ func (e FullRepositoryEngine) reviewConsistencyPart(ctx context.Context, childID
 			instruction += gatewayConsistencyInstruction
 			break
 		}
+	}
+	if hasClientOnlyRetryLoop(s.Bundle.ProcessContext) {
+		instruction += clientRetryReviewerInstructionFor(s.Bundle.ProcessContext)
+	} else if hasServerOnlyCrossBranchSwitch(s.Bundle.ProcessContext) {
+		instruction += serverSwitchReviewerInstructionFor(s.Bundle.ProcessContext)
+	} else if hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
+		instruction += crossRequestNFCReviewerInstructionFor(s.Bundle.ProcessContext)
 	}
 	parts := []any{"consistency-v5-scoped-target-reviews", instruction, s.Binding, s.Bundle.ContextID, s.Draft, s.Decisions}
 	var contracts []ProposalContract

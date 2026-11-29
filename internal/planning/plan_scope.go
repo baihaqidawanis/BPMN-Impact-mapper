@@ -51,6 +51,15 @@ func validatePlanScopeWithContext(pc *domain.ProcessContext, candidate Candidate
 	if err := validateCrossSubmoduleEntityMismatch(pc, candidate, p); err != nil {
 		return err
 	}
+	if err := validateClientRetryLoopScope(pc, candidate, p); err != nil {
+		return err
+	}
+	if err := validateServerSwitchScope(pc, p); err != nil {
+		return err
+	}
+	if err := validateCrossRequestNFCScope(pc, p); err != nil {
+		return err
+	}
 	return nil
 }
 

@@ -156,13 +156,18 @@ func sharedProcessInput(input []byte, pc *domain.ProcessContext) ([]byte, error)
 	// with a complete dictionary, rather than dropping nodes or shortening text.
 	ids := map[string]bool{}
 	for _, g := range []*domain.Graph{pc.Before, pc.After} {
+		for id := range g.ProcessNames {
+			if len(id) > 16 {
+				ids[id] = true
+			}
+		}
 		for id := range g.Elements {
-			if len(id) > 24 {
+			if len(id) > 14 {
 				ids[id] = true
 			}
 		}
 		for id := range g.Flows {
-			if len(id) > 24 {
+			if len(id) > 14 {
 				ids[id] = true
 			}
 		}

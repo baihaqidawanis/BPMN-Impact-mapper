@@ -77,7 +77,11 @@ func (h Handler) startAgents(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, err)
 		return
 	}
-	v, err := h.Agents.Start(r.Context(), report, strings.TrimSpace(input.RepositoryPath), input.ChangeIndex, input.SessionID, input.Mode)
+	mode := strings.TrimSpace(input.Mode)
+	if input.SessionID == "" && mode == "" {
+		mode = "ultra-light"
+	}
+	v, err := h.Agents.Start(r.Context(), report, strings.TrimSpace(input.RepositoryPath), input.ChangeIndex, input.SessionID, mode)
 	if errors.Is(err, agentjobs.ErrBusy) {
 		writeAPIError(w, 409, "AGENT_BUSY", "Another Qwen session is running. Wait for it to finish.")
 		return
@@ -87,6 +91,25 @@ func (h Handler) startAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, v)
+}
+
+func (h Handler) listAgentSessions(w http.ResponseWriter, r *http.Request) {
+	if h.Agents == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"sessions": []agentjobs.SessionSummary{}})
+		return
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/analyses/"), "/")
+	analysisID := parts[0]
+	if analysisID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	sessions, err := h.Agents.ListByAnalysis(r.Context(), analysisID)
+	if err != nil {
+		h.internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
 }
 
 func (h Handler) getAgentSession(w http.ResponseWriter, r *http.Request) {

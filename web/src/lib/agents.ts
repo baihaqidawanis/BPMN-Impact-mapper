@@ -15,6 +15,7 @@ export interface AgentSession {
   events?: Array<{ sequence: number; role: string; kind: string }>;
   source_activity?: Array<{ change_index: number; tool: string; query?: string; file?: string; function?: string; files: string[]; error?: string; truncated?: boolean; next_line?: number }>;
   issues?: string[];
+  source_warnings?: string[];
 }
 async function responseJSON<T>(response: Response): Promise<T> {
   const data = await response.json();
@@ -29,6 +30,26 @@ export async function startAgent(analysisID: string, repositoryPath: string, cha
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ repository_path: repositoryPath, change_index: changeIndex, session_id: sessionID, mode }),
   }));
+}
+export interface AgentSessionSummary {
+  session_id: string;
+  analysis_id: string;
+  status: string;
+  mode: ReviewMode;
+  model: string;
+  turns: number;
+  revisions: number;
+  active_ms?: number;
+  change_index?: number;
+  plan_id?: string;
+  edit_files: number;
+  updated_at: string;
+}
+export async function listAnalysisAgentSessions(analysisID: string, signal?: AbortSignal): Promise<AgentSessionSummary[]> {
+  const data = await responseJSON<{ sessions: AgentSessionSummary[] }>(
+    await fetch(`/backend/api/v1/analyses/${encodeURIComponent(analysisID)}/agent-sessions`, { cache: "no-store", signal })
+  );
+  return data.sessions ?? [];
 }
 export async function getAgent(id: string, signal: AbortSignal): Promise<AgentSession> {
   return responseJSON(await fetch(`/backend/api/v1/agent-sessions/${encodeURIComponent(id)}`, { cache: "no-store", signal }));

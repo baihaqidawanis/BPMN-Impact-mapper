@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" xmlns:tns="https://simple-erp.local/bpm-haqi/role-staff-l2-pr" xmlns:c0="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-create" xmlns:c1="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-submit" xmlns:c2="https://simple-erp.local/bpm-haqi/role-supervisor-l3-pr-review" id="Definitions_role_staff_l2_pr" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l2-pr" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:import importType="http://www.omg.org/spec/BPMN/20100524/MODEL" location="../level-3/role-staff-l3-pr-create.bpmn" namespace="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-create"/>
+  <bpmn:import importType="http://www.omg.org/spec/BPMN/20100524/MODEL" location="../level-3/role-staff-l3-pr-submit.bpmn" namespace="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-submit"/>
+  <bpmn:import importType="http://www.omg.org/spec/BPMN/20100524/MODEL" location="../../../supervisor/p2p/level-3/role-supervisor-l3-pr-review.bpmn" namespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-pr-review"/>
+  <bpmn:process id="Process_role_staff_l2_pr" name="Purchase Request dari draft sampai review - perspektif Staff" isExecutable="false">
+    <bpmn:documentation>Level 2; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Alur status P2P dari perspektif Staff. Handoff ke role lain tetap memanggil diagram L3 role pelaksana. Cabang gagal berhenti; koreksi adalah request terpisah di L2 koreksi. Guard final ada di backend.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l2_pr">
+      <bpmn:lane id="Lane_role_staff_l2_pr_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l2_pr_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_stage0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_gate0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_stage1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_gate1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_end</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_Flow_5_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_Flow_2_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_Flow_9_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_Flow_8_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_Flow_10_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l2_pr_1" name="Supervisor">
+        <bpmn:flowNodeRef>role_staff_l2_pr_stage2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l2_pr_gate2</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l2_pr_start" name="Kebutuhan dokumen">
+      <bpmn:outgoing>role_staff_l2_pr_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:callActivity id="role_staff_l2_pr_stage0" name="Buat PR" calledElement="c0:Process_role_staff_l3_pr_create">
+      <bpmn:incoming>role_staff_l2_pr_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_1</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:exclusiveGateway id="role_staff_l2_pr_gate0" name="PR DRAFT berhasil?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l2_pr_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_2</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_3</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:callActivity id="role_staff_l2_pr_stage1" name="Submit PR" calledElement="c1:Process_role_staff_l3_pr_submit">
+      <bpmn:incoming>role_staff_l2_pr_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_4</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:exclusiveGateway id="role_staff_l2_pr_gate1" name="PR SUBMITTED?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l2_pr_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_5</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:callActivity id="role_staff_l2_pr_stage2" name="Review PR" calledElement="c2:Process_role_supervisor_l3_pr_review">
+      <bpmn:incoming>role_staff_l2_pr_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_7</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:exclusiveGateway id="role_staff_l2_pr_gate2" name="Hasil review?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l2_pr_Flow_7</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_8</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_9</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_0" sourceRef="role_staff_l2_pr_start" targetRef="role_staff_l2_pr_stage0"/>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_1" sourceRef="role_staff_l2_pr_stage0" targetRef="role_staff_l2_pr_gate0"/>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_2" name="Tidak; PR belum dibuat" sourceRef="role_staff_l2_pr_gate0" targetRef="role_staff_l2_pr_Flow_2_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_3" name="Ya" sourceRef="role_staff_l2_pr_gate0" targetRef="role_staff_l2_pr_stage1">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_4" sourceRef="role_staff_l2_pr_stage1" targetRef="role_staff_l2_pr_gate1"/>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_5" name="Tidak; PR belum submitted" sourceRef="role_staff_l2_pr_gate1" targetRef="role_staff_l2_pr_Flow_5_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_6" name="Ya" sourceRef="role_staff_l2_pr_gate1" targetRef="role_staff_l2_pr_stage2">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_7" sourceRef="role_staff_l2_pr_stage2" targetRef="role_staff_l2_pr_gate2"/>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_8" name="PR REJECTED" sourceRef="role_staff_l2_pr_gate2" targetRef="role_staff_l2_pr_Flow_8_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">PR REJECTED</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_9" name="APPROVED; Tahap selesai" sourceRef="role_staff_l2_pr_gate2" targetRef="role_staff_l2_pr_Flow_9_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">APPROVED</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_10" name="Review gagal; PR belum approved" sourceRef="role_staff_l2_pr_gate2" targetRef="role_staff_l2_pr_Flow_10_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Review gagal</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="role_staff_l2_pr_end" name="Hasil proses diperiksa">
+      <bpmn:incoming>role_staff_l2_pr_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="role_staff_l2_pr_result_activity" name="Periksa hasil dan status proses">
+      <bpmn:documentation>Staff reads the existing result/status/message in the UI. This makes the existing review-of-result visible; no new approval, API request or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_result_to_end</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_result_to_end" sourceRef="role_staff_l2_pr_result_activity" targetRef="role_staff_l2_pr_end"/>
+    <bpmn:exclusiveGateway id="role_staff_l2_pr_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l2_pr_Flow_5_prepared</bpmn:incoming>
+      <bpmn:incoming>role_staff_l2_pr_Flow_2_prepared</bpmn:incoming>
+      <bpmn:incoming>role_staff_l2_pr_Flow_9_prepared</bpmn:incoming>
+      <bpmn:incoming>role_staff_l2_pr_Flow_8_prepared</bpmn:incoming>
+      <bpmn:incoming>role_staff_l2_pr_Flow_10_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l2_pr_Flow_5_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_5_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_5_prepared" sourceRef="role_staff_l2_pr_Flow_5_prepare_result" targetRef="role_staff_l2_pr_result_merge"/>
+    <bpmn:task id="role_staff_l2_pr_Flow_2_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_2_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_2_prepared" sourceRef="role_staff_l2_pr_Flow_2_prepare_result" targetRef="role_staff_l2_pr_result_merge"/>
+    <bpmn:task id="role_staff_l2_pr_Flow_9_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_Flow_9</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_9_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_9_prepared" sourceRef="role_staff_l2_pr_Flow_9_prepare_result" targetRef="role_staff_l2_pr_result_merge"/>
+    <bpmn:task id="role_staff_l2_pr_Flow_8_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_Flow_8</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_8_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_8_prepared" sourceRef="role_staff_l2_pr_Flow_8_prepare_result" targetRef="role_staff_l2_pr_result_merge"/>
+    <bpmn:task id="role_staff_l2_pr_Flow_10_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l2_pr_Flow_10</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l2_pr_Flow_10_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_Flow_10_prepared" sourceRef="role_staff_l2_pr_Flow_10_prepare_result" targetRef="role_staff_l2_pr_result_merge"/>
+    <bpmn:sequenceFlow id="role_staff_l2_pr_result_joined" sourceRef="role_staff_l2_pr_result_merge" targetRef="role_staff_l2_pr_result_activity"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l2_pr">
+    <bpmn:participant id="Pool_role_staff_l2_pr" name="Simple ERP" processRef="Process_role_staff_l2_pr"/>
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram_role_staff_l2_pr">
+    <bpmndi:BPMNPlane id="Plane_role_staff_l2_pr" bpmnElement="Collab_role_staff_l2_pr">
+      <bpmndi:BPMNShape id="Pool_role_staff_l2_pr_di" bpmnElement="Pool_role_staff_l2_pr" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="20.0" y="100.0" width="3177.0" height="690.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l2_pr_1_di" bpmnElement="Lane_role_staff_l2_pr_1" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="50.0" y="445.0" width="3147.0" height="345.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l2_pr_0_di" bpmnElement="Lane_role_staff_l2_pr_0" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="50.0" y="100.0" width="3147.0" height="345.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_start_di" bpmnElement="role_staff_l2_pr_start" bioc:stroke="#4caf50" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#4caf50">
+        <dc:Bounds x="85" y="181" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="53" y="224" width="102" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_stage0_di" bpmnElement="role_staff_l2_pr_stage0" bioc:stroke="#4caf50" bioc:fill="#e8f5e8" color:background-color="#e8f5e8" color:border-color="#4caf50">
+        <dc:Bounds x="200" y="155" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_gate0_di" bpmnElement="role_staff_l2_pr_gate0" isMarkerVisible="true" bioc:stroke="#ffc107" bioc:fill="#fff8e1" color:background-color="#fff8e1" color:border-color="#ffc107">
+        <dc:Bounds x="445" y="173" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="420" y="149" width="103" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_stage1_di" bpmnElement="role_staff_l2_pr_stage1" bioc:stroke="#4caf50" bioc:fill="#e8f5e8" color:background-color="#e8f5e8" color:border-color="#4caf50">
+        <dc:Bounds x="750" y="155" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_gate1_di" bpmnElement="role_staff_l2_pr_gate1" isMarkerVisible="true" bioc:stroke="#ffc107" bioc:fill="#fff8e1" color:background-color="#fff8e1" color:border-color="#ffc107">
+        <dc:Bounds x="995" y="173" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="977" y="149" width="89" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_stage2_di" bpmnElement="role_staff_l2_pr_stage2" bioc:stroke="#4caf50" bioc:fill="#e8f5e8" color:background-color="#e8f5e8" color:border-color="#4caf50">
+        <dc:Bounds x="1300" y="455" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_gate2_di" bpmnElement="role_staff_l2_pr_gate2" isMarkerVisible="true" bioc:stroke="#ffc107" bioc:fill="#fff8e1" color:background-color="#fff8e1" color:border-color="#ffc107">
+        <dc:Bounds x="1545" y="473" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1539" y="449" width="66" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_0_di" bpmnElement="role_staff_l2_pr_Flow_0" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="123.0" y="200.0"/>
+        <di:waypoint x="200.0" y="200.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_1_di" bpmnElement="role_staff_l2_pr_Flow_1" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="378.0" y="200.0"/>
+        <di:waypoint x="445.0" y="200.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_2_di" bpmnElement="role_staff_l2_pr_Flow_2" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="472.0" y="227.0"/>
+        <di:waypoint x="472.0" y="380.0"/>
+        <di:waypoint x="2034.0" y="380.0"/>
+        <di:waypoint x="2034.0" y="272.5"/>
+        <di:waypoint x="2253.0" y="272.5"/>
+        <di:waypoint x="2253.0" y="215.0"/>
+        <di:waypoint x="2334.0" y="215.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="421.0" y="392.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_3_di" bpmnElement="role_staff_l2_pr_Flow_3" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="499.0" y="200.0"/>
+        <di:waypoint x="750.0" y="200.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="603" y="173" width="13" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_4_di" bpmnElement="role_staff_l2_pr_Flow_4" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="928.0" y="200.0"/>
+        <di:waypoint x="995.0" y="200.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_5_di" bpmnElement="role_staff_l2_pr_Flow_5" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1049.0" y="200.0"/>
+        <di:waypoint x="2022.0" y="200.0"/>
+        <di:waypoint x="2022.0" y="272.5"/>
+        <di:waypoint x="2241.0" y="272.5"/>
+        <di:waypoint x="2241.0" y="157.5"/>
+        <di:waypoint x="2334.0" y="157.5"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1161.0" y="212.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_6_di" bpmnElement="role_staff_l2_pr_Flow_6" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1022" y="227"/>
+        <di:waypoint x="1022" y="500"/>
+        <di:waypoint x="1300" y="500"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1037" y="405" width="13" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_7_di" bpmnElement="role_staff_l2_pr_Flow_7" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1478.0" y="500.0"/>
+        <di:waypoint x="1545.0" y="500.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_8_di" bpmnElement="role_staff_l2_pr_Flow_8" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1599.0" y="500.0"/>
+        <di:waypoint x="1785.0" y="500.0"/>
+        <di:waypoint x="1785.0" y="615.0"/>
+        <di:waypoint x="2010.0" y="615.0"/>
+        <di:waypoint x="2010.0" y="272.5"/>
+        <di:waypoint x="2277.0" y="272.5"/>
+        <di:waypoint x="2277.0" y="330.0"/>
+        <di:waypoint x="2334.0" y="330.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1731.0" y="627.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_9_di" bpmnElement="role_staff_l2_pr_Flow_9" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1599.0" y="500.0"/>
+        <di:waypoint x="1998.0" y="500.0"/>
+        <di:waypoint x="1998.0" y="272.5"/>
+        <di:waypoint x="2334.0" y="272.5"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1731.0" y="512.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_10_di" bpmnElement="role_staff_l2_pr_Flow_10" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="1572.0" y="527.0"/>
+        <di:waypoint x="1572.0" y="720.0"/>
+        <di:waypoint x="1986.0" y="720.0"/>
+        <di:waypoint x="1986.0" y="272.5"/>
+        <di:waypoint x="2289.0" y="272.5"/>
+        <di:waypoint x="2289.0" y="387.5"/>
+        <di:waypoint x="2334.0" y="387.5"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1741.0" y="732.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_result_activity_di" bpmnElement="role_staff_l2_pr_result_activity" bioc:stroke="#9c27b0" bioc:fill="#f3e5f5">
+        <dc:Bounds x="2804.0" y="227.5" width="200.0" height="90.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_end_di" bpmnElement="role_staff_l2_pr_end" bioc:stroke="#e53935" bioc:fill="#ffcdd2">
+        <dc:Bounds x="3094.0" y="253.5" width="38.0" height="38.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3049.0" y="301.5" width="150.0" height="45.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_result_to_end_di" bpmnElement="role_staff_l2_pr_result_to_end">
+        <di:waypoint x="3004.0" y="272.5"/>
+        <di:waypoint x="3094.0" y="272.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_result_merge_di" bpmnElement="role_staff_l2_pr_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2689.0" y="247.5" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_Flow_5_prepare_result_di" bpmnElement="role_staff_l2_pr_Flow_5_prepare_result">
+        <dc:Bounds x="2334.0" y="134.5" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_5_prepared_di" bpmnElement="role_staff_l2_pr_Flow_5_prepared">
+        <di:waypoint x="2490.0" y="157.5"/>
+        <di:waypoint x="2663.0" y="157.5"/>
+        <di:waypoint x="2663.0" y="260.5"/>
+        <di:waypoint x="2701.0" y="260.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_Flow_2_prepare_result_di" bpmnElement="role_staff_l2_pr_Flow_2_prepare_result">
+        <dc:Bounds x="2334.0" y="192.0" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_2_prepared_di" bpmnElement="role_staff_l2_pr_Flow_2_prepared">
+        <di:waypoint x="2490.0" y="215.0"/>
+        <di:waypoint x="2647.0" y="215.0"/>
+        <di:waypoint x="2647.0" y="266.5"/>
+        <di:waypoint x="2695.0" y="266.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_Flow_9_prepare_result_di" bpmnElement="role_staff_l2_pr_Flow_9_prepare_result">
+        <dc:Bounds x="2334.0" y="249.5" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_9_prepared_di" bpmnElement="role_staff_l2_pr_Flow_9_prepared">
+        <di:waypoint x="2490.0" y="272.5"/>
+        <di:waypoint x="2689.0" y="272.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_Flow_8_prepare_result_di" bpmnElement="role_staff_l2_pr_Flow_8_prepare_result">
+        <dc:Bounds x="2334.0" y="307.0" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_8_prepared_di" bpmnElement="role_staff_l2_pr_Flow_8_prepared">
+        <di:waypoint x="2490.0" y="330.0"/>
+        <di:waypoint x="2615.0" y="330.0"/>
+        <di:waypoint x="2615.0" y="278.5"/>
+        <di:waypoint x="2695.0" y="278.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l2_pr_Flow_10_prepare_result_di" bpmnElement="role_staff_l2_pr_Flow_10_prepare_result">
+        <dc:Bounds x="2334.0" y="364.5" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_Flow_10_prepared_di" bpmnElement="role_staff_l2_pr_Flow_10_prepared">
+        <di:waypoint x="2490.0" y="387.5"/>
+        <di:waypoint x="2599.0" y="387.5"/>
+        <di:waypoint x="2599.0" y="284.5"/>
+        <di:waypoint x="2701.0" y="284.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l2_pr_result_joined_di" bpmnElement="role_staff_l2_pr_result_joined">
+        <di:waypoint x="2739.0" y="272.5"/>
+        <di:waypoint x="2804.0" y="272.5"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -82,8 +82,8 @@ func TestAgentBundleGroupingFoldsNewTaskToTaskWiringAcrossPatterns(t *testing.T)
 	}{
 		{
 			dir:      "redo",
-			mustFold: []string{"ReturnedToStaff", "ApplyRevision", "role_supervisor_l3_pr_review_Flow_3"},
-			mustKeep: []string{"ReturnPRForRevision", "EditReturnedPR", "ResubmitRevisedPR"},
+			mustFold: []string{"role_supervisor_l3_pr_review_Flow_3"},
+			mustKeep: []string{"EditReturnedPR", "BackToReview"},
 		},
 		{
 			dir:      "non-free-choice",

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { checkAgent, exportAgentDraft, getAgent, startAgent, stopAgent, type AgentCapability, type AgentSession, type ReviewMode } from "@/lib/agents";
+import { checkAgent, exportAgentDraft, getAgent, listAnalysisAgentSessions, startAgent, stopAgent, type AgentCapability, type AgentSession, type AgentSessionSummary, type ReviewMode } from "@/lib/agents";
 import { planDownloadURL, type PlanningContext } from "@/lib/planning";
 import { Disclosure } from "./Disclosure";
 import { AgentSettings } from "./AgentSettings";
@@ -31,11 +31,11 @@ export function QwenReview({
       setEditingRepository(false);
     }
   }, [repositoryPath]);
-  const [mode, setMode] = useState<ReviewMode>("light");
   const [changeIndex, setChangeIndex] = useState(-1);
   const [savedChangeIndex, setSavedChangeIndex] = useState(-1);
   const [sessionID, setSessionID] = useState("");
   const [session, setSession] = useState<AgentSession | null>(null);
+  const [savedRuns, setSavedRuns] = useState<AgentSessionSummary[]>([]);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -56,12 +56,11 @@ export function QwenReview({
     const isLinked = query.get("analysis") === context.analysis_id && linkedSession && /^[a-f0-9]{32}$/.test(linkedSession);
     if (isLinked) setSessionID(linkedSession);
     try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as { id: string; index: number; mode?: ReviewMode } | null;
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as { id: string; index: number } | null;
       if (saved && typeof saved.id === "string" && (!isLinked || saved.id === linkedSession) && Number.isInteger(saved.index) && saved.index >= -1 && saved.index < context.changes.length) {
         setSessionID(saved.id);
         setChangeIndex(saved.index);
         setSavedChangeIndex(saved.index);
-        if (saved.mode) setMode(saved.mode);
       }
     } catch {
       /* Optional browser storage. */
@@ -99,6 +98,40 @@ export function QwenReview({
     };
   }, [sessionID, pollVersion, context.analysis_id]);
 
+  useEffect(() => {
+    let mounted = true;
+    const controller = new AbortController();
+    void listAnalysisAgentSessions(context.analysis_id, controller.signal)
+      .then(runs => {
+        if (!mounted) return;
+        setSavedRuns(runs);
+      })
+      .catch(() => {
+        /* Keep previous saved runs list on transient failure. */
+      });
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, [context.analysis_id, sessionID, session?.status, pollVersion]);
+
+  function selectSavedRun(run: AgentSessionSummary) {
+    setSessionID(run.session_id);
+    const idx = typeof run.change_index === "number" ? run.change_index : -1;
+    setChangeIndex(idx);
+    setSavedChangeIndex(idx);
+    setPollVersion(n => n + 1);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ id: run.session_id, index: idx }));
+    } catch {
+      /* Optional storage. */
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("analysis", context.analysis_id);
+    url.searchParams.set("agentSession", run.session_id);
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   async function check() {
     setChecking(true);
     setError("");
@@ -115,7 +148,7 @@ export function QwenReview({
     setStarting(true);
     setError("");
     try {
-      const runMode = resume ? session?.mode ?? mode : mode;
+      const runMode: ReviewMode = resume ? session?.mode ?? "ultra-light" : "ultra-light";
       const index = resume ? session?.change_index ?? savedChangeIndex : changeIndex;
       const value = await startAgent(context.analysis_id, repository.trim(), index, resume ? sessionID : undefined, runMode);
       onRepositoryPath?.(repository.trim());
@@ -123,11 +156,10 @@ export function QwenReview({
       setSession(value);
       setSessionID(value.session_id);
       setPollVersion(n => n + 1);
-      setMode(runMode);
       setChangeIndex(index);
       setSavedChangeIndex(index);
       try {
-        localStorage.setItem(storageKey, JSON.stringify({ id: value.session_id, index, mode: runMode }));
+        localStorage.setItem(storageKey, JSON.stringify({ id: value.session_id, index }));
       } catch {
         /* Optional restoration. */
       }
@@ -236,28 +268,6 @@ export function QwenReview({
 
       <div className={styles.workbench}>
         <aside className={styles.controlRail} aria-label="AI review controls">
-          <fieldset className={styles.scopeChoice} disabled={busy}>
-            <legend>Review mode</legend>
-            <div className={styles.scopeList}>
-              {(
-                [
-                  { id: "focused", name: "Focused (Standard)", detail: "All mapped candidates + lookups" },
-                  { id: "light", name: "Light", detail: "Top files & tests, expands if needed" },
-                  { id: "ultra-light", name: "Ultra Light", detail: "Fastest · 4 lookups per batch" },
-                  { id: "full", name: "Full repository", detail: "Scans all eligible source files" },
-                ] as const
-              ).map(option => (
-                <label key={option.id}>
-                  <input type="radio" name={`scope-${context.analysis_id}`} checked={mode === option.id} onChange={() => setMode(option.id)} />
-                  <span>
-                    <b>{option.name}</b>
-                    <small>{option.detail}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
           <div className={styles.railBody}>
             {!context.process_context && (
               <p className={styles.inlineNotice}>No BPMN diagrams attached to this older report.</p>
@@ -310,11 +320,56 @@ export function QwenReview({
 
             {capability?.enabled && <AgentSettings disabled={busy} onDirty={setSettingsDirty} onApplied={() => void check()} />}
 
+            {savedRuns.length > 0 && (
+              <section className={styles.runHistory} aria-label="Saved AI runs for this analysis">
+                <header className={styles.runHistoryHeader}>
+                  <span>Saved AI runs</span>
+                  <b>{savedRuns.length}</b>
+                </header>
+                <ul className={styles.runHistoryList}>
+                  {savedRuns.map(item => {
+                    const isSelected = item.session_id === sessionID;
+                    const updated = item.updated_at
+                      ? new Date(item.updated_at).toLocaleString("id-ID", { weekday: "short", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+                      : "";
+                    const duration =
+                      typeof item.active_ms === "number" && item.active_ms > 0
+                        ? `${Math.floor(item.active_ms / 60000)}:${String(Math.floor((item.active_ms % 60000) / 1000)).padStart(2, "0")}`
+                        : "";
+                    return (
+                      <li key={item.session_id}>
+                        <button
+                          type="button"
+                          className={isSelected ? styles.runHistoryItemActive : styles.runHistoryItem}
+                          onClick={() => selectSavedRun(item)}
+                        >
+                          <span className={styles.runHistoryTop}>
+                            <code>{item.plan_id ? item.plan_id.slice(0, 8) : item.session_id.slice(0, 8)}</code>
+                            <span className={styles.runHistoryStatus} data-status={item.status}>
+                              {item.status.replaceAll("_", " ").toLowerCase()}
+                            </span>
+                          </span>
+                          <small className={styles.runHistoryMeta}>
+                            {[
+                              item.mode,
+                              `${item.edit_files} ${item.edit_files === 1 ? "file" : "files"}`,
+                              duration,
+                              updated,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             <Disclosure className={styles.accessDetails} title="Read-only access scope" openLabel="Info" closeLabel="Hide">
               <p className={styles.scope}>
-                {mode === "full"
-                  ? "Reads eligible source files in chunks; excludes secrets, docs, and lockfiles. Never executes or edits code."
-                  : "Reads ranked candidates and bounded source lookups for the detected BPMN changes. Never executes or edits code."}
+                Reads ranked candidates and bounded source lookups for the detected BPMN changes. Never executes or edits code.
               </p>
             </Disclosure>
           </div>
@@ -325,7 +380,7 @@ export function QwenReview({
             <div className={styles.emptyStage}>
               <h4>Ready to draft a change plan</h4>
               <p>
-                Choose the BPMN changes and mode, then click <b>Run AI review</b>.
+                Choose the BPMN changes to review, then click <b>Run AI review</b>.
               </p>
             </div>
           ) : (
@@ -353,6 +408,15 @@ export function QwenReview({
                   ))}
                 </dl>
               </header>
+
+              {!!session.source_warnings?.length && (
+                <details className={styles.issues}>
+                  <summary>Skipped source files ({session.source_warnings.length})</summary>
+                  <ul>
+                    {session.source_warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
+                </details>
+              )}
 
               {!!session.issues?.length && (
                 <details className={styles.issues} open={session.status === "PAUSED" || session.status === "FAILED"}>
