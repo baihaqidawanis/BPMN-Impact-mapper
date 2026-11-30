@@ -359,7 +359,7 @@ func prerequisiteScore(s string) int {
 
 func isGenericMigrationSummary(s string) bool {
 	low := strings.ToLower(s)
-	return len(s) < 120 && !strings.Contains(low, "rollback") && !strings.Contains(low, ".sql")
+	return len(s) < 140 && !strings.Contains(low, ".sql") && !strings.Contains(low, "alter table")
 }
 
 // isInternalRetryNoise hides internal model-retry and batch-diagnostic traces

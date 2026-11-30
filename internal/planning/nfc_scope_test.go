@@ -474,10 +474,10 @@ func TestCrossRequestNFCDynamicCrossDomainAndRealBPMN(t *testing.T) {
 		Layer:  "adapter",
 		Action: domain.ActionModify,
 		ProposedChanges: []string{
-			"Add forward migration 000014_quote_tier.up.sql and paired .down.sql rollback script adding route column with CHECK(route IN ('REGULER','VIP')).",
-			"Read configurable limit from Store config field during 'confirm' and compute line-item total via SUM(quantity * unit_price): < limit locks REGULER and >= limit (at or above limit) locks VIP alongside PENDING_REVIEW + version+1.",
+			"Add forward migration 000014_quote_tier.up.sql and paired .down.sql rollback script adding a nullable route column with CHECK(route IN ('REGULER','VIP')).",
+			"Read configurable limit from Store config field (with a clear default value and test override) during 'confirm' and compute line-item total via SUM(quantity * unit_price): < limit locks REGULER and >= limit (at or above limit) locks VIP alongside PENDING_REVIEW + version+1.",
 			"Changing the configured limit later applies only to new confirmations and never alters already-PENDING_REVIEW records.",
-			"On BOTH 'accept' and 'decline', look up the actor's role from the users table and enforce REGULER only for MANAGER and VIP only for DIRECTOR; reject missing/NULL/invalid route without mutating status or version.",
+			"On BOTH 'accept' and 'decline', look up the actor's role from the users table and enforce REGULER only for MANAGER and VIP only for DIRECTOR; reject pre-existing legacy rows with missing/NULL/invalid route without mutating status or version.",
 		},
 	}
 	if issues := crossRequestNFCPolishIssues(salesPC, goodSalesStore, nil); len(issues) != 0 {

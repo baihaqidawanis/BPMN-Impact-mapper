@@ -47,6 +47,8 @@ var (
 	nfcActorRoleLookupCue  = regexp.MustCompile(`(?i)\b(?:query(?:ing)?\s+(?:the\s+)?` + "`" + `?users` + "`" + `?|select\s+role\s+from\s+users|look\s*up\s+(?:the\s+)?actor(?:'s)?\s+role|fetch(?:ing)?\s+(?:the\s+)?actor(?:'s)?\s+role|resolve\s+(?:the\s+)?actor(?:'s)?\s+role)\b`)
 	nfcRegressionGuardCue  = regexp.MustCompile(`(?i)\b(?:stale\s+version|version\s+mismatch|wrong\s+status|invalid\s+status|non[- ]?(?:draft|submitted|open|pending))\b`)
 	nfcNoAuditOnFailCue    = regexp.MustCompile(`(?i)\b(?:no\s+(?:new\s+)?audit|without\s+(?:an?\s+)?audit|audit\s+(?:log\s+|entry\s+)?(?:is\s+)?not\s+(?:written|created|logged|recorded))\b`)
+	nfcDefaultThresholdCue = regexp.MustCompile(`(?i)\b(?:default\s+(?:value|threshold|limit|of)?|fallback\s+threshold|test\s+override|env(?:ironment)?\s+var(?:iable)?\s+override)\b`)
+	nfcLegacyNullRowCue    = regexp.MustCompile(`(?i)\b(?:legacy|pre-?existing|already[- ](?:submitted|locked|confirmed)|nullable\s+(?:route|approval_route|review_route|column))\b`)
 
 	nfcThresholdDocCue   = regexp.MustCompile(`(?i)\b(?:threshold|ambang|limit|batas|>=|≥|di\s+bawah|below|mencapai|at\s+or\s+above)\b`)
 	nfcReviewActPairRe   = regexp.MustCompile(`(?i)\b(approve|accept|verify|authorize|confirm|release)\s+(?:atau|maupun|or|and|/|&)\s+(reject|decline|deny|cancel|refuse)\b`)
@@ -759,8 +761,8 @@ func crossRequestNFCPolishIssues(pc *domain.ProcessContext, plan FilePlan, relat
 		if !nfcImmutabilityCue.MatchString(fullText) || nfcSameIDResubmitRe.MatchString(fullText) {
 			issues = append(issues, fmt.Sprintf("NFC threshold immutability incomplete (%s): explicitly state (and test) that changing the configured threshold after '%s' does NOT alter the locked route of already-%s records and applies ONLY to NEW records/submissions (do NOT claim the same already-locked ID is resubmitted).", plan.File, submitAct, lockStatus))
 		}
-		if isStoreFile && !nfcThresholdSourceCue.MatchString(fullText) {
-			issues = append(issues, fmt.Sprintf("NFC threshold configuration source incomplete (%s): explicitly specify where the configurable threshold is read from at '%s' time (e.g., a store field/config value loaded from app configuration/env or a settings table column with a clear default and test override).", plan.File, submitAct))
+		if isStoreFile && (!nfcThresholdSourceCue.MatchString(fullText) || !nfcDefaultThresholdCue.MatchString(fullText)) {
+			issues = append(issues, fmt.Sprintf("NFC threshold configuration source incomplete (%s): explicitly specify where the configurable threshold is read from at '%s' time (e.g., a store field/config value loaded from app configuration/env or a settings table column) AND state its default value and test override mechanism.", plan.File, submitAct))
 		}
 		if isStoreFile && !nfcLineTotalCalcCue.MatchString(fullText) {
 			issues = append(issues, fmt.Sprintf("NFC total computation incomplete (%s): explicitly specify how the record total is calculated inside the '%s' transaction (e.g., querying the line items and summing quantity * price) before comparing against the configured threshold.", plan.File, submitAct))
@@ -802,8 +804,17 @@ func crossRequestNFCPolishIssues(pc *domain.ProcessContext, plan FilePlan, relat
 	if matchUnnegated(nfcSingleRoleSubmitRestrictRe(submitAct), fullText) || matchUnnegated(nfcRoleCheckAtSubmitRe(c, submitAct), fullText) {
 		issues = append(issues, fmt.Sprintf("NFC submit-vs-review conflation (%s): remove any instruction or test that checks a pre-existing stored route or restricts '%s' by role before transitioning to %s; '%s' preserves existing submit authorization intact and COMPUTES + LOCKS the route alongside %s + version+1, while reading the locked route and verifying reviewer role runs ONLY on downstream review actions.", plan.File, submitAct, lockStatus, submitAct, lockStatus))
 	}
-	if !nfcMissingRouteRejCue.MatchString(fullText) {
-		issues = append(issues, fmt.Sprintf("NFC legacy/missing route guard incomplete (%s): explicitly specify (and test) that records with a missing, NULL, empty, or invalid stored route are rejected during review without mutating status or version, while preserving existing status, version, rejection reason, and maker-checker guards.", plan.File))
+	if !nfcMissingRouteRejCue.MatchString(fullText) || (isStoreFile && !nfcLegacyNullRowCue.MatchString(fullText)) {
+		issues = append(issues, fmt.Sprintf("NFC legacy/missing route guard incomplete (%s): explicitly specify that the new route column is nullable (so pre-existing already-%s legacy rows have NULL route without destructive backfill) and that records with a missing, NULL, empty, or invalid stored route are rejected during review without mutating status or version, while preserving existing status, version, rejection reason, and maker-checker guards.", plan.File, lockStatus))
+	}
+	if isTestFile && len(c.RolePairs) >= 2 {
+		lowPair := c.RolePairs[0]
+		lowRolePat := roleTokenPattern(lowPair.Role)
+		lowRouteQ := regexp.QuoteMeta(lowPair.Route)
+		lowSuccessRe := regexp.MustCompile(`(?i)(?:` + lowRolePat + `[^.;\n]{0,120}\b(?:succeeds?|successfully|allowed|approves?|accepts?|updates?\s+status)[^.;\n]{0,120}\b` + lowRouteQ + `\b|\b` + lowRouteQ + `\b[^.;\n]{0,120}\b` + lowRolePat + `[^.;\n]{0,120}\b(?:succeeds?|successfully|allowed|updates?\s+status)|\b` + lowRouteQ + `\b[^.;\n]{0,80}\b(?:allows?\s+only|only\s+for)\s+` + lowRolePat + `)`)
+		if !lowSuccessRe.MatchString(fullText) {
+			issues = append(issues, fmt.Sprintf("NFC test positive %s case missing (%s): explicitly include a positive test verifying that %s succeeds on a %s-routed record (committing the review status and incrementing version), in addition to testing %s on %s and negative mismatch cases.", lowPair.Route, plan.File, lowPair.Role, lowPair.Route, c.RolePairs[1].Role, c.RolePairs[1].Route))
+		}
 	}
 	if isTestFile && nfcTestImplLeakRe.MatchString(joined) {
 		issues = append(issues, fmt.Sprintf("NFC test scope leak (%s): remove instructions to implement or modify backend service/store functions from this test file plan; keep every step strictly scoped to test cases inside %s.", plan.File, plan.File))

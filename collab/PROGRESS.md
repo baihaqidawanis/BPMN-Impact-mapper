@@ -4,6 +4,19 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+**1 Desember 2026 · Pembekuan Versi Evaluasi (*Pre-Registered Frozen Build*) sebelum uji *held-out* (`redo-gr-create-holdout`) & NFC Run 10.**
+- **Target commit beku `BPMN-Impact-Mapper`:** menyertakan patch terakhir di [nfc_scope.go](../internal/planning/nfc_scope.go) (tes positif rute bawah, default/override ambang, kolom nullable untuk baris lama `SUBMITTED`), [nfc_scope_test.go](../internal/planning/nfc_scope_test.go), dan [render.go](../internal/planning/render.go) (deduplikasi bullet migrasi generik di `## Prerequisites`) — terverifikasi `go test ./internal/planning/...` PASS (`1.101s`) & `ZERO_DOMAIN_AND_SCENARIO_LITERALS_OK`.
+- **Konfigurasi eksperimen terkunci:**
+  - Repository target: `C:\Simple-ERP` (HEAD `c934497`, *working tree* lokal tidak dimodifikasi selama evaluasi)
+  - Model LLM lokal: `qwen3.5:35b-a3b-q4_K_M` (Ollama lokal, konteks 32K)
+  - Mode agent: `Ultra Light` (semua perubahan BPMN / `All changes`)
+  - Konfigurasi retrieval: `Hybrid Top 10` (gabungan BM25 + Semantic dengan konteks proses pada tingkat file)
+- **Protokol pelaporan (disepakati dengan audit GPT):**
+  1. **Development set (4 pola utama):** `Skip`, `Redo PR Submit`, `Switch`, `NFC L3` (+ NFC Run 10 pada commit beku ini untuk melihat efek patch terakhir).
+  2. **Held-out generalization (Run 1 tanpa tuning):** **`redo-gr-create-holdout`** — mencatat 3 bukti diagnostik: (a) ranking file wajib (`goods-receipt-panel.tsx`) di Hybrid Top-K, (b) apakah agent membacanya, (c) apakah plan memilih dokumen pemulihan yang benar (**Purchase Order** yang sama, bukan Goods Receipt yang belum ada, dan tanpa auto-POST).
+  3. **Perbandingan tingkat detail BPMN:** `non-free-choice-l2` vs `non-free-choice` (L3).
+  4. **Uji eksploratif lintas proyek:** `form-am` dan `pln-project-tracker`.
+
 **30 November 2026 · NFC Level 3 Run 9 (`d9a21751`) cetak rekor terbaik baru: 75/100 (+12,5 poin, 0 kesalahan kritis, 100% P / 100% R / 100% F1 `2/2 MODIFY` di JSON + Markdown)!** Perbaikan `AST_SOURCE_SCOPE` + multi-cabang `inspect_source` di `function_scope.go` dan `soleASTScopeOwner` di `agents.go` menghilangkan seluruh kesalahan kritis *submit-vs-review*: submit kini atomik menghitung + mengunci `approval_route` bersama `SUBMITTED` + `version+1`, `approve`/`reject` membaca rute terkunci & mencocokkan role, `reject` sah menyimpan alasan, dan versi usang / status salah gagal tanpa menulis audit. Sisa 3 catatan minor untuk tembus ≥ 80/100: (1) selaraskan ringkasan `ApplyLockedReview` agar tidak `NO_ACTION` saat `store.go` mengubah `approve`/`reject`, (2) tambahkan tes sukses Supervisor pada rute `STANDARD`, dan (3) perjelas nilai default ambang + PR lama `SUBMITTED` tanpa rute.
 
 **30 November 2026 · NFC Level 3 Run 8 (`7b6b2f17`, 62,5/100; 100% P/R/F1 JSON+MD; seluruh tes 10/10!) → menemukan bug 1-baris kenapa blok duplikat `ContinueToReview` masih muncul!**
