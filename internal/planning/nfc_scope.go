@@ -37,11 +37,16 @@ var (
 	nfcMissingRouteRejCue  = regexp.MustCompile(`(?i)\b(?:missing|empty|null|legacy|invalid|unknown)\s+(?:or\s+(?:invalid|empty|null)\s+)?(?:stored\s+|locked\s+|approval\s+)?route[^.;\n]{0,120}\b(?:reject|deny|fail|error|without\s+mutat|no\s+mutat|unchanged|without\s+commit|tanpa\s+mutasi)`)
 	nfcForwardMigCue       = regexp.MustCompile(`(?i)\b(?:forward\s+(?:sql\s+)?migration|new\s+(?:sql\s+)?migration|\b000\d{3,}_[a-z0-9_]+\.up\.sql\b|alter\s+table\b[^.;\n]{0,80}\badd\s+column\b)`)
 	nfcDownMigCue          = regexp.MustCompile(`(?i)\b(?:\.down\.sql|rollback\s+(?:migration|script|plan)|drop\s+column)\b`)
-	nfcDirectStoreHTTPRe   = regexp.MustCompile(`(?i)\b(?:returns?\s+(?:an?\s+)?(?:HTTP\s+)?(?:200\s+OK|403(?:\s+Forbidden)?|409(?:\s+Conflict)?)\b|Transition\w*[^.;\n]{0,120}\breturns?\s+(?:an?\s+)?(?:HTTP\s+)?(?:200|403|409)\b)`)
+	nfcDirectStoreHTTPRe   = regexp.MustCompile(`(?i)(?:\b(?:returns?|fails?\s+with|rejects?\s+with)\s+(?:an?\s+)?(?:HTTP\s+)?(?:200\s+OK|403(?:\s+Forbidden)?|409(?:\s+Conflict)?)\b|\b403\s*/\s*ErrConflict\b|\bErrConflict\s*/\s*403\b|\(\s*e\.?g\.?,?\s*(?:HTTP\s+)?(?:403(?:\s+Forbidden)?|409(?:\s+Conflict)?)\b|\bTransition\w*[^.;\n]{0,120}\breturns?\s+(?:an?\s+)?(?:HTTP\s+)?(?:200|403|409)\b)`)
 	nfcSameIDResubmitRe    = regexp.MustCompile(`(?i)\b(?:subsequent\s+(?:submissions?|confirmations?)\s+of\s+the\s+same\s+(?:\w+\s+){0,2}(?:id|record|request|order|document)|resubmit(?:ting)?\s+(?:the\s+)?same\s+(?:\w+\s+){0,2}(?:id|record|request|order|document))\b`)
 	nfcThresholdSourceCue  = regexp.MustCompile(`(?i)\b(?:config(?:uration)?\s+(?:field|struct|value|param|setting|env|variable)|env(?:ironment)?\s+var|settings?\s+table|store\s+(?:field|config|struct)|constructor|injected\s+(?:threshold|limit)|configurable\s+(?:threshold|limit)\s+(?:field|parameter|setting|source|value\s+on))\b`)
 	nfcTestImplLeakRe      = regexp.MustCompile(`(?i)\b(?:implement\s+(?:a\s+)?new\s+function\b[^.;\n]{0,60}\bservice\s+layer|implement\s+logic\s+in\s+` + "`" + `?[a-z0-9_.]*Transition\w*` + "`" + `?` + `|modify\s+(?:the\s+)?` + "`" + `?Transition\w*` + "`" + `?\s+(?:function|method)\s+to\s+(?:call|validate|check|query)|add\s+a\s+database\s+write\s+operation\s+within\s+the\s+same\s+transaction)\b`)
 	nfcManualRejectReasonC = regexp.MustCompile(`(?i)\b(?:manual\s+(?:reject|decline|cancel)|reviewer(?:'s)?\s+(?:provided\s+)?reason|rejection\s+reason|reason\s+(?:is\s+)?(?:saved|stored|preserved))\b`)
+	nfcFailOutcomeCue      = regexp.MustCompile(`(?i)\b(?:fails?|is\s+rejected|rejected\s+(?:with|during|without)|rejection\s+error|returns?\s+(?:an?\s+)?error|errconflict|denied|invalid|missing|null|mismatched|unauthorized)\b`)
+	nfcLineTotalCalcCue    = regexp.MustCompile(`(?i)\b(?:sum\s*\(|quantity\s*[*×x]\s*(?:estimated_|unit_)?price|multiply(?:ing)?\s+quantity\b|sum(?:ming)?\s+(?:the\s+)?(?:quantity|line[- ]?item\s+(?:totals?|amounts?)))\b`)
+	nfcActorRoleLookupCue  = regexp.MustCompile(`(?i)\b(?:query(?:ing)?\s+(?:the\s+)?` + "`" + `?users` + "`" + `?|select\s+role\s+from\s+users|look\s*up\s+(?:the\s+)?actor(?:'s)?\s+role|fetch(?:ing)?\s+(?:the\s+)?actor(?:'s)?\s+role|resolve\s+(?:the\s+)?actor(?:'s)?\s+role)\b`)
+	nfcRegressionGuardCue  = regexp.MustCompile(`(?i)\b(?:stale\s+version|version\s+mismatch|wrong\s+status|invalid\s+status|non[- ]?(?:draft|submitted|open|pending))\b`)
+	nfcNoAuditOnFailCue    = regexp.MustCompile(`(?i)\b(?:no\s+(?:new\s+)?audit|without\s+(?:an?\s+)?audit|audit\s+(?:log\s+|entry\s+)?(?:is\s+)?not\s+(?:written|created|logged|recorded))\b`)
 
 	nfcThresholdDocCue   = regexp.MustCompile(`(?i)\b(?:threshold|ambang|limit|batas|>=|≥|di\s+bawah|below|mencapai|at\s+or\s+above)\b`)
 	nfcReviewActPairRe   = regexp.MustCompile(`(?i)\b(approve|accept|verify|authorize|confirm|release)\s+(?:atau|maupun|or|and|/|&)\s+(reject|decline|deny|cancel|refuse)\b`)
@@ -415,7 +420,68 @@ func crossRequestNFCReviewerInstructionFor(pc *domain.ProcessContext) string {
 
 func nfcSingleRoleSubmitRestrictRe(submitAct string) *regexp.Regexp {
 	submitQ := regexp.QuoteMeta(submitAct)
-	return regexp.MustCompile(`(?i)(?:\b[a-z0-9_-]+-only\s+(?:` + submitQ + `|submission|confirmation)\b|\benforce\s+[a-z0-9_]+\s+role\s+(?:validation|check)\b|\bonly\s+[a-z0-9_]+\s+(?:members?|actors?|users?|roles?)?\s+(?:can|may)\s+(?:initiate\s+(?:the\s+)?)?` + submitQ + `\b|\b(?:validate|verify|check|ensure)\b[^.;\n]{0,60}\b(?:submitting|confirming|initiating)\s+(?:actor|user)\b[^.;\n]{0,40}\b(?:is|has|corresponds?\s+to)\b|\b` + submitQ + `\b[^.;\n]{0,110}\b(?:verify|validate|check)\s+(?:that\s+)?(?:the\s+)?` + "`" + `?(?:actor|user)` + "`" + `?\s+(?:is\s+an?\s+|has\s+|corresponds?\s+to\s+an?\s+)[a-z0-9_]+(?:\s+(?:member|role|privileges?))|\b(?:` + submitQ + `|submission|confirmation)\b[^.;\n]{0,60}\b(?:by|with)\s+(?:an?\s+)?non-[a-z0-9_]+\s+(?:actor|user|role)\b|\b` + submitQ + `\b[^.;\n]{0,80}\bwith\s+mismatched\s+role\b)`)
+	return regexp.MustCompile(`(?i)(?:\b[a-z0-9_-]+-only\s+(?:` + submitQ + `|submission|confirmation)\b|\benforce\s+[a-z0-9_]+\s+role\s+(?:validation|check)\b|\bonly\s+[a-z0-9_]+\s+(?:members?|actors?|users?|roles?)?\s+(?:can|may)\s+(?:initiate\s+(?:the\s+)?)?` + submitQ + `\b|\b(?:validate|verify|check|ensure)\b[^.;\n]{0,60}\b(?:submitting|confirming|initiating)\s+(?:actor|user)\b[^.;\n]{0,40}\b(?:is|has|corresponds?\s+to)\b|\b` + submitQ + `\b[^.;\n]{0,110}\b(?:verify|validate|check)\s+(?:that\s+)?(?:the\s+)?` + "`" + `?(?:actor|user)` + "`" + `?\s+(?:is\s+an?\s+|has\s+|corresponds?\s+to\s+an?\s+)[a-z0-9_]+(?:\s+(?:member|role|privileges?))|\b(?:` + submitQ + `|submission|confirmation)\b[^.;\n]{0,60}\b(?:by|with)\s+(?:an?\s+)?non-[a-z0-9_]+\s+(?:actor|user|role)\b|\b` + submitQ + `\b[^.;\n]{0,80}\bwith\s+(?:an?\s+)?mismatched\s+(?:actor\s+|user\s+)?role\b)`)
+}
+
+func nfcReviewSetsLockStatusRe(c nfcContract) *regexp.Regexp {
+	if c.LockStatus == "" || len(c.ReviewActions) == 0 {
+		return nil
+	}
+	lockQ := regexp.QuoteMeta(c.LockStatus)
+	revAlts := make([]string, len(c.ReviewActions))
+	for i, a := range c.ReviewActions {
+		revAlts[i] = regexp.QuoteMeta(a)
+	}
+	revAlt := strings.Join(revAlts, "|")
+	return regexp.MustCompile(`(?i)(?:\b(?:update(?:s|d|ing)?|set(?:s|ting)?|transition(?:s|ed|ing)?)\s+(?:the\s+)?(?:[a-z0-9_]+\s+){0,2}status\s+to\s+['"` + "`" + `"]?` + lockQ + `['"` + "`" + `"]?[^.;\n]{0,130}\b(?:` + revAlt + `)\b|\b(?:` + revAlt + `)\b[^.;\n]{0,130}\b(?:status\s+(?:is\s+)?(?:updated|set|changed)\s+to|status\s+becomes|update(?:s|d|ing)?\s+(?:the\s+)?(?:[a-z0-9_]+\s+){0,2}status\s+to)\s+['"` + "`" + `"]?` + lockQ + `['"` + "`" + `"]?\b)`)
+}
+
+func nfcRoleCheckAtSubmitRe(c nfcContract, submitAct string) *regexp.Regexp {
+	submitQ := regexp.QuoteMeta(submitAct)
+	submitTerms := []string{submitQ}
+	if c.LockStatus != "" {
+		submitTerms = append(submitTerms, regexp.QuoteMeta(c.LockStatus))
+	}
+	submitTerms = append(submitTerms, "submission")
+	submitAlt := strings.Join(submitTerms, "|")
+
+	parts := []string{
+		`(?:validate|check|verify)\b[^.;\n]{0,130}\b(?:actor(?:'s)?\s+)?role\b[^.;\n]{0,110}\b(?:before\s+(?:allowing\s+(?:` + submitAlt + `)|transitioning\s+(?:[a-z0-9_]+\s+){0,4}to\s+(?:` + submitAlt + `)|setting\s+(?:the\s+)?status\s+to\s+(?:` + submitAlt + `))|during\s+['"` + "`" + `"]?` + submitQ + `['"` + "`" + `"]?)`,
+		`['"` + "`" + `"]?` + submitQ + `['"` + "`" + `"]?\s+(?:branch|case|action)\b[^.;\n]{0,220}\b(?:validate|verify|check)\s+(?:that\s+)?(?:the\s+)?(?:actor(?:'s)?|user(?:'s)?)\s+role\b`,
+		`['"` + "`" + `"]?` + submitQ + `['"` + "`" + `"]?\s+(?:branch|case)\b[^.;\n]{0,120}\bload\s+(?:the\s+)?locked\b`,
+		`(?:mismatched\s+(?:actor\s+|user\s+)?role|role\s+mismatch)[^.;\n]{0,90}\b(?:rejected|denied|fails?)\s+(?:during|on|at)\s+['"` + "`" + `"]?` + submitQ + `['"` + "`" + `"]?`,
+		`role[- ]vs[- ]route\s+validation[^.;\n]{0,140}\b(?:` + submitAlt + `)\b`,
+		submitQ + `\b[^.;\n]{0,70}\bwith\s+(?:an?\s+)?(?:valid|invalid|missing|specific|stored|pre-?existing)\s+(?:or\s+(?:missing|invalid)\s+)?(?:stored\s+)?(?:approval\s+)?route\b`,
+	}
+	if c.LockStatus != "" {
+		lockQ := regexp.QuoteMeta(c.LockStatus)
+		parts = append(parts,
+			`(?:status\s+change\s+to|transition\s+to)\s+['"`+"`"+`"]?`+lockQ+`['"`+"`"+`"]?[^.;\n]{0,90}\bproceeds?\s+only\s+after\s+(?:this\s+)?route\s+validation\b`)
+	}
+	if len(c.ReviewActions) > 0 {
+		parts = append(parts,
+			`(?:applies?\s+to|enforcement\s+on)\s+['"`+"`"+`"]?`+submitQ+`['"`+"`"+`"]?\s*,\s*['"`+"`"+`"]?`+regexp.QuoteMeta(c.ReviewActions[0])+`['"`+"`"+`"]?`)
+	}
+	if len(c.RouteTokens) > 0 {
+		routeAlts := make([]string, len(c.RouteTokens))
+		for i, rt := range c.RouteTokens {
+			routeAlts[i] = regexp.QuoteMeta(rt)
+		}
+		routeAlt := strings.Join(routeAlts, "|")
+		parts = append(parts,
+			submitQ+`\b[^.;\n]{0,70}\bwith\s+(?:an?\s+)?(?:valid\s+|stored\s+)?(?:`+routeAlt+`)\s+route\b`)
+		if len(c.RolePairs) > 0 {
+			roleAlts := make([]string, len(c.RolePairs))
+			for i, rp := range c.RolePairs {
+				roleAlts[i] = roleTokenPattern(rp.Role)
+			}
+			roleAlt := strings.Join(roleAlts, "|")
+			parts = append(parts,
+				`(?:route\s+)?(?:`+routeAlt+`)[^.;\n]{0,70}\bis\s+(?:submitted|confirmed)\s+by\s+a\s+(?:`+roleAlt+`)`,
+				`(?:`+submitQ+`|`+submitQ+`ting|submitting|confirming)\b[^.;\n]{0,140}\b(?:validates?|checks?|verifies?)\s+(?:that\s+)?(?:the\s+)?(?:actor|user)\s+is\s+(?:`+roleAlt+`)`)
+		}
+	}
+	return regexp.MustCompile(`(?i)(?:` + strings.Join(parts, "|") + `)`)
 }
 
 // hasCrossRequestStoredRouteNFC detects a BPMN Non-Free-Choice change where a
@@ -559,23 +625,9 @@ func validateCrossRequestNFCRouting(pc *domain.ProcessContext, plan FilePlan) er
 	submitTerms = append(submitTerms, "submission")
 	submitAlt := strings.Join(submitTerms, "|")
 
-	roleAtSubmitParts := []string{
-		`(?:validate|check|verify)\b[^.;\n]{0,110}\b(?:actor(?:'s)?\s+)?role\b[^.;\n]{0,90}\b(?:before\s+(?:allowing\s+(?:` + submitAlt + `)|transitioning\s+(?:status\s+)?to\s+(?:` + submitAlt + `)|setting\s+status\s+to\s+(?:` + submitAlt + `))|during\s+['"` + "`" + `"]?` + regexp.QuoteMeta(submitAct) + `['"` + "`" + `"]?)`,
-	}
-	if len(c.RouteTokens) > 0 && len(c.RolePairs) > 0 {
-		routeAlts := make([]string, len(c.RouteTokens))
-		for i, rt := range c.RouteTokens {
-			routeAlts[i] = regexp.QuoteMeta(rt)
-		}
-		roleAlts := make([]string, len(c.RolePairs))
-		for i, rp := range c.RolePairs {
-			roleAlts[i] = roleTokenPattern(rp.Role)
-		}
-		roleAtSubmitParts = append(roleAtSubmitParts,
-			`(?:route\s+)?(?:`+strings.Join(routeAlts, "|")+`)[^.;\n]{0,70}\bis\s+(?:submitted|confirmed)\s+by\s+a\s+(?:`+strings.Join(roleAlts, "|")+`)`)
-	}
-	roleCheckAtSubmitRe := regexp.MustCompile(`(?i)\b(?:` + strings.Join(roleAtSubmitParts, "|") + `)`)
+	roleCheckAtSubmitRe := nfcRoleCheckAtSubmitRe(c, submitAct)
 	singleRoleSubmitRe := nfcSingleRoleSubmitRestrictRe(submitAct)
+	reviewSetsLockRe := nfcReviewSetsLockStatusRe(c)
 	falseExistingRoleAtSubmitRe := regexp.MustCompile(`(?i)\b(?:remove\s+(?:the\s+)?(?:conditional\s+logic\s+that\s+validates?|role[- ]vs[- ]route\s+check|role\s+validation)[^.;\n]{0,90}\b(?:` + submitAlt + `)\b|currently\s+(?:validates?|checks?|conflates?)\b[^.;\n]{0,110}\b(?:actor(?:'s)?\s+)?role[^.;\n]{0,90}\b(?:` + submitAlt + `)\b)`)
 
 	reviewActAlts := []string{"review"}
@@ -614,7 +666,11 @@ func validateCrossRequestNFCRouting(pc *domain.ProcessContext, plan FilePlan) er
 		if falseExistingRoleAtSubmitRe.MatchString(line) {
 			return fmt.Errorf("%w: %q misreads current source by claiming existing '%s' code already validates actor role against a route or must remove such logic (offending text: %q); existing '%s' only checks %s status and version — keep that guard intact and ADD route computation and persistence alongside %s", ErrAgentPlanIncomplete, plan.File, submitAct, compactSnippet(line, 150), submitAct, preStatus, lockStatus)
 		}
-		if matchUnnegated(validReviewNoMutateRe, line) {
+		if reviewSetsLockRe != nil && matchUnnegated(reviewSetsLockRe, line) {
+			reviewLabel := strings.Join(c.ReviewActions, "/")
+			return fmt.Errorf("%w: %q transitions '%s' requests to %s (offending text: %q); ONLY '%s' transitions a %s record to %s while locking the route — separate '%s' requests operate on an already-%s record and commit their own review outcome status and review audit", ErrAgentPlanIncomplete, plan.File, reviewLabel, lockStatus, compactSnippet(line, 150), submitAct, preStatus, lockStatus, reviewLabel, lockStatus)
+		}
+		if matchUnnegated(validReviewNoMutateRe, line) && !nfcFailOutcomeCue.MatchString(line) {
 			reviewLabel := "review"
 			if len(c.ReviewActions) == 2 {
 				reviewLabel = fmt.Sprintf("'%s'/'%s'", c.ReviewActions[0], c.ReviewActions[1])
@@ -706,6 +762,13 @@ func crossRequestNFCPolishIssues(pc *domain.ProcessContext, plan FilePlan, relat
 		if isStoreFile && !nfcThresholdSourceCue.MatchString(fullText) {
 			issues = append(issues, fmt.Sprintf("NFC threshold configuration source incomplete (%s): explicitly specify where the configurable threshold is read from at '%s' time (e.g., a store field/config value loaded from app configuration/env or a settings table column with a clear default and test override).", plan.File, submitAct))
 		}
+		if isStoreFile && !nfcLineTotalCalcCue.MatchString(fullText) {
+			issues = append(issues, fmt.Sprintf("NFC total computation incomplete (%s): explicitly specify how the record total is calculated inside the '%s' transaction (e.g., querying the line items and summing quantity * price) before comparing against the configured threshold.", plan.File, submitAct))
+		}
+	}
+
+	if isStoreFile && len(c.RolePairs) > 0 && !nfcActorRoleLookupCue.MatchString(fullText) {
+		issues = append(issues, fmt.Sprintf("NFC actor role lookup incomplete (%s): explicitly specify resolving the actor's role from the actor ID inside the review transaction (e.g., querying the users table by actor ID) before comparing against the locked route.", plan.File))
 	}
 
 	needReviewCheck := len(c.ReviewActions) == 2 || len(c.RolePairs) > 0
@@ -733,8 +796,11 @@ func crossRequestNFCPolishIssues(pc *domain.ProcessContext, plan FilePlan, relat
 		}
 	}
 
-	if matchUnnegated(nfcSingleRoleSubmitRestrictRe(submitAct), fullText) {
-		issues = append(issues, fmt.Sprintf("NFC submit permission over-restriction (%s): remove any instruction or test that restricts '%s' to a single role (or rejects other already-authorized submitters); preserve existing submit authorization intact and ONLY compute + persist the locked route alongside %s + version+1, enforcing role-vs-route matching strictly on downstream review actions.", plan.File, submitAct, lockStatus))
+	if revLockRe := nfcReviewSetsLockStatusRe(c); revLockRe != nil && matchUnnegated(revLockRe, fullText) {
+		issues = append(issues, fmt.Sprintf("NFC review target status wrong (%s): remove any claim that '%s' updates status to %s; ONLY '%s' transitions to %s while locking the route — '%s' operate on an already-%s record and commit their own review target status and review audit.", plan.File, strings.Join(c.ReviewActions, "/"), lockStatus, submitAct, lockStatus, strings.Join(c.ReviewActions, "/"), lockStatus))
+	}
+	if matchUnnegated(nfcSingleRoleSubmitRestrictRe(submitAct), fullText) || matchUnnegated(nfcRoleCheckAtSubmitRe(c, submitAct), fullText) {
+		issues = append(issues, fmt.Sprintf("NFC submit-vs-review conflation (%s): remove any instruction or test that checks a pre-existing stored route or restricts '%s' by role before transitioning to %s; '%s' preserves existing submit authorization intact and COMPUTES + LOCKS the route alongside %s + version+1, while reading the locked route and verifying reviewer role runs ONLY on downstream review actions.", plan.File, submitAct, lockStatus, submitAct, lockStatus))
 	}
 	if !nfcMissingRouteRejCue.MatchString(fullText) {
 		issues = append(issues, fmt.Sprintf("NFC legacy/missing route guard incomplete (%s): explicitly specify (and test) that records with a missing, NULL, empty, or invalid stored route are rejected during review without mutating status or version, while preserving existing status, version, rejection reason, and maker-checker guards.", plan.File))
@@ -745,8 +811,11 @@ func crossRequestNFCPolishIssues(pc *domain.ProcessContext, plan FilePlan, relat
 	if isTestFile && c.RejectAction != "" && c.HasReason && !nfcManualRejectReasonC.MatchString(fullText) {
 		issues = append(issues, fmt.Sprintf("NFC test manual %s incomplete (%s): explicitly include a test case verifying that a valid '%s' by the matching role commits the rejected status, increments version once, and preserves the reviewer's provided reason (distinct from failed review requests which leave status/version unchanged).", c.RejectAction, plan.File, c.RejectAction))
 	}
-	if isTestFile && nfcDirectStoreHTTPRe.MatchString(joined) {
-		issues = append(issues, fmt.Sprintf("NFC test error contract mismatch (%s): direct store integration tests call the Go store/service method and receive Go `(doc, err)` (e.g. `ErrConflict`), NOT HTTP status codes (`HTTP 200`/`403 Forbidden`/`409 Conflict`); keep the error contract consistent with the store (`ErrConflict` / non-nil error) and assert persisted DB status, version, and route (HTTP status mapping belongs only to HTTP handler tests).", plan.File))
+	if isTestFile && (!nfcRegressionGuardCue.MatchString(fullText) || !nfcNoAuditOnFailCue.MatchString(fullText)) {
+		issues = append(issues, fmt.Sprintf("NFC test regression coverage incomplete (%s): explicitly include regression checks for stale version, invalid precondition status, and confirming no audit entry is written when a transition fails.", plan.File))
+	}
+	if (isTestFile || isStoreFile) && nfcDirectStoreHTTPRe.MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("NFC error contract mismatch (%s): store transition methods and direct store integration tests return Go `(doc, err)` (e.g. `ErrConflict`), NOT HTTP status codes (`HTTP 200`/`403 Forbidden`/`409 Conflict` or `403/ErrConflict`); keep the error contract consistent with `ErrConflict` / non-nil Go error (HTTP status mapping belongs only to HTTP handler tests).", plan.File))
 	}
 	return issues
 }

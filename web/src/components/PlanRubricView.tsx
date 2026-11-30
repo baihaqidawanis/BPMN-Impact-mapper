@@ -164,14 +164,14 @@ const SCENARIOS: ScenarioData[] = [
   {
     key: "nfc",
     label: "Non-Free-Choice",
-    latestPlan: "c62fff54",
-    latestTotal: "70 / 100",
+    latestPlan: "d9a21751",
+    latestTotal: "75 / 100",
     fileSelection: "100% P · 100% R · 100% F1 (2/2)",
     precision: "100% (2/2)",
     recall: "100% (2/2)",
     f1: "100%",
-    criticalErrors: "1 (reject check)",
-    summaryNote: "Independent LLM-as-a-Judge (GPT strict 3-level rubric) for NFC Level 3 Run 3 (c62fff54): 70/100 (+15 vs Run 2; 100% Precision, 100% Recall, 100% F1 on store.go + operations_test.go; Prerequisites 5/5). Cleanly separates Staff submit from route-bound reviewer enforcement and threshold immutability; final polish fixes 3 remaining spots: false 'remove existing role check on submit' in one block (line 38), inverted valid-'reject' check (line 192), and ErrConflict vs HTTP 403 mismatch (line 188).",
+    criticalErrors: "0",
+    summaryNote: "Independent LLM-as-a-Judge (GPT strict 3-level rubric) for NFC Level 3 Run 9 (d9a21751): 75/100 (+12.5 vs Run 8; 0 critical errors; 100% Precision, 100% Recall, 100% F1 in BOTH JSON and Markdown on store.go + operations_test.go). Submit atomically computes and locks approval_route alongside SUBMITTED + version+1; separate approve/reject requests read the locked route and match reviewer role; valid reject saves reason and stale version/wrong status fail without writing audit.",
     scores: {
       1: { score: "10 / 10", note: "Consistent < threshold -> STANDARD and >= threshold -> ESCALATED based on PR line-item totals across all blocks." },
       2: { score: "5 / 10", note: "Submit and approve outcomes are accurate; half credit because one test check (line 192) says valid 'reject' preserves reason without changing status/version instead of committing REJECTED + version+1." },
@@ -188,8 +188,13 @@ const SCENARIOS: ScenarioData[] = [
     runs: [
       { run: "Run 1 (L3 Baseline)", planId: "ed9b68ba", score: "60 / 100", precision: "50% (2/4)", recall: "100% (2/2)", f1: "66.7%", status: "GPT 60; core NFC & 000013 migration captured; extra handler.go & super_admin.go" },
       { run: "Run 2 (L3)", planId: "f3158f8c", score: "55 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 55; 100% P/R/F1 (2/2) achieved; fixed submit-role & valid-review-no-mutation contradictions" },
-      { run: "Run 3 (L3 Best)", planId: "c62fff54", score: "70 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 70 (+15); 100% P/R/F1 (2/2); fixed reject & 403/ErrConflict" },
+      { run: "Run 3 (L3)", planId: "c62fff54", score: "70 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 70 (+15); 100% P/R/F1 (2/2); fixed reject & 403/ErrConflict" },
       { run: "Run 4 (L3 Dynamic)", planId: "416cc95c", score: "65 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 65; JSON 100% P/R/F1 & reject fixed; caught MD VERIFY-vs-MODIFY heading bug & Staff-only submit over-restriction" },
+      { run: "Run 5 (L3 Dynamic)", planId: "222dcf72", score: "60 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 60; JSON + MD BOTH 100% P/R/F1 (2/2 MODIFY); remaining gap: one submit block still checked stored route before transitioning to SUBMITTED" },
+      { run: "Run 6 (L3 Dynamic)", planId: "51636010", score: "50 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 50; JSON + MD 100% P/R/F1 (2/2 MODIFY); exposed root cause: inspect_source trimmed approve/reject cases after case 'submit' in Go switch" },
+      { run: "Run 7 (L3 Multi-Case)", planId: "3f21568e", score: "65 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 65 (+15, 0 critical errors, 0 zero-credit criteria); submit-vs-review separation 10/10; polishing total formula, actor role lookup, 403/ErrConflict, & regression checks" },
+      { run: "Run 8 (L3)", planId: "7b6b2f17", score: "62.5 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 62.5; JSON + MD 100% P/R/F1 & tests 10/10; fixed AST_SOURCE_SCOPE drop on 8-line readSource so ContinueToReview merges cleanly without blind duplicate block" },
+      { run: "Run 9 (L3 Best)", planId: "d9a21751", score: "75 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 75 (+12.5, new best, 0 critical errors); JSON + MD 100% P/R/F1 (2/2 MODIFY); submit/review split, valid reject, stale version & no-audit-on-fail all clean" },
     ],
   },
 ];

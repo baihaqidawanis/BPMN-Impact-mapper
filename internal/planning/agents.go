@@ -568,11 +568,25 @@ func (engine AgentEngine) apply(ctx context.Context, s *AgentSession, r AgentRep
 			}
 			// A named function is valid evidence for its whole file, but not
 			// the reverse. Prefer an exact function target whenever present.
+			// When inspect_source proves via AST_SOURCE_SCOPE that every
+			// inspected line belongs to one sole Go function, attach that
+			// evidence directly to the existing matching symbol candidate so
+			// it does not stay blind with only a 2-line seed excerpt.
 			if match < 0 && candidate.Symbol != "" {
 				for i, c := range change.Candidates {
 					if c.File == candidate.File && c.Symbol == "" {
 						match = i
 						break
+					}
+				}
+			}
+			if match < 0 && candidate.Symbol == "" && q.Name == "inspect_source" {
+				if sole := soleASTScopeOwner(candidate.Evidence); sole != "" {
+					for i, c := range change.Candidates {
+						if c.File == candidate.File && c.Symbol == sole {
+							match = i
+							break
+						}
 					}
 				}
 			}
@@ -822,4 +836,23 @@ func modelOutputFeedback(role AgentRole, cause error) string {
 		guidance = "Return plan.plans keyed by planning_targets, with current_behavior, target_behavior, design_rationale, proposed_changes, steps, acceptance_checks and evidence_indices."
 	}
 	return "Model response rejected for " + string(role) + ": " + detail + ". " + guidance
+}
+
+func soleASTScopeOwner(evidence []EvidenceItem) string {
+	const prefix = "Go AST owners of inspected source spans: "
+	const suffix = ". Not a dependency proof."
+	for _, ev := range evidence {
+		if ev.Type != "AST_SOURCE_SCOPE" || !strings.HasPrefix(ev.Excerpt, prefix) {
+			continue
+		}
+		body := strings.TrimPrefix(ev.Excerpt, prefix)
+		body = strings.TrimSuffix(body, suffix)
+		if strings.Contains(body, ";") {
+			return ""
+		}
+		if name, _, ok := strings.Cut(body, " lines "); ok {
+			return strings.TrimSpace(name)
+		}
+	}
+	return ""
 }

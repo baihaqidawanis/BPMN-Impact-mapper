@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"path"
 	"strings"
+	"unicode"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
 )
@@ -75,18 +76,21 @@ func (s *Snapshot) withFunctionScopes(q planning.ToolRequest, result planning.To
 	}
 	if len(scopes) > 0 {
 		result.Note += " Go AST source-window owners: " + strings.Join(scopes, "; ") + ". These are syntactic boundaries, not inferred dependencies; other excerpts may belong to different functions."
-		if len(result.Candidates[0].Evidence) < 8 {
-			text := "Go AST owners of inspected source spans: " + strings.Join(scopes, "; ") + ". Not a dependency proof."
-			if len([]rune(text)) <= 240 {
-				e := planning.EvidenceItem{Type: "AST_SOURCE_SCOPE", Location: q.File, Excerpt: text}
-				e.ID = digest(e)[:24]
-				result.Candidates[0].Evidence = append([]planning.EvidenceItem{e}, result.Candidates[0].Evidence...)
+		text := "Go AST owners of inspected source spans: " + strings.Join(scopes, "; ") + ". Not a dependency proof."
+		if len([]rune(text)) <= 240 {
+			e := planning.EvidenceItem{Type: "AST_SOURCE_SCOPE", Location: q.File, Excerpt: text}
+			e.ID = digest(e)[:24]
+			ev := result.Candidates[0].Evidence
+			if len(ev) < 8 {
+				result.Candidates[0].Evidence = append([]planning.EvidenceItem{e}, ev...)
+			} else {
+				result.Candidates[0].Evidence = append(ev[:7], e)
 			}
 		}
 	}
-		if q.Name == "inspect_source" && soleOwner != "" {
+	if q.Name == "inspect_source" && soleOwner != "" {
 		candidate := &result.Candidates[0]
-		candidate.Evidence = enrichDispatchTransactionWindow(q.File, content, tree, set, soleOwner, candidate.Evidence)
+		candidate.Evidence = enrichDispatchTransactionWindow(q.Query, q.File, content, tree, set, soleOwner, candidate.Evidence)
 		facts := s.withDeclarationFacts(planning.ToolResult{Candidates: []planning.Candidate{{File: candidate.File, Symbol: soleOwner}}})
 		if evidence := facts.Candidates[0].Evidence; len(evidence) > 0 && len(candidate.Evidence) > 0 {
 			ordered := []planning.EvidenceItem{candidate.Evidence[0], evidence[0]}
@@ -99,8 +103,10 @@ func (s *Snapshot) withFunctionScopes(q planning.ToolRequest, result planning.To
 // enrichDispatchTransactionWindow trims trailing lines from a subsequent switch
 // case when inspecting a single Go action branch and appends key enclosing
 // transaction lines (lock/guard/trace before switch, persistence/audit/commit
-// after switch) within the bounded 8-item evidence cap.
-func enrichDispatchTransactionWindow(file, content string, tree *ast.File, set *token.FileSet, owner string, evidence []planning.EvidenceItem) []planning.EvidenceItem {
+// after switch) within the bounded 8-item evidence cap. When the query targets
+// multiple action cases in the same switch, each matched case is summarized
+// compactly so all queried workflow branches remain visible together.
+func enrichDispatchTransactionWindow(query, file, content string, tree *ast.File, set *token.FileSet, owner string, evidence []planning.EvidenceItem) []planning.EvidenceItem {
 	fileLines := strings.Split(content, "\n")
 	var fn *ast.FuncDecl
 	for _, decl := range tree.Decls {
@@ -141,6 +147,7 @@ func enrichDispatchTransactionWindow(file, content string, tree *ast.File, set *
 		return evidence
 	}
 	// Find the enclosing switch statement covering firstCaseLine.
+	var enclosingSwitch *ast.SwitchStmt
 	var swStart, swEnd int
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		sw, ok := n.(*ast.SwitchStmt)
@@ -149,13 +156,118 @@ func enrichDispatchTransactionWindow(file, content string, tree *ast.File, set *
 		}
 		sLine, eLine := set.Position(sw.Pos()).Line, set.Position(sw.End()).Line
 		if firstCaseLine >= sLine && firstCaseLine <= eLine {
+			enclosingSwitch = sw
 			swStart, swEnd = sLine, eLine
 			return false
 		}
 		return true
 	})
-	if swStart == 0 {
+	if swStart == 0 || enclosingSwitch == nil || enclosingSwitch.Body == nil {
 		return evidence
+	}
+
+	// Check whether the query targets >= 2 distinct case branches in this switch.
+	queryTokens := map[string]bool{}
+	for _, tok := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len(tok) >= 3 {
+			queryTokens[tok] = true
+		}
+	}
+	type caseSpan struct{ start, end int }
+	var matchedCases []caseSpan
+	for idx, stmt := range enclosingSwitch.Body.List {
+		cc, ok := stmt.(*ast.CaseClause)
+		if !ok || len(cc.List) == 0 {
+			continue
+		}
+		cStart := set.Position(cc.Pos()).Line
+		cEnd := swEnd - 1
+		if idx+1 < len(enclosingSwitch.Body.List) {
+			cEnd = set.Position(enclosingSwitch.Body.List[idx+1].Pos()).Line - 1
+		}
+		if cStart < 1 || cStart > len(fileLines) {
+			continue
+		}
+		caseHeader := strings.ToLower(strings.TrimSpace(fileLines[cStart-1]))
+		matched := false
+		for tok := range queryTokens {
+			if strings.Contains(caseHeader, `"`+tok+`"`) || strings.Contains(caseHeader, "'"+tok+"'") {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			matchedCases = append(matchedCases, caseSpan{start: cStart, end: min(cEnd, len(fileLines))})
+		}
+	}
+	fnStart, fnEnd := set.Position(fn.Pos()).Line, set.Position(fn.End()).Line
+	if len(matchedCases) >= 2 {
+		var kept []planning.EvidenceItem
+		for _, ev := range evidence {
+			if ev.Type != "SOURCE_TOOL" {
+				kept = append(kept, ev)
+			}
+		}
+		seenLine := map[int]bool{}
+		addLine := func(ln int) {
+			if ln < 1 || ln > len(fileLines) || seenLine[ln] || len(kept) >= 7 {
+				return
+			}
+			text := strings.TrimSpace(fileLines[ln-1])
+			if text == "" {
+				return
+			}
+			runes := []rune(text)
+			if len(runes) > 240 {
+				runes = runes[:240]
+			}
+			ev := planning.EvidenceItem{Type: "SOURCE_TOOL", Location: fmt.Sprintf("%s:%d", file, ln), Excerpt: string(runes)}
+			ev.ID = digest(ev)[:24]
+			kept = append(kept, ev)
+			seenLine[ln] = true
+		}
+		// 1) Pre-switch lock line (FOR UPDATE).
+		for ln := fnStart + 1; ln < swStart && len(kept) < 7; ln++ {
+			low := strings.ToLower(fileLines[ln-1])
+			if strings.Contains(low, "for update") {
+				addLine(ln)
+				break
+			}
+		}
+		// 2) Compact single-line summary for each queried case branch (up to 3 cases).
+		for i, cs := range matchedCases {
+			if i >= 3 || len(kept) >= 7 {
+				break
+			}
+			var parts []string
+			for ln := cs.start; ln <= cs.end; ln++ {
+				t := strings.TrimSpace(fileLines[ln-1])
+				if t == "" || t == "{" || t == "}" {
+					continue
+				}
+				parts = append(parts, t)
+			}
+			summary := strings.Join(parts, " ; ")
+			runes := []rune(summary)
+			if len(runes) > 240 {
+				runes = runes[:240]
+			}
+			if len(runes) == 0 {
+				continue
+			}
+			ev := planning.EvidenceItem{Type: "SOURCE_TOOL", Location: fmt.Sprintf("%s:%d", file, cs.start), Excerpt: string(runes)}
+			ev.ID = digest(ev)[:24]
+			kept = append(kept, ev)
+			seenLine[cs.start] = true
+		}
+		// 3) Post-switch persistence/audit/commit lines.
+		for ln := swEnd + 1; ln <= fnEnd && len(kept) < 7; ln++ {
+			low := strings.ToLower(fileLines[ln-1])
+			if strings.Contains(low, "update ") || strings.Contains(low, "audit(") || strings.Contains(low, ".commit(") {
+				addLine(ln)
+			}
+		}
+		return kept
 	}
 	// Keep AST headers and lines belonging only to the matched case branch.
 	var kept []planning.EvidenceItem
@@ -178,7 +290,6 @@ func enrichDispatchTransactionWindow(file, content string, tree *ast.File, set *
 		kept = append(kept, ev)
 		seenLine[ln] = true
 	}
-	fnStart, fnEnd := set.Position(fn.Pos()).Line, set.Position(fn.End()).Line
 	addLine := func(ln int) {
 		if ln < 1 || ln > len(fileLines) || seenLine[ln] || len(kept) >= 7 {
 			return

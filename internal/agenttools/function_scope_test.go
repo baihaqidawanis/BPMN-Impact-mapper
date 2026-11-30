@@ -73,3 +73,67 @@ func TestDispatchPrefersOwnerNamedByProcess(t *testing.T) {
 		t.Fatal(result.Note, err)
 	}
 }
+
+func TestInspectSourceMultiActionSwitchSummarizesAllQueriedCases(t *testing.T) {
+	root := t.TempDir()
+	source := `package store
+type Repo struct{}
+func (r Repo) Transition(action, reason string) error {
+	row := query("SELECT id, status FROM items WHERE id=$1 FOR UPDATE")
+	trace := "TRC-001"
+	switch action {
+	case "submit":
+		if row != "DRAFT" {
+			return errConflict
+		}
+		row = "SUBMITTED"
+	case "approve":
+		trace = "TRC-002"
+		if row != "SUBMITTED" {
+			return errConflict
+		}
+		row = "APPROVED"
+	case "reject":
+		trace = "TRC-002"
+		if row != "SUBMITTED" || reason == "" {
+			return errConflict
+		}
+		row = "REJECTED"
+	case "cancel":
+		row = "CANCELLED"
+	}
+	exec("UPDATE items SET status=$1 WHERE id=$2", row)
+	audit(trace, action)
+	return tx.Commit()
+}
+`
+	if err := os.WriteFile(filepath.Join(root, "repo.go"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := agenttools.New(context.Background(), root, ingest.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := snapshot.Execute(context.Background(), planning.ToolRequest{Name: "inspect_source", File: "repo.go", Query: "Repo.Transition submit approve reject role status"})
+	if err != nil || len(result.Candidates) != 1 {
+		t.Fatalf("unexpected inspect_source result: %+v err=%v", result, err)
+	}
+	ev := result.Candidates[0].Evidence
+	if len(ev) == 0 || len(ev) > 8 {
+		t.Fatalf("expected 1..8 evidence items, got %d", len(ev))
+	}
+	var joined strings.Builder
+	for _, item := range ev {
+		joined.WriteString(item.Excerpt)
+		joined.WriteByte('\n')
+	}
+	all := joined.String()
+	for _, want := range []string{`case "submit":`, `SUBMITTED`, `case "approve":`, `APPROVED`, `case "reject":`, `REJECTED`, `UPDATE items`} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("expected multi-case evidence to contain %q, got:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, `case "cancel":`) {
+		t.Fatalf("did not expect unqueried cancel case in multi-case summary:\n%s", all)
+	}
+}

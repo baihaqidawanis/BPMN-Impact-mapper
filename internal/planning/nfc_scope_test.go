@@ -243,6 +243,56 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badStaffOnlySubmit); !errors.Is(err, ErrAgentPlanIncomplete) {
 		t.Fatalf("expected single-role submit restriction rejection, got %v", err)
 	}
+	badSubmitStoredRoute := FilePlan{
+		File:           "backend/internal/orders/adapter/postgres/store.go",
+		Layer:          "adapter",
+		Action:         domain.ActionModify,
+		TargetBehavior: "The system must validate the actor's role against the stored approval route (STANDARD or ESCALATED) before transitioning a Purchase Request to SUBMITTED.",
+		AcceptanceChecks: []string{
+			"Submit a PR with a valid STANDARD route and Supervisor role: status becomes SUBMITTED, version increments.",
+			"Submit a PR with an invalid or missing route: transition fails, status remains DRAFT.",
+		},
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSubmitStoredRoute); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected pre-existing stored-route check at submit rejection, got %v", err)
+	}
+	if issues := crossRequestNFCPolishIssues(nfcPC, badSubmitStoredRoute, nil); len(issues) == 0 {
+		t.Fatal("expected polish issue for pre-existing stored-route check before transitioning to SUBMITTED")
+	}
+	badReviewSetsSubmitted := FilePlan{
+		File:           "backend/internal/orders/adapter/postgres/store.go",
+		Layer:          "adapter",
+		Action:         domain.ActionModify,
+		TargetBehavior: "The system must validate the user's role against the locked route, update the status to SUBMITTED, and commit audit upon a valid approve/reject request.",
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badReviewSetsSubmitted); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected approve/reject-to-SUBMITTED rejection, got %v", err)
+	}
+	badSubmitBranchRoleCheck := FilePlan{
+		File:            "backend/internal/orders/adapter/postgres/store.go",
+		Layer:           "adapter",
+		Action:          domain.ActionModify,
+		ProposedChanges: []string{"Modify the 'submit' branch to calculate the route and validate that the actor's role matches the calculated route."},
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSubmitBranchRoleCheck); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected submit-branch role validation rejection, got %v", err)
+	}
+	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.TransitionRequest lines 130-199. Not a dependency proof."}}); got != "Store.TransitionRequest" {
+		t.Fatalf("expected sole AST owner Store.TransitionRequest, got %q", got)
+	}
+	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.Apply lines 3-8; Store.Undo lines 9-9. Not a dependency proof."}}); got != "" {
+		t.Fatalf("expected empty sole AST owner for multi-function scope, got %q", got)
+	}
+	// Regression: negative test describing approve/reject failing on missing route MUST NOT false-positive on validReviewNoMutateRe.
+	validFailTest := FilePlan{
+		File:            "backend/test/integration/operations_test.go",
+		Layer:           "test",
+		Action:          domain.ActionModify,
+		ProposedChanges: []string{"Add TestRejectMissingRoute which attempts to approve/reject a record with a NULL or missing route and asserts the operation fails without changing status or version."},
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, validFailTest); err != nil {
+		t.Fatalf("expected missing-route failure test to pass hard routing without false positive, got %v", err)
+	}
 	// Verify Markdown merges VERIFY + MODIFY proposals on the same file into (MODIFY), matching JSON.
 	mergedMD := string(Markdown(ChangePlan{
 		Status: StatusNeedsReview,
@@ -273,9 +323,9 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 		Action: domain.ActionModify,
 		ProposedChanges: []string{
 			"Add a new forward SQL migration 000013_order_approval_route.up.sql (and paired .down.sql rollback script dropping the column) adding a nullable approval_route column with CHECK(approval_route IN ('STANDARD','ESCALATED')) without editing historical migrations.",
-			"Add a configurable threshold field on Store (loaded from app configuration / env var with a default and test override) and read it inside the 'submit' FOR UPDATE transaction to compute line-item total: < threshold locks STANDARD, >= threshold (including exact threshold) locks ESCALATED, persisted atomically with status='SUBMITTED' and version+1.",
+			"Add a configurable threshold field on Store (loaded from app configuration / env var with a default and test override) and read it inside the 'submit' FOR UPDATE transaction to compute line-item total via SUM(quantity * estimated_price): < threshold locks STANDARD, >= threshold (including exact threshold) locks ESCALATED, persisted atomically with status='SUBMITTED' and version+1.",
 			"Changing the configured threshold later applies only to new submissions and never alters already-SUBMITTED records.",
-			"In BOTH 'approve' and 'reject' branches, read the locked approval_route and actor role: allow STANDARD only for SUPERVISOR and ESCALATED only for SUPER_ADMIN; reject wrong roles or any missing/NULL/invalid legacy route without mutating status or version while preserving SUBMITTED, version, rejection reason, and maker-checker checks.",
+			"In BOTH 'approve' and 'reject' branches, look up the actor's role from the users table by actor ID and read the locked approval_route: allow STANDARD only for SUPERVISOR and ESCALATED only for SUPER_ADMIN; reject wrong roles or any missing/NULL/invalid legacy route without mutating status or version while preserving SUBMITTED, version, rejection reason, and maker-checker checks.",
 		},
 		AcceptanceChecks: []string{
 			"Submit below threshold locks STANDARD; submit at or above threshold (>=) locks ESCALATED atomically with SUBMITTED and version+1.",
@@ -307,7 +357,7 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 			"Verify on BOTH 'approve' and 'reject' that STANDARD allows only SUPERVISOR, ESCALATED allows only SUPER_ADMIN, valid manual reject preserves the reviewer's provided rejection reason, wrong roles fail with non-nil error without mutating status/version, and a legacy record with a missing/NULL/invalid route is rejected without mutation.",
 		},
 		AcceptanceChecks: []string{
-			"Direct store Transition calls return err == nil on valid role/route and non-nil error with unchanged DB status and version on mismatched role or missing/invalid route.",
+			"Direct store Transition calls return err == nil on valid role/route and non-nil error with unchanged DB status, version, and no new audit entry on mismatched role, stale version, wrong status, or missing/invalid route.",
 		},
 	}
 	if issues := crossRequestNFCPolishIssues(nfcPC, goodTest, headContracts); len(issues) != 0 {
@@ -425,9 +475,9 @@ func TestCrossRequestNFCDynamicCrossDomainAndRealBPMN(t *testing.T) {
 		Action: domain.ActionModify,
 		ProposedChanges: []string{
 			"Add forward migration 000014_quote_tier.up.sql and paired .down.sql rollback script adding route column with CHECK(route IN ('REGULER','VIP')).",
-			"Read configurable limit from Store config field during 'confirm': < limit locks REGULER and >= limit (at or above limit) locks VIP alongside PENDING_REVIEW + version+1.",
+			"Read configurable limit from Store config field during 'confirm' and compute line-item total via SUM(quantity * unit_price): < limit locks REGULER and >= limit (at or above limit) locks VIP alongside PENDING_REVIEW + version+1.",
 			"Changing the configured limit later applies only to new confirmations and never alters already-PENDING_REVIEW records.",
-			"On BOTH 'accept' and 'decline', enforce REGULER only for MANAGER and VIP only for DIRECTOR; reject missing/NULL/invalid route without mutating status or version.",
+			"On BOTH 'accept' and 'decline', look up the actor's role from the users table and enforce REGULER only for MANAGER and VIP only for DIRECTOR; reject missing/NULL/invalid route without mutating status or version.",
 		},
 	}
 	if issues := crossRequestNFCPolishIssues(salesPC, goodSalesStore, nil); len(issues) != 0 {
