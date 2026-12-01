@@ -163,6 +163,8 @@ func (e FullRepositoryEngine) reviewConsistencyPart(ctx context.Context, childID
 		instruction += clientRetryReviewerInstructionFor(s.Bundle.ProcessContext)
 	} else if hasServerOnlyCrossBranchSwitch(s.Bundle.ProcessContext) {
 		instruction += serverSwitchReviewerInstructionFor(s.Bundle.ProcessContext)
+	} else if hasHTTPBoundaryRejectionSwitch(s.Bundle.ProcessContext) {
+		instruction += httpBoundarySwitchReviewerInstructionFor(s.Bundle.ProcessContext)
 	} else if hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
 		instruction += crossRequestNFCReviewerInstructionFor(s.Bundle.ProcessContext)
 	}

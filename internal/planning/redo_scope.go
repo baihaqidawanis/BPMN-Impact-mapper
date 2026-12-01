@@ -11,30 +11,37 @@ import (
 )
 
 type redoContract struct {
-	RetryAction string
-	PreStatus   string
-	PostStatus  string
+	RetryAction     string
+	PreStatus       string
+	PreStatuses     []string
+	PostStatus      string
+	HasVersionRetry bool
 }
 
 var (
-	clientRetryDocCue = regexp.MustCompile(`(?i)\b(?:reload|refresh|muat\s+ulang|conflict|konflik|stale|usang|tanpa\s+perubahan|without\s+(?:state\s+)?change)\b`)
-	autoResubmitCue   = regexp.MustCompile(`(?i)\b(?:automatically\s+(?:re-?submit|re-?publish|re-?confirm|retry|re-?send|post|submit|publish|trigger\s+(?:a\s+)?(?:new\s+)?(?:submit|publish|confirm|request))|auto-?(?:resubmit|retry|republish))\b`)
-	backendFileStepRe = regexp.MustCompile(`(?i)\b[a-z0-9_./-]+\.go\b`)
-	falseNoVerCheckRe = regexp.MustCompile(`(?i)\b(?:backend|server|store|domain|handler|method|code)\b[^.\n]{0,70}\b(?:does\s+not|doesn't|lacks?|missing|may\s+not)\b[^.\n]{0,50}\b(?:check|validate|verify|compare)\b[^.\n]{0,40}\bversion\b`)
-	http409Cue        = regexp.MustCompile(`(?i)\b(?:409|conflict)\b`)
-	sameRecordIDCue   = regexp.MustCompile(`(?i)\b(?:same\s+(?:\w+\s+){0,2}id|matching\s+(?:\w+\s+){0,2}id|by\s+(?:its\s+|the\s+)?id|\w+\.id|same\s+(?:pr|purchase\s+request|document|record|order|article|item))\b`)
-	newerVersionCue   = regexp.MustCompile(`(?i)\b(?:newer\s+version|higher\s+version|incremented\s+version|greater\s+version|strictly\s+(?:newer|greater|higher)|version\s*>\s*|version\s+has\s+(?:advanced|increased|incremented))\b`)
-	vagueVerChangeCue = regexp.MustCompile(`(?i)\bversion\s+(?:has\s+)?changed\b`)
-	http403NonRetryRe = regexp.MustCompile(`(?i)\b403\b`)
-	endpointPathCue   = regexp.MustCompile(`(?i)(?:GET\s+/[a-z0-9/_-]+|['"` + "`" + `"]/[a-z][a-z0-9/_-]{2,}['"` + "`" + `"])`)
-	inventedGetIDCue  = regexp.MustCompile(`(?i)(?:GET\s+` + "`" + `?/(?:api/)?[a-z0-9/_-]+/(?:\{[^}]+\}|\$\{[^}]+\}|:[a-z0-9_]+)|/api/[a-z0-9/_-]+/(?:\{[^}]+\}|\$\{[^}]+\}|:[a-z0-9_]+))`)
-	secondPostCheckRe = regexp.MustCompile(`(?i)\b(?:second|next|subsequent|manual|resubmit|republish|retry)\b[^.\n]{0,90}\b(?:post|request|submit|publish|confirm|action)\b[^.\n]{0,90}\b(?:refreshed|newer|updated)\s+version\b|\b(?:refreshed|newer|updated)\s+version\b[^.\n]{0,80}\bsame\s+(?:\w+\s+){0,2}id\b`)
-	reloadFailStopCue = regexp.MustCompile(`(?i)\b(?:reload\s+fail(?:s|ed|ing)?|fail(?:ed|s|ing)?\s+(?:to\s+)?reload|fetch\s+fail(?:s|ed|ing)?|network\s+error)\b`)
-	missingRecStopCue = regexp.MustCompile(`(?i)\b(?:missing|not\s+found|no\s+longer\s+exists?|absent)\b`)
-	creationOnlyCue   = regexp.MustCompile(`(?i)\b(?:berhasil\s+dibuat|gagal\s+dibuat|created\s+successfully|create\s+draft)\b`)
-	transitionTestCue = regexp.MustCompile(`(?i)\b(?:409|403|submit|publish|confirm|conflict|retry|stale|version)\b`)
-	redoRequestVerbRe = regexp.MustCompile(`(?i)\brequest\s+(submit|publish|confirm|approve|release|post|send|archive|close)\b`)
-	redoActionVerbRe  = regexp.MustCompile(`(?i)\b(submit|publish|confirm|approve|release|post|archive|close|dispatch)\b`)
+	clientRetryDocCue  = regexp.MustCompile(`(?i)\b(?:reload|refresh|muat\s+ulang|baca\s+ulang|tampilkan\s+pilihan|display\s+(?:latest|updated|available)|conflict|konflik|stale|usang|koreksi|correction|tanpa\s+perubahan|without\s+(?:state\s+)?change)\b`)
+	redoServerWriteCue = regexp.MustCompile(`(?i)\b(?:insert\b|update\b|delete\b|save\b|simpan\b|menyimpan\b|set\s+[A-Z][A-Z0-9_]{2,}|ubah\s+\w+\s+menjadi|commit\b|audit\b|lock\b|tetapkan\b|kunci\b|tolak\s+request)\b`)
+	redoVersionDocCue  = regexp.MustCompile(`(?i)\b(?:version|versi|stale|usang)\b`)
+	autoResubmitCue    = regexp.MustCompile(`(?i)\b(?:automatically\s+(?:re-?submit|re-?publish|re-?confirm|re-?create|retry|re-?send|post|submit|publish|trigger\s+(?:a\s+)?(?:new\s+)?(?:submit|publish|confirm|create|request))|auto-?(?:resubmit|retry|republish|submit|post))\b`)
+	backendFileStepRe  = regexp.MustCompile(`(?i)\b[a-z0-9_./-]+\.go\b`)
+	falseNoVerCheckRe  = regexp.MustCompile(`(?i)\b(?:backend|server|store|domain|handler|method|code)\b[^.\n]{0,70}\b(?:does\s+not|doesn't|lacks?|missing|may\s+not)\b[^.\n]{0,50}\b(?:check|validate|verify|compare)\b[^.\n]{0,40}\bversion\b`)
+	http409Cue         = regexp.MustCompile(`(?i)\b(?:409|conflict)\b`)
+	sameRecordIDCue    = regexp.MustCompile(`(?i)\b(?:same\s+(?:\w+\s+){0,2}(?:id|order|po|record|document|pr|request)|matching\s+(?:\w+\s+){0,2}id|by\s+(?:its\s+|the\s+)?id|\w+\.id|\w+OrderId|select[A-Z]\w+)\b`)
+	newerVersionCue    = regexp.MustCompile(`(?i)\b(?:newer\s+version|higher\s+version|incremented\s+version|greater\s+version|strictly\s+(?:newer|greater|higher)|version\s*>\s*|version\s+has\s+(?:advanced|increased|incremented))\b`)
+	vagueVerChangeCue  = regexp.MustCompile(`(?i)\bversion\s+(?:has\s+)?changed\b`)
+	http403NonRetryRe  = regexp.MustCompile(`(?i)\b403\b`)
+	endpointPathCue    = regexp.MustCompile(`(?i)(?:GET\s+/[a-z0-9/_{}$-]+|['"` + "`" + `"]/[a-z][a-z0-9/_{}$-]{2,}['"` + "`" + `"]|\bselect[A-Z]\w+\b)`)
+	inventedGetIDCue   = regexp.MustCompile(`(?i)(?:GET\s+` + "`" + `?/(?:api/)?[a-z0-9/_-]+/(?:\{[^}]+\}|\$\{[^}]+\}|:[a-z0-9_]+)|/api/[a-z0-9/_-]+/(?:\{[^}]+\}|\$\{[^}]+\}|:[a-z0-9_]+))`)
+	inventedAPIPrefix  = regexp.MustCompile(`(?i)(?:/api/[a-z0-9/_-]+|correction_not_available|correction_available)`)
+	secondPostCheckRe  = regexp.MustCompile(`(?i)\b(?:second|next|subsequent|manual|resubmit|republish|retry)\b[^.\n]{0,90}\b(?:post|request|submit|publish|confirm|create|action)\b[^.\n]{0,90}\b(?:refreshed|newer|updated|corrected)\s+(?:version|data|lines?|selection|quantities?|options?)\b|\b(?:refreshed|newer|updated)\s+version\b[^.\n]{0,80}\bsame\s+(?:\w+\s+){0,2}id\b`)
+	reloadFailStopCue  = regexp.MustCompile(`(?i)\b(?:reload\s+fail(?:s|ed|ing|ure)?|fail(?:ed|s|ing|ure)?\s+(?:to\s+)?reload|fetch\s+fail(?:s|ed|ing|ure)?|network\s+error|detail\s+(?:read|fetch|load)\s+fail(?:s|ed|ing|ure)?)\b`)
+	missingRecStopCue  = regexp.MustCompile(`(?i)\b(?:missing|not\s+found|no\s+longer\s+(?:exists?|eligible|available)|absent|ineligible|no\s+(?:valid\s+)?correction)\b`)
+	staleSelectionCue  = regexp.MustCompile(`(?i)\b(?:switch(?:es|ed|ing)?\s+(?:to\s+)?(?:a\s+)?(?:different|another)\s+\w+|chang(?:es|ed|ing)\s+(?:the\s+)?selected\s+\w+|stale\s+(?:response|selection|request)|in[- ]?flight|race\s+condition|still\s+matches?\s+(?:the\s+)?(?:current|active)\s+\w+)\b`)
+	creationOnlyCue    = regexp.MustCompile(`(?i)\b(?:berhasil\s+dibuat|gagal\s+dibuat|created\s+successfully|create\s+draft)\b`)
+	transitionTestCue  = regexp.MustCompile(`(?i)\b(?:409|403|submit|publish|confirm|create|conflict|retry|stale|version)\b`)
+	redoRequestVerbRe  = regexp.MustCompile(`(?i)\brequest\s+(submit|publish|confirm|create|approve|release|post|send|archive|close)\b`)
+	redoActionVerbRe   = regexp.MustCompile(`(?i)\b(submit|publish|confirm|create|approve|release|post|archive|close|dispatch)\b`)
+	redoCreateIndoCue  = regexp.MustCompile(`(?i)\b(?:pembuatan|buat|catat)\b`)
 )
 
 func extractRedoContract(pc *domain.ProcessContext) redoContract {
@@ -66,7 +73,8 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 		return false
 	}
 
-	var addedUserID, existingUserID string
+	var addedCycleIDs []string
+	var existingUserID string
 	elIDs := make([]string, 0, len(pc.After.Elements))
 	for id := range pc.After.Elements {
 		elIDs = append(elIDs, id)
@@ -74,10 +82,11 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 	sort.Strings(elIDs)
 	for _, id := range elIDs {
 		el := pc.After.Elements[id]
-		if el == nil || el.Type != "userTask" || pc.Before.Elements[id] != nil {
+		if el == nil || (el.Type != "userTask" && el.Type != "serviceTask") || pc.Before.Elements[id] != nil {
 			continue
 		}
-		if !clientRetryDocCue.MatchString(el.Name + "\n" + el.Documentation) {
+		docText := el.Name + "\n" + el.Documentation
+		if !clientRetryDocCue.MatchString(docText) || redoServerWriteCue.MatchString(docText) {
 			continue
 		}
 		for _, otherID := range elIDs {
@@ -86,20 +95,34 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 				continue
 			}
 			if reaches(id, otherID) && reaches(otherID, id) {
-				addedUserID = id
-				existingUserID = otherID
+				addedCycleIDs = append(addedCycleIDs, id)
+				if existingUserID == "" {
+					existingUserID = otherID
+				}
 				break
 			}
 		}
-		if addedUserID != "" {
-			break
-		}
 	}
-	if addedUserID == "" {
+	if len(addedCycleIDs) == 0 || existingUserID == "" {
 		return c
 	}
 
-	// Extract RetryAction from existing userTask, process name, or added userTask doc.
+	// Detect whether the retry cycle is version-conflict based or input/parent-record correction based.
+	var cycleText strings.Builder
+	for _, id := range addedCycleIDs {
+		if el := pc.After.Elements[id]; el != nil {
+			cycleText.WriteString(el.Name + "\n" + el.Documentation + "\n")
+		}
+		for _, f := range pc.After.Flows {
+			if f != nil && (f.TargetRef == id || f.SourceRef == id) {
+				cycleText.WriteString(f.Name + " " + f.Condition + "\n")
+			}
+		}
+	}
+	cycleStr := cycleText.String()
+	c.HasVersionRetry = redoVersionDocCue.MatchString(cycleStr)
+
+	// Extract RetryAction from existing userTask, process name, or added cycle node docs.
 	if u := pc.After.Elements[existingUserID]; u != nil {
 		if m := redoActionVerbRe.FindStringSubmatch(u.Name + " " + u.Documentation); len(m) == 2 {
 			c.RetryAction = strings.ToLower(m[1])
@@ -119,21 +142,36 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 		}
 	}
 	if c.RetryAction == "" {
-		if au := pc.After.Elements[addedUserID]; au != nil {
-			if m := redoRequestVerbRe.FindStringSubmatch(au.Documentation); len(m) == 2 {
-				c.RetryAction = strings.ToLower(m[1])
-			} else if m := redoActionVerbRe.FindStringSubmatch(au.Name + " " + au.Documentation); len(m) == 2 {
-				c.RetryAction = strings.ToLower(m[1])
+		if m := redoRequestVerbRe.FindStringSubmatch(cycleStr); len(m) == 2 {
+			c.RetryAction = strings.ToLower(m[1])
+		} else if m := redoActionVerbRe.FindStringSubmatch(cycleStr); len(m) == 2 {
+			c.RetryAction = strings.ToLower(m[1])
+		} else if redoCreateIndoCue.MatchString(cycleStr) {
+			c.RetryAction = "create"
+		} else {
+			for _, name := range pc.Before.ProcessNames {
+				if redoCreateIndoCue.MatchString(name) {
+					c.RetryAction = "create"
+					break
+				}
 			}
 		}
 	}
 
-	// Extract PreStatus from incoming retry flow condition or precondition serviceTask.
-	for _, f := range pc.After.Flows {
-		if f != nil && f.TargetRef == addedUserID {
-			if toks := extractUpperStatusTokens(f.Condition + " " + f.Name); len(toks) > 0 {
-				c.PreStatus = toks[0]
-				break
+	// Extract PreStatuses from incoming retry flow condition or precondition serviceTask.
+	seenPre := map[string]bool{}
+	addPre := func(tok string) {
+		if tok != "" && !seenPre[tok] {
+			seenPre[tok] = true
+			c.PreStatuses = append(c.PreStatuses, tok)
+		}
+	}
+	for _, id := range addedCycleIDs {
+		for _, f := range pc.After.Flows {
+			if f != nil && f.TargetRef == id {
+				for _, tok := range extractUpperStatusTokens(f.Condition + " " + f.Name) {
+					addPre(tok)
+				}
 			}
 		}
 	}
@@ -153,11 +191,16 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 				break
 			}
 		}
-		if beforeGW && c.PreStatus == "" {
-			c.PreStatus = toks[0]
-		} else if !beforeGW && c.PostStatus == "" && toks[0] != c.PreStatus {
+		if beforeGW {
+			for _, tok := range toks {
+				addPre(tok)
+			}
+		} else if c.PostStatus == "" && !seenPre[toks[0]] {
 			c.PostStatus = toks[0]
 		}
+	}
+	if len(c.PreStatuses) > 0 {
+		c.PreStatus = strings.Join(c.PreStatuses, " / ")
 	}
 	return c
 }
@@ -170,27 +213,42 @@ func clientRetryReviewerInstructionFor(pc *domain.ProcessContext) string {
 	}
 	retryAct := c.RetryAction
 	if retryAct == "" {
-		retryAct = "resubmit"
+		retryAct = "retry"
 	}
-	return fmt.Sprintf(" In a user-lane retry loop where zero server serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and read/list endpoints (reloading the same record ID, requiring %s status and a newer version before manual %s, stopping recovery if missing/status changed/unchanged-version/reload-error, and never offering retry on HTTP 403); do not require backend error-contract changes or mark NO_ACTION server/domain/backend-test files REVISE.",
-		preStatus, retryAct)
+	if c.HasVersionRetry {
+		return fmt.Sprintf(" In a client-side retry loop where zero server write/commit serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and read/list endpoints (reloading the same record ID, requiring %s status and a newer version before manual %s, stopping recovery if missing/status changed/unchanged-version/reload-error, and never offering retry on HTTP 403); do not require backend error-contract changes or mark NO_ACTION server/domain/backend-test files REVISE.",
+			preStatus, retryAct)
+	}
+	return fmt.Sprintf(" In a client-side correction/retry loop where zero server write/commit serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and existing read/detail endpoints (reloading the same parent/target record ID on 409 during %s, checking %s status and valid correctable options before manual retry without auto-POST, stopping recovery on HTTP 403, reload error, ineligible status, or if the user switched selection while the reload was in flight); do not invent new backend error contracts or mark NO_ACTION server/domain/backend-test files REVISE.",
+		retryAct, preStatus)
 }
 
-// hasClientOnlyRetryLoop detects BPMN changes that introduce an added userTask
-// on a directed cycle back to an existing userTask while adding or removing
-// zero server serviceTasks. It is strictly false on acyclic changes (e.g. Skip)
-// and on changes that add/remove server serviceTasks.
+// hasClientOnlyRetryLoop detects BPMN changes that introduce a client-side
+// reload/correction retry cycle back to an existing userTask without adding
+// server state-mutation serviceTasks or sendTasks:
+//   - zero removed serviceTasks and zero added sendTasks (isolates NFC),
+//   - zero added serviceTasks with server state-mutation cues (isolates Skip,
+//     Switch, NFC, and server-side revision loops),
+//   - at least one added userTask or read-only/UI serviceTask with a retry /
+//     reload / correction cue lying on a directed cycle back to an existing
+//     userTask.
 func hasClientOnlyRetryLoop(pc *domain.ProcessContext) bool {
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}
-	for id, el := range pc.After.Elements {
-		if el != nil && el.Type == "serviceTask" && pc.Before.Elements[id] == nil {
+	for id, el := range pc.Before.Elements {
+		if el != nil && el.Type == "serviceTask" && pc.After.Elements[id] == nil {
 			return false
 		}
 	}
-	for id, el := range pc.Before.Elements {
-		if el != nil && el.Type == "serviceTask" && pc.After.Elements[id] == nil {
+	for id, el := range pc.After.Elements {
+		if el == nil || pc.Before.Elements[id] != nil {
+			continue
+		}
+		if el.Type == "sendTask" {
+			return false
+		}
+		if el.Type == "serviceTask" && redoServerWriteCue.MatchString(el.Name+"\n"+el.Documentation) {
 			return false
 		}
 	}
@@ -218,11 +276,11 @@ func hasClientOnlyRetryLoop(pc *domain.ProcessContext) bool {
 		return false
 	}
 	for id, el := range pc.After.Elements {
-		if el == nil || el.Type != "userTask" || pc.Before.Elements[id] != nil {
+		if el == nil || (el.Type != "userTask" && el.Type != "serviceTask") || pc.Before.Elements[id] != nil {
 			continue
 		}
 		docText := el.Name + "\n" + el.Documentation
-		if !clientRetryDocCue.MatchString(docText) {
+		if !clientRetryDocCue.MatchString(docText) || redoServerWriteCue.MatchString(docText) {
 			continue
 		}
 		for otherID, other := range pc.After.Elements {
@@ -244,7 +302,7 @@ func validateClientRetryLoopScope(pc *domain.ProcessContext, candidate Candidate
 	lowerFile := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
 	ext := path.Ext(lowerFile)
 	if ext == ".go" || p.Layer == "domain" || p.Layer == "adapter" || strings.HasSuffix(lowerFile, "_test.go") {
-		return fmt.Errorf("%w: %q proposes server/domain/backend-test edits in a client-only userTask retry loop where zero server serviceTasks were added or removed and the backend already enforces version and status preconditions with conflict responses; return NO_CHANGE (NO_ACTION) with empty edits on backend/domain/_test.go files and implement the reload-and-manual-retry flow in the client UI", ErrAgentPlanIncomplete, p.File)
+		return fmt.Errorf("%w: %q proposes server/domain/backend-test edits in a client-side retry/correction loop where zero server write/commit serviceTasks were added or removed and the backend already enforces preconditions with HTTP 409 conflict responses and exposes read/detail endpoints; return NO_CHANGE (NO_ACTION) with empty edits on backend/domain/_test.go files and implement the reload-and-manual-retry flow in the client UI", ErrAgentPlanIncomplete, p.File)
 	}
 	isFrontendSpec := strings.Contains(lowerFile, ".spec.") || strings.Contains(lowerFile, ".test.")
 	if isFrontendSpec {
@@ -288,23 +346,25 @@ func validateClientRetryLoopRouting(pc *domain.ProcessContext, plan FilePlan) er
 	if retryAct == "" {
 		retryAct = "retry"
 	}
-	for _, text := range []string{plan.Summary, plan.CurrentBehavior, plan.DesignRationale} {
-		if falseNoVerCheckRe.MatchString(text) {
-			return fmt.Errorf("%w: %q inaccurately claims the backend lacks version validation (offending text: %q); the server store already locks the row and returns HTTP 409 on version mismatch or invalid %s status — describe existing 409 conflict behavior accurately and reuse it on the client", ErrAgentPlanIncomplete, plan.File, compactSnippet(text, 150), preStatus)
+	if c.HasVersionRetry {
+		for _, text := range []string{plan.Summary, plan.CurrentBehavior, plan.DesignRationale} {
+			if falseNoVerCheckRe.MatchString(text) {
+				return fmt.Errorf("%w: %q inaccurately claims the backend lacks version validation (offending text: %q); the server store already locks the row and returns HTTP 409 on version mismatch or invalid %s status — describe existing 409 conflict behavior accurately and reuse it on the client", ErrAgentPlanIncomplete, plan.File, compactSnippet(text, 150), preStatus)
+			}
 		}
 	}
 	allSteps := append(append([]string{}, plan.ProposedChanges...), plan.Steps...)
 	for _, step := range allSteps {
 		if matchUnnegated(autoResubmitCue, step) {
-			return fmt.Errorf("%w: %q instructs automatic resubmission (offending text: %q); the BPMN retry node is a manual userTask — reload and display the refreshed record, then wait for explicit manual user confirmation to %s", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), retryAct)
+			return fmt.Errorf("%w: %q instructs automatic resubmission (offending text: %q); the BPMN retry loop requires manual user confirmation — reload and display the refreshed data/options, then wait for explicit manual user action to %s", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), retryAct)
 		}
 		if backendFileStepRe.MatchString(step) {
-			return fmt.Errorf("%w: frontend plan %q includes backend .go file edits (offending text: %q); keep all steps scoped to %q reusing existing HTTP 409/list endpoints", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), plan.File)
+			return fmt.Errorf("%w: frontend plan %q includes backend .go file edits (offending text: %q); keep all steps scoped to %q reusing existing HTTP 409 and read/detail endpoints", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), plan.File)
 		}
 	}
 	for _, check := range plan.AcceptanceChecks {
 		if matchUnnegated(autoResubmitCue, check) {
-			return fmt.Errorf("%w: %q acceptance check expects automatic resubmission (offending text: %q); require explicit manual user %s with the refreshed version and ensure a second conflict never triggers an automatic POST", ErrAgentPlanIncomplete, plan.File, compactSnippet(check, 150), retryAct)
+			return fmt.Errorf("%w: %q acceptance check expects automatic resubmission (offending text: %q); require explicit manual user %s with the refreshed/corrected input and ensure a conflict never triggers an automatic POST", ErrAgentPlanIncomplete, plan.File, compactSnippet(check, 150), retryAct)
 		}
 	}
 	return nil
@@ -312,7 +372,7 @@ func validateClientRetryLoopRouting(pc *domain.ProcessContext, plan FilePlan) er
 
 // clientRetryLoopPolishIssues returns non-fatal completeness issues for
 // post-batch polish (with strict fallback) so batch planning never drops the
-// owning frontend component while still polishing 409/same-ID/newer-version/403.
+// owning frontend component while still polishing 409/same-ID/guards/403.
 func clientRetryLoopPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
 	if !hasClientOnlyRetryLoop(pc) || (plan.Action != domain.ActionModify && plan.Action != domain.ActionAdd) {
 		return nil
@@ -343,30 +403,60 @@ func clientRetryLoopPolishIssues(pc *domain.ProcessContext, plan FilePlan) []str
 	checksText := strings.Join(plan.AcceptanceChecks, "\n")
 	joined := stepsText + "\n" + checksText
 	var issues []string
-	if !http409Cue.MatchString(stepsText) || !sameRecordIDCue.MatchString(stepsText) || !endpointPathCue.MatchString(stepsText) || inventedGetIDCue.MatchString(stepsText) {
-		issues = append(issues, fmt.Sprintf("Client retry endpoint/reload invalid or incomplete (%s): do NOT invent a single-record GET-by-ID path like `GET /.../{id}` or `/api/.../{id}`; reuse the exact collection GET endpoint already called in this component's existing fetch (without `/api/` or `/{id}` suffix) and locate the matching record by its ID in the returned list.", plan.File))
+
+	if c.HasVersionRetry {
+		if !http409Cue.MatchString(stepsText) || !sameRecordIDCue.MatchString(stepsText) || !endpointPathCue.MatchString(stepsText) || inventedGetIDCue.MatchString(stepsText) {
+			issues = append(issues, fmt.Sprintf("Client retry endpoint/reload invalid or incomplete (%s): do NOT invent a single-record GET-by-ID path like `GET /.../{id}` or `/api/.../{id}`; reuse the exact collection GET endpoint already called in this component's existing fetch (without `/api/` or `/{id}` suffix) and locate the matching record by its ID in the returned list.", plan.File))
+		}
+		if !newerVersionCue.MatchString(stepsText) || vagueVerChangeCue.MatchString(stepsText) || !newerVersionCue.MatchString(checksText) {
+			issues = append(issues, fmt.Sprintf("Client retry version guard inconsistent (%s): in BOTH proposed_changes/steps AND acceptance_checks, do NOT write vague 'version has changed' — require strictly `refreshed.version > submittedVersion` (a newer/incremented version) AND status still %s before enabling manual retry.", plan.File, preStatus))
+		}
+		if c.RetryAction != "" {
+			actQ := regexp.QuoteMeta(c.RetryAction)
+			actionScopedCue := regexp.MustCompile(`(?i)(?:\bonly\s+(?:for|on|when)\s+(?:the\s+)?['"` + "`" + `"]?` + actQ + `['"` + "`" + `"]?|\bname\s*===?\s*['"` + "`" + `"]` + actQ + `['"` + "`" + `"]|\bother\s+actions?\s+(?:remain|stay|continue|unchanged)\b|\bnon-?` + actQ + `\s+actions?\b)`)
+			if !actionScopedCue.MatchString(stepsText) {
+				issues = append(issues, fmt.Sprintf("Client retry action scope missing (%s): explicitly scope the HTTP 409 conflict-reload guard ONLY to the '%s' action (e.g. `name === %q`) so other actions and normal first-try requests remain unchanged.", plan.File, c.RetryAction, c.RetryAction))
+			}
+		}
+		firstActRe := `(?i)\b(?:first\s+(?:valid\s+)?(?:submit|publish|confirm|transition|request|action)|normal\s+(?:first\s+)?(?:submit|publish|confirm|transition|request|action)|initial\s+(?:valid\s+)?(?:submit|publish|confirm|transition|request|action)|successful\s+first\s+(?:submi|publish|confirm|transition))`
+		if c.RetryAction != "" {
+			actQ := regexp.QuoteMeta(c.RetryAction)
+			firstActRe = `(?i)\b(?:first\s+(?:valid\s+)?` + actQ + `|normal\s+(?:first\s+)?` + actQ + `|initial\s+(?:valid\s+)?` + actQ + `|successful\s+first\s+` + actQ + `)`
+		}
+		firstSuccessRe := regexp.MustCompile(firstActRe)
+		if !secondPostCheckRe.MatchString(checksText) || !firstSuccessRe.MatchString(checksText) {
+			issues = append(issues, fmt.Sprintf("Client retry success checks incomplete (%s): in acceptance_checks, explicitly verify BOTH (1) a normal first valid '%s' succeeds directly to %s as before, AND (2) after 409 reload, manual '%s' sends a second POST using the same record ID and the refreshed newer version (with no automatic POST on first or repeated conflict).", plan.File, retryAct, postStatus, retryAct))
+		}
+		if !http403NonRetryRe.MatchString(joined) || !reloadFailStopCue.MatchString(joined) || !missingRecStopCue.MatchString(joined) {
+			issues = append(issues, fmt.Sprintf("Client retry failure/stop checks incomplete (%s): explicitly specify in proposed_changes and acceptance_checks that recovery stops and reports conflict if the reload fails, the reloaded record is missing/not found, status left %s, or version is unchanged — and HTTP 403 Forbidden never triggers reload or offers retry.", plan.File, preStatus))
+		}
+		return issues
 	}
-	if !newerVersionCue.MatchString(stepsText) || vagueVerChangeCue.MatchString(stepsText) || !newerVersionCue.MatchString(checksText) {
-		issues = append(issues, fmt.Sprintf("Client retry version guard inconsistent (%s): in BOTH proposed_changes/steps AND acceptance_checks, do NOT write vague 'version has changed' — require strictly `refreshed.version > submittedVersion` (a newer/incremented version) AND status still %s before enabling manual retry.", plan.File, preStatus))
+
+	// Input / parent-record correction retry loop (e.g. creation conflict reloading
+	// the parent record's latest status & selectable lines via existing GET endpoint).
+	if !http409Cue.MatchString(stepsText) || !sameRecordIDCue.MatchString(stepsText) || !endpointPathCue.MatchString(stepsText) || inventedAPIPrefix.MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("Client correction reload incomplete (%s): do NOT invent new backend error codes or `/api/` paths; on HTTP 409 during '%s', reuse this component's existing GET/detail read helper/endpoint to reload the SAME parent/source record ID.", plan.File, retryAct))
 	}
-	if c.RetryAction != "" {
-		actQ := regexp.QuoteMeta(c.RetryAction)
-		actionScopedCue := regexp.MustCompile(`(?i)(?:\bonly\s+(?:for|on|when)\s+(?:the\s+)?['"` + "`" + `"]?` + actQ + `['"` + "`" + `"]?|\bname\s*===?\s*['"` + "`" + `"]` + actQ + `['"` + "`" + `"]|\bother\s+actions?\s+(?:remain|stay|continue|unchanged)\b|\bnon-?` + actQ + `\s+actions?\b)`)
-		if !actionScopedCue.MatchString(stepsText) {
-			issues = append(issues, fmt.Sprintf("Client retry action scope missing (%s): explicitly scope the HTTP 409 conflict-reload guard ONLY to the '%s' action (e.g. `name === %q`) so other actions and normal first-try requests remain unchanged.", plan.File, c.RetryAction, c.RetryAction))
+	missingPre := false
+	for _, st := range c.PreStatuses {
+		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(st) + `\b`).MatchString(joined) {
+			missingPre = true
+			break
 		}
 	}
-	firstActRe := `(?i)\b(?:first\s+(?:valid\s+)?(?:submit|publish|confirm|transition|request|action)|normal\s+(?:first\s+)?(?:submit|publish|confirm|transition|request|action)|initial\s+(?:valid\s+)?(?:submit|publish|confirm|transition|request|action)|successful\s+first\s+(?:submi|publish|confirm|transition))`
+	if missingPre {
+		issues = append(issues, fmt.Sprintf("Client correction eligibility guard incomplete (%s): explicitly check that the reloaded parent/source record is still in an eligible status (%s) and has valid correctable options before displaying updated choices for manual retry (never auto-POSTing).", plan.File, preStatus))
+	}
 	if c.RetryAction != "" {
 		actQ := regexp.QuoteMeta(c.RetryAction)
-		firstActRe = `(?i)\b(?:first\s+(?:valid\s+)?` + actQ + `|normal\s+(?:first\s+)?` + actQ + `|initial\s+(?:valid\s+)?` + actQ + `|successful\s+first\s+` + actQ + `)`
+		actionScopedCue := regexp.MustCompile(`(?i)(?:\bonly\s+(?:for|on|when)\s+(?:the\s+)?['"` + "`" + `"]?` + actQ + `['"` + "`" + `"]?|\bother\s+actions?\s+(?:remain|stay|continue|unchanged)\b|\bnon-?` + actQ + `\s+actions?\b|\bpreserving\b[^.\n]{0,60}\b(?:post|cancel|reverse|other\s+actions?)\b)`)
+		if !actionScopedCue.MatchString(joined) {
+			issues = append(issues, fmt.Sprintf("Client correction action scope missing (%s): explicitly scope the HTTP 409 reload-and-correction flow ONLY to the '%s' action so normal first-try '%s' (creating %s) and other actions remain unchanged.", plan.File, c.RetryAction, c.RetryAction, postStatus))
+		}
 	}
-	firstSuccessRe := regexp.MustCompile(firstActRe)
-	if !secondPostCheckRe.MatchString(checksText) || !firstSuccessRe.MatchString(checksText) {
-		issues = append(issues, fmt.Sprintf("Client retry success checks incomplete (%s): in acceptance_checks, explicitly verify BOTH (1) a normal first valid '%s' succeeds directly to %s as before, AND (2) after 409 reload, manual '%s' sends a second POST using the same record ID and the refreshed newer version (with no automatic POST on first or repeated conflict).", plan.File, retryAct, postStatus, retryAct))
-	}
-	if !http403NonRetryRe.MatchString(joined) || !reloadFailStopCue.MatchString(joined) || !missingRecStopCue.MatchString(joined) {
-		issues = append(issues, fmt.Sprintf("Client retry failure/stop checks incomplete (%s): explicitly specify in proposed_changes and acceptance_checks that recovery stops and reports conflict if the reload fails, the reloaded record is missing/not found, status left %s, or version is unchanged — and HTTP 403 Forbidden never triggers reload or offers retry.", plan.File, preStatus))
+	if !http403NonRetryRe.MatchString(joined) || !reloadFailStopCue.MatchString(joined) || !missingRecStopCue.MatchString(joined) || !staleSelectionCue.MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("Client correction stop/race guards incomplete (%s): explicitly specify and test that recovery stops on HTTP 403, network/reload failure, ineligible status (not %s), or no valid correction — AND ignores stale reload results if the user switched to another record while the reload was in flight.", plan.File, preStatus))
 	}
 	return issues
 }

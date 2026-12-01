@@ -150,6 +150,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		}
 		out = append(out, clientRetryLoopPolishIssues(s.Bundle.ProcessContext, p)...)
 		out = append(out, serverSwitchPolishIssues(s.Bundle.ProcessContext, p)...)
+		out = append(out, httpBoundarySwitchPolishIssues(s.Bundle.ProcessContext, p)...)
 		out = append(out, crossRequestNFCPolishIssues(s.Bundle.ProcessContext, p, headContracts)...)
 		return cleanStrings(out)
 	}

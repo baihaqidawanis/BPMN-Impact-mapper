@@ -1,0 +1,19 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "role_staff_l3_ap_payment_ReferenceLengthDecision",
+      "expected": [
+        {
+          "file": "backend/internal/finance/adapter/http/handler.go",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/internal/finance/adapter/http/handler_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

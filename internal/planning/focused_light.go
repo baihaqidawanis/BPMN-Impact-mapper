@@ -78,7 +78,7 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 		// backend store's pre-switch version guard before spending slots on tests.
 		for _, c := range candidates {
 			if lightFileRole(c.File, c.Module, c.Layer) == "frontend" && !files[c.File] {
-				requests = append(requests, ToolRequest{Name: "read_source", File: c.File, StartLine: 15})
+				requests = append(requests, ToolRequest{Name: "read_source", File: c.File, StartLine: 13})
 				files[c.File] = true
 				roles["frontend"] = true
 				if len(requests) == limit {
@@ -131,6 +131,12 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 			} else if hasServerOnlyCrossBranchSwitch(bundle.ProcessContext) && role == "backend" {
 				sc := extractSwitchContract(bundle.ProcessContext)
 				parts = append([]string{c.Symbol, sc.PrimaryAction, sc.AltAction}, sc.ConditionQueryTerms...)
+			} else if hasHTTPBoundaryRejectionSwitch(bundle.ProcessContext) && role == "backend" {
+				hc := extractHTTPBoundarySwitchContract(bundle.ProcessContext)
+				parts = append([]string{c.Symbol, "decode respond result StatusBadRequest StatusConflict"}, hc.ConditionQueryTerms...)
+			} else if hasHTTPBoundaryRejectionSwitch(bundle.ProcessContext) && role == "test" {
+				hc := extractHTTPBoundarySwitchContract(bundle.ProcessContext)
+				parts = append([]string{c.Symbol, "StatusBadRequest 400"}, hc.ConditionQueryTerms...)
 			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "test" {
 				nc := extractNFCContract(bundle.ProcessContext)
 				parts = append([]string{nc.SubmitAction}, append(nc.ReviewActions, "self review")...)
@@ -139,7 +145,7 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 				parts = append([]string{c.Symbol, nc.SubmitAction}, append(nc.ReviewActions, "role version status")...)
 			}
 			if role == "migration" {
-				parts = []string{processName, behavior, "create table alter constraint check status snapshot counted"}
+				parts = []string{processName, behavior, "create table alter constraint check status"}
 				// Paired rollback filenames are leads to the forward
 				// definition. The source tool still verifies the file.
 				if strings.HasSuffix(strings.ToLower(file), ".down.sql") {
@@ -266,7 +272,37 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 				break
 			}
 		}
-		if len(picked) > 0 && (pickedRoles["backend"] || !hasUnclassifiedCodeCandidate(candidates)) {
+		if pickedRoles["backend"] {
+			return picked, nil
+		}
+	}
+	if hasHTTPBoundaryRejectionSwitch(pc) {
+		// In a pre-persistence HTTP 400/422 rejection switch with zero changed
+		// userTasks, prioritize the HTTP handler and its handler test so one
+		// boundary validation rule is not duplicated across handler, service,
+		// store, and integration tests.
+		var picked []Candidate
+		pickedRoles := map[string]bool{}
+		pickedFiles := map[string]bool{}
+		for _, c := range candidates {
+			role := lightFileRole(c.File, c.Module, c.Layer)
+			if role != "backend" && role != "test" {
+				continue
+			}
+			if !isHTTPBoundaryFile(c.File) {
+				continue
+			}
+			if pickedRoles[role] || pickedFiles[c.File] {
+				continue
+			}
+			picked = append(picked, c)
+			pickedRoles[role] = true
+			pickedFiles[c.File] = true
+			if len(picked) == 2 {
+				break
+			}
+		}
+		if len(picked) > 0 {
 			return picked, nil
 		}
 	}
@@ -304,7 +340,7 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 				break
 			}
 		}
-		if len(picked) > 0 && (pickedRoles["backend"] || !hasUnclassifiedCodeCandidate(candidates)) {
+		if pickedRoles["backend"] {
 			return picked, nil
 		}
 	}
@@ -393,6 +429,9 @@ func lightNeedsMoreSourceWithContext(pc *domain.ProcessContext, candidates []Can
 		return false
 	}
 	if hasServerOnlyCrossBranchSwitch(pc) && roles["backend"] && roles["test"] {
+		return false
+	}
+	if hasHTTPBoundaryRejectionSwitch(pc) && roles["backend"] && roles["test"] {
 		return false
 	}
 	if hasCrossRequestStoredRouteNFC(pc) && roles["backend"] && roles["test"] {

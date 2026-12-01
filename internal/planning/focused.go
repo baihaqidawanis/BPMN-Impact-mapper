@@ -130,7 +130,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	s.FocusedReview = &FocusedReviewProgress{Light: e.Light, UltraLight: e.UltraLight, OutcomeCountsAvailable: true, CombinedReviewOnly: true}
 	for _, c := range original.Changes {
 		s.FocusedReview.CandidatesTotal += len(c.Candidates)
-		seeds, _ := e.seedCandidates(c.Candidates)
+		seeds, _ := e.seedCandidatesWithContext(s.Bundle.ProcessContext, c.Candidates)
 		s.FocusedReview.BatchesTotal += len(focusedSeedBatches(seeds))
 	}
 	batchIndex := 0
@@ -166,19 +166,47 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 					break
 				}
 			}
+			companionSeen := map[string]bool{}
+			crossLayerFiles := map[string]bool{}
+			addCompanion := func(p FilePlan) {
+				k := planKey(p.ChangeType, p.ElementID, p.File, p.Symbol)
+				if companionSeen[k] {
+					return
+				}
+				companionSeen[k] = true
+				companion = append(companion, p)
+			}
 			for draftIndex, p := range s.Draft {
 				if (ultraSupplement || len(batches) > 1) && draftIndex >= draftStart {
-					companion = append(companion, p)
+					addCompanion(p)
 					continue
 				}
 				if hasImplSeed && IsHistoricalMigration(p.File) {
-					companion = append(companion, p)
+					addCompanion(p)
 					continue
 				}
+				matchedSeed := false
 				for _, seed := range seeds {
 					if p.File == seed.File {
-						companion = append(companion, p)
+						addCompanion(p)
+						matchedSeed = true
 						break
+					}
+				}
+				// Carry forward up to 3 already-planned implementation owners from
+				// earlier BPMN changes so subsequent batches know which layer already
+				// owns the rule and do not duplicate edits across handler/service/store.
+				if !matchedSeed && hasImplSeed && draftIndex < draftStart && len(crossLayerFiles) < 3 &&
+					(p.Action == domain.ActionModify || p.Action == domain.ActionAdd || p.Action == domain.ActionRemove) {
+					role := lightFileRole(p.File, p.Module, p.Layer)
+					if (role == "backend" || role == "frontend") && !crossLayerFiles[p.File] {
+						crossLayerFiles[p.File] = true
+						compactPlan := p
+						if len(compactPlan.ProposedChanges) > 1 {
+							compactPlan.ProposedChanges = compactPlan.ProposedChanges[:1]
+						}
+						compactPlan.Assumptions = nil
+						addCompanion(compactPlan)
 					}
 				}
 			}
@@ -343,7 +371,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	if e.UltraLight {
 		for _, change := range original.Changes {
-			_, reserve := e.seedCandidates(change.Candidates)
+			_, reserve := e.seedCandidatesWithContext(s.Bundle.ProcessContext, change.Candidates)
 			if len(reserve) == 0 {
 				continue
 			}

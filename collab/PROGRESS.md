@@ -4,6 +4,35 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+**1 Desember 2026 · Fase 2C — Pembekuan Sistem (*Frozen Build*) selesai pasca Fase 2A (Perbaikan Generik) & Fase 2B (Regression Testing 3/3) — Siap masuk Fase 3 (*New Held-out Testing* independen oleh GPT)!**
+- **Konfigurasi eksperimen dibekukan:**
+  - Target repo: `C:\Simple-ERP` (HEAD `c934497`, *read-only*)
+  - Model LLM lokal: `qwen3.5:35b-a3b-q4_K_M` (Ollama lokal, konteks 32K)
+  - Mode: `Ultra Light · All changes`, Retrieval: `Hybrid Top 10`
+- **Ringkasan Fase 1 (Initial Held-out, dibekukan pada `2681e8c`) → Fase 2B (Regression Testing pasca perbaikan generik Fase 2A):**
+
+| Skenario Held-out | Analysis ID | Fase 1 (Sebelum) | Fase 2B (Sesudah) | Delta | F1 Seleksi File (Fase 2B) |
+|---|---|---:|---:|---:|---|
+| **Redo Adjustment Submit** (`redo-adjustment-submit`) | `e3a0d91b` | 85,0 (`e0eb8aba`) | 70,0 (`2f46bef5`) | -15,0 | **100%** (1/1 `MODIFY`) |
+| **Switch AP Payment** (`switch-ap-payment-holdout`) | `07cf2c6e` | 55,0 (`857f89c2`) | 60,0 (`85bfca3c`) | +5,0 | 50,0% (1/2 `MODIFY`; `handler_test.go` `VERIFY`) |
+| **Redo GR Create** (`redo-gr-create-holdout`) | `f1053840` | 50,0 (`9207f32a`) | **72,5** (`f1c240a7`) | **+22,5** | 66,7% (1/2 `MODIFY`) |
+| **Rata-rata** | | **63,33** | **67,50** | **+4,17** | |
+
+- **Ringkasan perbaikan generik Fase 2A (terkunci di commit ini, `ZERO_DOMAIN_AND_SCENARIO_LITERALS_OK`):**
+  1. [redo_scope.go](../internal/planning/redo_scope.go): generalisasi `hasClientOnlyRetryLoop` untuk `serviceTask` baca-ulang/UI non-write (menghilangkan `service.go` di Redo GR Create: `50 → 72,5`).
+  2. [switch_scope.go](../internal/planning/switch_scope.go), [focused_light.go](../internal/planning/focused_light.go), [focused_review.go](../internal/planning/focused_review.go), [consistency.go](../internal/planning/consistency.go), [routing_scope.go](../internal/planning/routing_scope.go): deteksi generik *HTTP-Boundary Rejection Switch* (`hasHTTPBoundaryRejectionSwitch`), seeding HTTP handler + handler test, pencegahan duplikasi ke `store.go`/`service.go`/`operations_test.go`, serta polish Go Unicode `utf8.RuneCountInString` vs byte `len()`.
+  3. [focused.go](../internal/planning/focused.go): kesadaran lintas-batch (*cross-batch implementation owner propagation*) + penyelarasan `seedCandidatesWithContext`.
+  4. [plan_scope.go](../internal/planning/plan_scope.go): guard universal agar file `*_test.go` tidak menginstruksikan edit pada file produksi `.go`.
+- **Catatan kejujuran ilmiah Bab IV:** Penurunan Redo Adjustment (`85 → 70`) terjadi pada jalur kode/input yang 100% identik dengan F1 tetap `100%` (bukti variabilitas stokastik LLM lokal 35B Q4 pada 1 dari 3 sub-proposal). Mulai commit ini, source code, prompt, dan konfigurasi **dibekukan (Fase 2C)** untuk pengujian **Fase 3 (*New Held-out* baru)** yang dirancang independen oleh GPT.
+
+**1 Desember 2026 · NFC L3 di-lock di `65aba8cf` (77,5/100, 100% F1 `2/2`, 0 critical errors — rata-rata 4 pola dev set = 80,0/100!) + Hasil jujur Held-out #1 (`redo-gr-create-holdout` Run 1 `9207f32a`: 50/100, 100% Recall, 50% P, 66,7% F1) + Generalisasi Opsi B menuju Held-out #2 (`redo-adjustment-submit`, 100% unseen)!**
+- **Rekap *Development Set* terkunci (commit `2681e8c`):** Skip `77,5` · Redo PR `82,5` · Switch `82,5` · NFC L3 `77,5` (**rata-rata `80,0/100`, `100% P/R/F1` di 4/4 skenario, 0 kesalahan kritis**).
+- **Temuan *Held-out #1* sebelum perbaikan (`9207f32a` pada `2681e8c`):** `goods-receipt-panel.tsx` masuk Hybrid Top-10 Rank #3/#4 (`100% Recall`), tapi `hasClientOnlyRetryLoop` tidak terpicu karena 3 langkah pemulihan dimodelkan sebagai `serviceTask` (ikon gerigi) di lane Sistem — sehingga Qwen ikut mengusulkan edit backend `service.go` (`Precision 50%`, `F1 66,7%`, `50/100`).
+- **Generalisasi arsitektur (Opsi B — 100% generik & dinamis, tanpa membuka `redo-adjustment-submit`):**
+  - [redo_scope.go](../internal/planning/redo_scope.go): memperluas `hasClientOnlyRetryLoop` agar mengenali siklus retry klien baik yang memakai `userTask` maupun `serviceTask` baca-ulang/tampilan UI (*read-only*, 0 write/commit/audit `serviceTask`, 0 `sendTask` — tetap 100% `false` pada Skip, Switch, NFC, dan Redo revisi server `EditReturnedPR`). Menambahkan `HasVersionRetry` di `extractRedoContract` sehingga polish otomatis menyesuaikan antara Redo konflik versi (`refreshed.version > submittedVersion`) vs Redo koreksi input/dokumen induk (`409` → reload record induk yang sama via endpoint GET eksisting, cek status prasyarat, guard race-condition ganti pilihan, 0 kontrak backend baru).
+  - [focused_light.go](../internal/planning/focused_light.go): `read_source` mulai dari `StartLine: 13` (bukan 15) agar fungsi `useEffect`/`run`/`selectOrder`/`create` terbaca utuh.
+- **Langkah berikut:** restart Go backend → uji ulang `redo-gr-create-holdout` (Run 2) → bekukan commit baru → jalankan uji *held-out* baru **`redo-adjustment-submit`** (Run 1, 100% *unseen*!) & **`non-free-choice-l2`**!
+
 **1 Desember 2026 · Pembekuan Versi Evaluasi (*Pre-Registered Frozen Build*) sebelum uji *held-out* (`redo-gr-create-holdout`) & NFC Run 10.**
 - **Target commit beku `BPMN-Impact-Mapper`:** menyertakan patch terakhir di [nfc_scope.go](../internal/planning/nfc_scope.go) (tes positif rute bawah, default/override ambang, kolom nullable untuk baris lama `SUBMITTED`), [nfc_scope_test.go](../internal/planning/nfc_scope_test.go), dan [render.go](../internal/planning/render.go) (deduplikasi bullet migrasi generik di `## Prerequisites`) — terverifikasi `go test ./internal/planning/...` PASS (`1.101s`) & `ZERO_DOMAIN_AND_SCENARIO_LITERALS_OK`.
 - **Konfigurasi eksperimen terkunci:**

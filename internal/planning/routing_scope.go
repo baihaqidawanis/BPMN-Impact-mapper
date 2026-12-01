@@ -62,6 +62,9 @@ func validateRoutingPlanWithContext(pc *domain.ProcessContext, change ChangeInpu
 	if err := validateServerSwitchRouting(pc, plan); err != nil {
 		return err
 	}
+	if err := validateHTTPBoundarySwitchRouting(pc, plan); err != nil {
+		return err
+	}
 	if err := validateCrossRequestNFCRouting(pc, plan); err != nil {
 		return err
 	}

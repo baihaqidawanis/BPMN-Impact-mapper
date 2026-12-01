@@ -164,14 +164,14 @@ const SCENARIOS: ScenarioData[] = [
   {
     key: "nfc",
     label: "Non-Free-Choice",
-    latestPlan: "d9a21751",
-    latestTotal: "75 / 100",
+    latestPlan: "65aba8cf",
+    latestTotal: "77.5 / 100",
     fileSelection: "100% P · 100% R · 100% F1 (2/2)",
     precision: "100% (2/2)",
     recall: "100% (2/2)",
     f1: "100%",
     criticalErrors: "0",
-    summaryNote: "Independent LLM-as-a-Judge (GPT strict 3-level rubric) for NFC Level 3 Run 9 (d9a21751): 75/100 (+12.5 vs Run 8; 0 critical errors; 100% Precision, 100% Recall, 100% F1 in BOTH JSON and Markdown on store.go + operations_test.go). Submit atomically computes and locks approval_route alongside SUBMITTED + version+1; separate approve/reject requests read the locked route and match reviewer role; valid reject saves reason and stale version/wrong status fail without writing audit.",
+    summaryNote: "Independent LLM-as-a-Judge (GPT strict 3-level rubric) for NFC Level 3 Run 10 (65aba8cf, Locked on frozen build 2681e8c): 77.5/100 (+2.5 vs Run 9; 0 critical errors; 100% Precision, 100% Recall, 100% F1 in BOTH JSON and Markdown on store.go + operations_test.go). Core NFC flow, Supervisor STANDARD & Super Admin ESCALATED positive/negative tests, valid reject, threshold immutability, and nullable legacy handling all verified.",
     scores: {
       1: { score: "10 / 10", note: "Consistent < threshold -> STANDARD and >= threshold -> ESCALATED based on PR line-item totals across all blocks." },
       2: { score: "5 / 10", note: "Submit and approve outcomes are accurate; half credit because one test check (line 192) says valid 'reject' preserves reason without changing status/version instead of committing REJECTED + version+1." },
@@ -194,7 +194,8 @@ const SCENARIOS: ScenarioData[] = [
       { run: "Run 6 (L3 Dynamic)", planId: "51636010", score: "50 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 50; JSON + MD 100% P/R/F1 (2/2 MODIFY); exposed root cause: inspect_source trimmed approve/reject cases after case 'submit' in Go switch" },
       { run: "Run 7 (L3 Multi-Case)", planId: "3f21568e", score: "65 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 65 (+15, 0 critical errors, 0 zero-credit criteria); submit-vs-review separation 10/10; polishing total formula, actor role lookup, 403/ErrConflict, & regression checks" },
       { run: "Run 8 (L3)", planId: "7b6b2f17", score: "62.5 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 62.5; JSON + MD 100% P/R/F1 & tests 10/10; fixed AST_SOURCE_SCOPE drop on 8-line readSource so ContinueToReview merges cleanly without blind duplicate block" },
-      { run: "Run 9 (L3 Best)", planId: "d9a21751", score: "75 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 75 (+12.5, new best, 0 critical errors); JSON + MD 100% P/R/F1 (2/2 MODIFY); submit/review split, valid reject, stale version & no-audit-on-fail all clean" },
+      { run: "Run 9 (L3)", planId: "d9a21751", score: "75 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 75 (+12.5, 0 critical errors); JSON + MD 100% P/R/F1 (2/2 MODIFY); submit/review split, valid reject, stale version & no-audit-on-fail all clean" },
+      { run: "Run 10 (L3 Locked)", planId: "65aba8cf", score: "77.5 / 100", precision: "100% (2/2)", recall: "100% (2/2)", f1: "100%", status: "GPT 77.5 (Locked on frozen 2681e8c; 0 critical errors, 0 withheld); Supervisor STANDARD positive test & 1-bullet Prerequisites clean" },
     ],
   },
 ];

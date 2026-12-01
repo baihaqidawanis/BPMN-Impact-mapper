@@ -418,7 +418,7 @@ func hasServerOnlyCrossBranchSwitch(pc *domain.ProcessContext) bool {
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}
-	if hasChangedUserTask(pc) {
+	if hasChangedUserTask(pc) || hasHTTPBoundaryRejectionSwitch(pc) {
 		return false
 	}
 	addedService := false
@@ -666,4 +666,325 @@ func serverSwitchPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string
 		issues = append(issues, fmt.Sprintf("Server switch incomplete (%s): explicitly specify that precondition failures (stale version, non-%s, unauthorized actor) and DB read failures fail without commit%s.", plan.File, preStatus, selfReviewNote))
 	}
 	return issues
+}
+
+type httpBoundarySwitchContract struct {
+	HTTPStatus          string
+	ConditionLabel      string
+	ConditionQueryTerms []string
+	NumericLimit        string
+	HasUnicodeCharCount bool
+	HasTrim             bool
+	AllowsEmpty         bool
+}
+
+var (
+	http400StatusCue       = regexp.MustCompile(`(?i)\b(?:http\s*(400|422)|status\s*(400|422)|(400)\s+bad\s+request|bad\s+request)\b`)
+	httpRejectNoPersistCue = regexp.MustCompile(`(?i)\b(?:penolakan|reject(?:ion|ed)?|tidak\s+(?:di)?simpan|tidak\s+commit|not\s+(?:persisted|saved)|no\s+(?:commit|persist|write|db\s+write)|validation\s+error|pesan\s+validasi)\b`)
+	httpUnicodeCharCue     = regexp.MustCompile(`(?i)\b(?:unicode|runes?|karakter\s+unicode|utf-?8\s+char)\b`)
+	httpTrimCue            = regexp.MustCompile(`(?i)\b(?:trim(?:med|ming)?|spasi\s+tepi|leading\s+and\s+trailing\s+whitespace|whitespace)\b`)
+	httpAllowsEmptyCue     = regexp.MustCompile(`(?i)\b(?:kosong\s+(?:tetap\s+)?opsional|empty\s+(?:is\s+|remains?\s+)?optional|blank\s+(?:is\s+|remains?\s+)?optional|kosong\s+atau|empty\s+or)\b`)
+	httpNumericLimitRe     = regexp.MustCompile(`(?i)\b(\d+)\s*(?:karakter|char(?:acter)?s?|runes?|bytes?|digits?)\b`)
+	httpGoByteLenRe        = regexp.MustCompile(`\blen\s*\(\s*(?:strings\.TrimSpace\s*\([^)]+\)|[a-zA-Z_][a-zA-Z0-9_.]*)\s*\)`)
+	httpGoRuneCountCue     = regexp.MustCompile(`(?i)\b(?:utf8\.RuneCountInString|RuneCountInString|\[\]rune|unicode|rune(?:s)?|multi-?byte)\b`)
+	http400MentionCue      = regexp.MustCompile(`(?i)\b(?:http\s*400|400\b|StatusBadRequest|bad\s+request)\b`)
+	httpPreServiceCue      = regexp.MustCompile(`(?i)\b(?:before\s+(?:calling|invoking|delegating|reaching|persistence|saving|storing)|without\s+(?:calling|invoking|persisting|saving)|do\s+not\s+call\s+(?:the\s+)?service|never\s+(?:calls?|invokes?)\s+(?:the\s+)?service|no\s+(?:db|database)\s+(?:write|mutation|record|row)|not\s+persisted)\b`)
+	httpWrong409On400Re    = regexp.MustCompile(`(?i)\b(?:exceed(?:s|ed|ing)?|too\s+long|over\s+the\s+limit|invalid\s+length)[^.;\n]{0,100}\b(?:409|StatusConflict|conflict)\b`)
+	httpDelegateStoreRe    = regexp.MustCompile(`(?i)\b(?:in|modify|add\b[^.;\n]{0,40}\bin)\s+` + "`" + `?[\w./-]*(?:store|service)\.go` + "`" + `?`)
+)
+
+// hasHTTPBoundaryRejectionSwitch detects BPMN switches where zero userTasks
+// changed, an added server check + diverging gateway precedes an existing
+// persistence serviceTask, and its rejected branch merges into a converging
+// gateway feeding a non-committing HTTP 400/422 rejection response task.
+func hasHTTPBoundaryRejectionSwitch(pc *domain.ProcessContext) bool {
+	if pc == nil || pc.Before == nil || pc.After == nil || hasChangedUserTask(pc) {
+		return false
+	}
+	adj := map[string][]*domain.Flow{}
+	rev := map[string][]*domain.Flow{}
+	for _, f := range pc.After.Flows {
+		if f == nil || f.SourceRef == "" || f.TargetRef == "" {
+			continue
+		}
+		adj[f.SourceRef] = append(adj[f.SourceRef], f)
+		rev[f.TargetRef] = append(rev[f.TargetRef], f)
+	}
+	isAdded := func(id string) bool {
+		return pc.After.Elements[id] != nil && pc.Before.Elements[id] == nil
+	}
+	reaches := func(start, target string) bool {
+		seen := map[string]bool{start: true}
+		q := []string{start}
+		for len(q) > 0 {
+			cur := q[0]
+			q = q[1:]
+			for _, f := range adj[cur] {
+				if f.TargetRef == target {
+					return true
+				}
+				if !seen[f.TargetRef] {
+					seen[f.TargetRef] = true
+					q = append(q, f.TargetRef)
+				}
+			}
+		}
+		return false
+	}
+	hasAddedService := false
+	var addedDivIDs []string
+	for id, el := range pc.After.Elements {
+		if el == nil || !isAdded(id) {
+			continue
+		}
+		if el.Type == "serviceTask" {
+			hasAddedService = true
+		}
+		if el.Type == "exclusiveGateway" && len(adj[id]) >= 2 {
+			addedDivIDs = append(addedDivIDs, id)
+		}
+	}
+	if !hasAddedService || len(addedDivIDs) == 0 {
+		return false
+	}
+	for gwID, gw := range pc.After.Elements {
+		if gw == nil || gw.Type != "exclusiveGateway" || len(rev[gwID]) < 2 {
+			continue
+		}
+		var joinedText []string
+		hasAddedIn := false
+		for _, f := range rev[gwID] {
+			if isAdded(f.SourceRef) {
+				hasAddedIn = true
+			}
+			if src := pc.After.Elements[f.SourceRef]; src != nil {
+				joinedText = append(joinedText, src.Name, src.Documentation)
+			}
+		}
+		if !hasAddedIn {
+			continue
+		}
+		for _, outF := range adj[gwID] {
+			target := pc.After.Elements[outF.TargetRef]
+			if target == nil || (target.Type != "task" && target.Type != "serviceTask") {
+				continue
+			}
+			// Must not flow into an existing commit/audit persistence serviceTask.
+			flowsIntoCommit := false
+			for _, nextF := range adj[target.ID] {
+				if nxt := pc.After.Elements[nextF.TargetRef]; nxt != nil && nxt.Type == "serviceTask" && !isAdded(nxt.ID) {
+					if switchAuditDocCue.MatchString(nxt.Name + " " + nxt.Documentation) {
+						flowsIntoCommit = true
+						break
+					}
+				}
+			}
+			if flowsIntoCommit {
+				continue
+			}
+			tText := target.Name + " " + target.Documentation
+			baseCombined := tText + " " + strings.Join(joinedText, " ")
+			// Confirm an added diverging gateway splits between an existing
+			// persistence serviceTask and this rejection join.
+			for _, divID := range addedDivIDs {
+				reachesJoin := false
+				reachesExistingService := false
+				for _, df := range adj[divID] {
+					if df.TargetRef == gwID || reaches(df.TargetRef, gwID) {
+						reachesJoin = true
+					} else if dest := pc.After.Elements[df.TargetRef]; dest != nil && dest.Type == "serviceTask" && !isAdded(dest.ID) {
+						reachesExistingService = true
+					}
+				}
+				if !reachesJoin || !reachesExistingService {
+					continue
+				}
+				divTexts := []string{baseCombined}
+				if divEl := pc.After.Elements[divID]; divEl != nil {
+					divTexts = append(divTexts, divEl.Name, divEl.Documentation)
+				}
+				for _, inF := range rev[divID] {
+					if chk := pc.After.Elements[inF.SourceRef]; chk != nil && isAdded(chk.ID) {
+						divTexts = append(divTexts, chk.Name, chk.Documentation)
+					}
+				}
+				combined := strings.Join(divTexts, " ")
+				if matchUnnegated(http400StatusCue, combined) && httpRejectNoPersistCue.MatchString(combined) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func extractHTTPBoundarySwitchContract(pc *domain.ProcessContext) httpBoundarySwitchContract {
+	c := httpBoundarySwitchContract{HTTPStatus: "400"}
+	if pc == nil || pc.Before == nil || pc.After == nil {
+		return c
+	}
+	isAdded := func(id string) bool {
+		return pc.After.Elements[id] != nil && pc.Before.Elements[id] == nil
+	}
+	var texts []string
+	var condTexts []string
+	elemIDs := make([]string, 0, len(pc.After.Elements))
+	for id := range pc.After.Elements {
+		elemIDs = append(elemIDs, id)
+	}
+	sort.Strings(elemIDs)
+	for _, id := range elemIDs {
+		el := pc.After.Elements[id]
+		if el == nil {
+			continue
+		}
+		before := pc.Before.Elements[id]
+		changed := before == nil || before.Name != el.Name || before.Documentation != el.Documentation
+		if !changed {
+			continue
+		}
+		txt := el.Name + " " + el.Documentation
+		texts = append(texts, txt)
+		if isAdded(id) && el.Type == "exclusiveGateway" && c.ConditionLabel == "" {
+			c.ConditionLabel = strings.TrimSpace(strings.TrimSuffix(el.Name, "?"))
+			condTexts = append(condTexts, el.Name, el.Documentation)
+		}
+		if isAdded(id) && el.Type == "serviceTask" {
+			condTexts = append(condTexts, el.Name, el.Documentation)
+		}
+	}
+	flowIDs := make([]string, 0, len(pc.After.Flows))
+	for id := range pc.After.Flows {
+		flowIDs = append(flowIDs, id)
+	}
+	sort.Strings(flowIDs)
+	for _, id := range flowIDs {
+		f := pc.After.Flows[id]
+		if f == nil || pc.Before.Flows[id] != nil {
+			continue
+		}
+		if f.Condition != "" {
+			texts = append(texts, f.Condition)
+			condTexts = append(condTexts, f.Condition)
+		}
+	}
+	all := strings.Join(texts, " ")
+	if m := http400StatusCue.FindStringSubmatch(all); len(m) > 0 {
+		for _, g := range m[1:] {
+			if g != "" {
+				c.HTTPStatus = g
+				break
+			}
+		}
+	}
+	if m := httpNumericLimitRe.FindStringSubmatch(all); len(m) == 2 {
+		c.NumericLimit = m[1]
+	}
+	c.HasUnicodeCharCount = httpUnicodeCharCue.MatchString(all)
+	c.HasTrim = httpTrimCue.MatchString(all)
+	c.AllowsEmpty = httpAllowsEmptyCue.MatchString(all)
+	_, c.ConditionQueryTerms = buildSwitchConditionPatterns(strings.Join(condTexts, " "), false)
+	return c
+}
+
+func isHTTPBoundaryFile(file string) bool {
+	lower := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
+	base := path.Base(lower)
+	return strings.Contains("/"+lower, "/http/") ||
+		strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") ||
+		strings.HasSuffix(base, "controller.go") || strings.HasSuffix(base, "controller_test.go") ||
+		strings.HasSuffix(base, "router.go") || strings.HasSuffix(base, "router_test.go")
+}
+
+func validateHTTPBoundarySwitchScope(pc *domain.ProcessContext, p FilePlan) error {
+	if !hasHTTPBoundaryRejectionSwitch(pc) || p.Action == domain.ActionNoAction || p.Layer == "documentation" {
+		return nil
+	}
+	lowerFile := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
+	ext := path.Ext(lowerFile)
+	base := path.Base(lowerFile)
+	isFrontend := p.Layer == "frontend" || strings.HasPrefix(lowerFile, "frontend/") ||
+		ext == ".tsx" || ext == ".jsx" || ext == ".ts" || ext == ".vue" || ext == ".svelte"
+	if isFrontend {
+		return fmt.Errorf("%w: %q proposes frontend edits in an HTTP-boundary rejection switch where zero userTasks changed; return NO_CHANGE (NO_ACTION) with empty edits on frontend files and implement the HTTP 400 validation in the HTTP handler and handler tests", ErrAgentPlanIncomplete, p.File)
+	}
+	if p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/") {
+		return fmt.Errorf("%w: %q proposes /domain/ edits in a pre-persistence HTTP-boundary rejection switch; return NO_CHANGE (NO_ACTION) on /domain/ files and implement the HTTP 400 check in the HTTP handler and handler tests", ErrAgentPlanIncomplete, p.File)
+	}
+	if strings.Contains("/"+lowerFile, "/postgres/") || strings.Contains("/"+lowerFile, "/persistence/") ||
+		strings.Contains("/"+lowerFile, "/repository/") || base == "store.go" ||
+		strings.Contains("/"+lowerFile, "/application/") || base == "service.go" {
+		return fmt.Errorf("%w: %q proposes persistence/service-layer edits for a pre-persistence HTTP 400 rejection switch; do NOT duplicate the check in store/service (where errors often map to HTTP 409) — return NO_CHANGE (NO_ACTION) on %q and keep the HTTP 400 boundary check exclusively in the HTTP handler and handler tests", ErrAgentPlanIncomplete, p.File, p.File)
+	}
+	if strings.Contains("/"+lowerFile, "/integration/") || base == "operations_test.go" {
+		return fmt.Errorf("%w: %q proposes backend store integration-test edits for an HTTP-boundary 400 rejection switch; return NO_CHANGE (NO_ACTION) on %q and keep HTTP 400 boundary regression tests in the HTTP handler test file", ErrAgentPlanIncomplete, p.File, p.File)
+	}
+	return nil
+}
+
+func validateHTTPBoundarySwitchRouting(pc *domain.ProcessContext, plan FilePlan) error {
+	if !hasHTTPBoundaryRejectionSwitch(pc) || plan.Action == domain.ActionNoAction || plan.Layer == "documentation" {
+		return nil
+	}
+	c := extractHTTPBoundarySwitchContract(pc)
+	allText := append([]string{plan.Summary, plan.TargetBehavior, plan.DesignRationale}, append(append([]string{}, plan.ProposedChanges...), append(plan.Steps, plan.AcceptanceChecks...)...)...)
+	for _, line := range allText {
+		if httpWrong409On400Re.MatchString(line) && !switchAbortNegationRe.MatchString(line) {
+			return fmt.Errorf("%w: %q maps the HTTP-boundary validation failure to HTTP 409 (offending text: %q); the after BPMN requires returning HTTP %s before calling the service/store without persisting", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150), c.HTTPStatus)
+		}
+	}
+	for _, step := range append(append([]string{}, plan.ProposedChanges...), plan.Steps...) {
+		if httpDelegateStoreRe.MatchString(step) {
+			return fmt.Errorf("%w: %q delegates the HTTP %s boundary check into store.go/service.go (offending text: %q); enforce the check directly in the HTTP handler before calling the service so it returns HTTP %s rather than a downstream 409", ErrAgentPlanIncomplete, plan.File, c.HTTPStatus, compactSnippet(step, 150), c.HTTPStatus)
+		}
+	}
+	return nil
+}
+
+func httpBoundarySwitchPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
+	if !hasHTTPBoundaryRejectionSwitch(pc) || (plan.Action != domain.ActionModify && plan.Action != domain.ActionAdd) || plan.Layer == "documentation" {
+		return nil
+	}
+	c := extractHTTPBoundarySwitchContract(pc)
+	allSteps := append(append([]string{}, plan.ProposedChanges...), plan.Steps...)
+	joined := strings.Join(append(allSteps, plan.AcceptanceChecks...), "\n")
+	isTestFile := plan.Layer == "test" || strings.HasSuffix(strings.ToLower(plan.File), "_test.go")
+	isGoFile := strings.HasSuffix(strings.ToLower(plan.File), ".go")
+	var issues []string
+
+	if !http400MentionCue.MatchString(joined) || !httpPreServiceCue.MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("HTTP boundary switch incomplete (%s): explicitly return HTTP %s (http.StatusBadRequest) before calling the service/store so no record is persisted on validation failure.", plan.File, c.HTTPStatus))
+	}
+	if c.HasUnicodeCharCount && isGoFile {
+		limitLabel := c.NumericLimit
+		if limitLabel == "" {
+			limitLabel = "the configured"
+		}
+		if httpGoByteLenRe.MatchString(joined) && !httpGoRuneCountCue.MatchString(joined) {
+			issues = append(issues, fmt.Sprintf("Go Unicode character-count bug (%s): Go's `len(...)` counts UTF-8 bytes, NOT Unicode characters; replace `len(...)` with `utf8.RuneCountInString(strings.TrimSpace(...))` (or `len([]rune(...))`) so multi-byte Unicode characters are counted accurately.", plan.File))
+		} else if !httpGoRuneCountCue.MatchString(joined) {
+			if isTestFile {
+				issues = append(issues, fmt.Sprintf("Unicode boundary test missing (%s): include a multi-byte Unicode character test case (exact limit %s Unicode runes passes even though UTF-8 byte length exceeds %s, and exceeding %s runes returns HTTP %s).", plan.File, limitLabel, limitLabel, limitLabel, c.HTTPStatus))
+			} else {
+				issues = append(issues, fmt.Sprintf("Unicode character-count implementation missing (%s): explicitly count Unicode runes using `utf8.RuneCountInString(...)` (not byte `len(...)`) when enforcing the %s-character limit.", plan.File, limitLabel))
+			}
+		}
+	}
+	if c.HasTrim && !httpTrimCue.MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("HTTP boundary switch trim check missing (%s): explicitly trim leading/trailing whitespace before measuring the length.", plan.File))
+	}
+	if c.AllowsEmpty && !regexp.MustCompile(`(?i)\b(?:empty|blank|kosong|optional|opsional|""|'')\b`).MatchString(joined) {
+		issues = append(issues, fmt.Sprintf("HTTP boundary switch optional-empty case missing (%s): explicitly preserve empty/blank values as optional and allowed.", plan.File))
+	}
+	return issues
+}
+
+func httpBoundarySwitchReviewerInstructionFor(pc *domain.ProcessContext) string {
+	c := extractHTTPBoundarySwitchContract(pc)
+	unicodeClause := ""
+	if c.HasUnicodeCharCount {
+		unicodeClause = " using Unicode rune counting (`utf8.RuneCountInString`, not UTF-8 byte `len()`)"
+	}
+	return fmt.Sprintf(" In a pre-persistence HTTP-boundary rejection switch with zero changed userTasks, implementation belongs exclusively in the HTTP handler and its handler tests (do NOT duplicate the check in service.go, store.go, /domain/, frontend UI, or store integration tests, and do not mark NO_ACTION on those files REVISE); verify the handler rejects invalid input with HTTP %s before calling the service%s without persisting data.",
+		c.HTTPStatus, unicodeClause)
 }

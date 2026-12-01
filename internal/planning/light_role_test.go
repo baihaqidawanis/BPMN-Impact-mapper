@@ -40,3 +40,19 @@ func TestLightFileRoleMultiLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestSeedCandidatesFallsBackWhenNoNonDomainBackendExists(t *testing.T) {
+	eng := FocusedEngine{UltraLight: true}
+	domainOnly := []Candidate{
+		{File: "backend/internal/orders/domain/order.go", Layer: "domain"},
+		{File: "backend/test/integration/order_test.go", Layer: "test"},
+	}
+	swInitial, _ := eng.seedCandidatesWithContext(fixtureServerSwitchProcessContext(), domainOnly)
+	if len(swInitial) != 2 || swInitial[0].File != "backend/internal/orders/domain/order.go" {
+		t.Fatalf("expected Switch seeding to fall back to generic selector when only /domain/ backend exists, got %#v", swInitial)
+	}
+	nfcInitial, _ := eng.seedCandidatesWithContext(fixtureCrossRequestNFCProcessContext(), domainOnly)
+	if len(nfcInitial) != 2 || nfcInitial[0].File != "backend/internal/orders/domain/order.go" {
+		t.Fatalf("expected NFC seeding to fall back to generic selector when only /domain/ backend exists, got %#v", nfcInitial)
+	}
+}

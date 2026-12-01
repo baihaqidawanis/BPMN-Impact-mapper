@@ -250,8 +250,134 @@ func TestClientRetryDynamicCrossDomainAndRealBPMN(t *testing.T) {
 			t.Fatalf("parse Redo after: %v", err)
 		}
 		realC := extractRedoContract(&domain.ProcessContext{Before: beforeG, After: afterG})
-		if realC.RetryAction != "submit" || realC.PreStatus != "DRAFT" || realC.PostStatus != "SUBMITTED" {
+		if realC.RetryAction != "submit" || realC.PreStatus != "DRAFT" || realC.PostStatus != "SUBMITTED" || !realC.HasVersionRetry {
 			t.Fatalf("real Redo contract mismatch: %#v", realC)
+		}
+	}
+
+	// 3) Synthetic serviceTask client-recovery creation-correction Redo (no version field).
+	createCorrectionPC := &domain.ProcessContext{
+		Before: &domain.Graph{
+			ProcessNames: map[string]string{"P_create": "Create Shipment - Clerk"},
+			Elements: map[string]*domain.Element{
+				"start":  {ID: "start", ProcessID: "P_create", Type: "startEvent", Name: "Start"},
+				"input":  {ID: "input", ProcessID: "P_create", Type: "userTask", Name: "Choose order line and quantity"},
+				"check":  {ID: "check", ProcessID: "P_create", Type: "serviceTask", Name: "Order OPEN/PARTIAL; valid line and positive qty"},
+				"gw":     {ID: "gw", ProcessID: "P_create", Type: "exclusiveGateway", Name: "Valid?"},
+				"ok":     {ID: "ok", ProcessID: "P_create", Type: "serviceTask", Name: "Insert Shipment DRAFT"},
+				"fail":   {ID: "fail", ProcessID: "P_create", Type: "task", Name: "Receive rejection"},
+				"end":    {ID: "end", ProcessID: "P_create", Type: "endEvent", Name: "Done"},
+			},
+			Flows: map[string]*domain.Flow{
+				"f0": {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1": {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2": {ID: "f2", SourceRef: "check", TargetRef: "gw"},
+				"f3": {ID: "f3", SourceRef: "gw", TargetRef: "ok"},
+				"f4": {ID: "f4", SourceRef: "gw", TargetRef: "fail"},
+				"f5": {ID: "f5", SourceRef: "ok", TargetRef: "end"},
+				"f6": {ID: "f6", SourceRef: "fail", TargetRef: "end"},
+			},
+		},
+		After: &domain.Graph{
+			ProcessNames: map[string]string{"P_create": "Create Shipment - Clerk"},
+			Elements: map[string]*domain.Element{
+				"start":      {ID: "start", ProcessID: "P_create", Type: "startEvent", Name: "Start"},
+				"input":      {ID: "input", ProcessID: "P_create", Type: "userTask", Name: "Choose order line and quantity"},
+				"check":      {ID: "check", ProcessID: "P_create", Type: "serviceTask", Name: "Order OPEN/PARTIAL; valid line and positive qty"},
+				"gw":         {ID: "gw", ProcessID: "P_create", Type: "exclusiveGateway", Name: "Valid?"},
+				"ok":         {ID: "ok", ProcessID: "P_create", Type: "serviceTask", Name: "Insert Shipment DRAFT"},
+				"fail":       {ID: "fail", ProcessID: "P_create", Type: "task", Name: "Receive rejection"},
+				"checkCorr":  {ID: "checkCorr", ProcessID: "P_create", Type: "serviceTask", Name: "Check latest shipment options", Documentation: "After create conflict, reload the same order and check if correction is available."},
+				"corrGw":     {ID: "corrGw", ProcessID: "P_create", Type: "exclusiveGateway", Name: "Correctable?"},
+				"showCorr":   {ID: "showCorr", ProcessID: "P_create", Type: "serviceTask", Name: "Display latest options", Documentation: "Display latest selectable lines for manual retry without automatic resubmission."},
+				"prepFail":   {ID: "prepFail", ProcessID: "P_create", Type: "serviceTask", Name: "Keep failure response"},
+				"end":        {ID: "end", ProcessID: "P_create", Type: "endEvent", Name: "Done"},
+			},
+			Flows: map[string]*domain.Flow{
+				"f0":   {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1":   {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2":   {ID: "f2", SourceRef: "check", TargetRef: "gw"},
+				"f3":   {ID: "f3", SourceRef: "gw", TargetRef: "ok"},
+				"f4":   {ID: "f4", SourceRef: "gw", TargetRef: "fail"},
+				"f4a":  {ID: "f4a", SourceRef: "fail", TargetRef: "checkCorr"},
+				"f4b":  {ID: "f4b", SourceRef: "checkCorr", TargetRef: "corrGw"},
+				"f4c":  {ID: "f4c", SourceRef: "corrGw", TargetRef: "showCorr"},
+				"f4d":  {ID: "f4d", SourceRef: "corrGw", TargetRef: "prepFail"},
+				"fback":{ID: "fback", SourceRef: "showCorr", TargetRef: "input"},
+				"f5":   {ID: "f5", SourceRef: "ok", TargetRef: "end"},
+				"f6":   {ID: "f6", SourceRef: "prepFail", TargetRef: "end"},
+			},
+		},
+	}
+	if !hasClientOnlyRetryLoop(createCorrectionPC) {
+		t.Fatal("expected hasClientOnlyRetryLoop=true on read-only serviceTask creation-correction Redo")
+	}
+	if hasServerOnlyCrossBranchSwitch(createCorrectionPC) || hasCrossRequestStoredRouteNFC(createCorrectionPC) {
+		t.Fatal("expected Switch/NFC detectors false on creation-correction Redo")
+	}
+	cc := extractRedoContract(createCorrectionPC)
+	if cc.HasVersionRetry || cc.RetryAction != "create" || len(cc.PreStatuses) != 2 || cc.PreStatuses[0] != "OPEN" || cc.PreStatuses[1] != "PARTIAL" {
+		t.Fatalf("unexpected creation-correction Redo contract: %#v", cc)
+	}
+	// Backend .go edit rejected on serviceTask client-recovery Redo.
+	badBackend := FilePlan{File: "backend/internal/shipping/application/service.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Return correction_not_available."}}
+	if err := validatePlanScopeWithContext(createCorrectionPC, Candidate{File: badBackend.File}, badBackend); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected backend .go rejection on creation-correction Redo, got %v", err)
+	}
+	// Complete frontend plan passes without requiring refreshed.version > submittedVersion.
+	goodCreateUI := FilePlan{
+		File:   "frontend/features/shipping/shipment-panel.tsx",
+		Layer:  "frontend",
+		Action: domain.ActionModify,
+		ProposedChanges: []string{
+			"Scope HTTP 409 recovery strictly to the 'create' action (leaving other actions unchanged): call `selectOrder` via GET `/orders/${orderId}` to reload the same order ID.",
+			"Verify the reloaded order is still OPEN or PARTIAL and has valid correctable lines before displaying updated choices for manual retry without auto-POST.",
+			"Stop recovery on HTTP 403, network/reload failure, ineligible status, or no valid correction, and ignore stale responses if the user switched to another order while the request was in flight.",
+		},
+		AcceptanceChecks: []string{
+			"Normal first valid create still creates DRAFT unchanged; 409 reloads same order via `/orders/${orderId}` for manual retry; 403, reload failure, ineligible status, or switching to another order stops recovery.",
+		},
+	}
+	if issues := clientRetryLoopPolishIssues(createCorrectionPC, goodCreateUI); len(issues) != 0 {
+		t.Fatalf("expected 0 polish issues on complete creation-correction UI plan, got %#v", issues)
+	}
+
+	// 4) Verify isolation on real on-disk POC BPMN pairs (including redo-gr-create-holdout=true & server-side redo=false).
+	pocRoot := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns")
+	for _, tc := range []struct {
+		dir     string
+		want    bool
+		wantVer bool
+	}{
+		{dir: "skip", want: false},
+		{dir: "redo", want: false},
+		{dir: "switch", want: false},
+		{dir: "non-free-choice", want: false},
+		{dir: "redo-pr-submit", want: true, wantVer: true},
+		{dir: "redo-gr-create-holdout", want: true, wantVer: false},
+	} {
+		bBytes, errB := os.ReadFile(filepath.Join(pocRoot, tc.dir, "before.bpmn"))
+		aBytes, errA := os.ReadFile(filepath.Join(pocRoot, tc.dir, "after.bpmn"))
+		if errB != nil || errA != nil {
+			continue
+		}
+		bG, err := bpmn.Parse(bBytes, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("parse %s before: %v", tc.dir, err)
+		}
+		aG, err := bpmn.Parse(aBytes, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("parse %s after: %v", tc.dir, err)
+		}
+		pc := &domain.ProcessContext{Before: bG, After: aG}
+		if got := hasClientOnlyRetryLoop(pc); got != tc.want {
+			t.Errorf("%s: hasClientOnlyRetryLoop=%v want %v", tc.dir, got, tc.want)
+		}
+		if tc.want {
+			rc := extractRedoContract(pc)
+			if rc.HasVersionRetry != tc.wantVer {
+				t.Errorf("%s: HasVersionRetry=%v want %v (contract=%#v)", tc.dir, rc.HasVersionRetry, tc.wantVer, rc)
+			}
 		}
 	}
 }

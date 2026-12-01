@@ -335,3 +335,186 @@ func TestServerSwitchDynamicCrossDomainAndRealBPMN(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
+	// 1) Synthetic cross-domain Sales Order HTTP-400 boundary rejection switch
+	// (memo max 50 Unicode characters after trimming; empty optional).
+	httpPC := &domain.ProcessContext{
+		Before: &domain.Graph{
+			ProcessNames: map[string]string{"Process_create_sales_order": "Create Sales Order"},
+			Elements: map[string]*domain.Element{
+				"start":  {ID: "start", ProcessID: "Process_create_sales_order", Type: "startEvent", Name: "Start"},
+				"input":  {ID: "input", ProcessID: "Process_create_sales_order", Type: "userTask", Name: "Fill sales order form"},
+				"check":  {ID: "check", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Verify customer and lines"},
+				"valid":  {ID: "valid", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Valid?"},
+				"save":   {ID: "save", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Save sales order DRAFT"},
+				"audit":  {ID: "audit", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Audit and commit"},
+				"prep":   {ID: "prep", ProcessID: "Process_create_sales_order", Type: "task", Name: "Prepare error response"},
+				"merge":  {ID: "merge", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway"},
+				"send":   {ID: "send", ProcessID: "Process_create_sales_order", Type: "sendTask", Name: "Send HTTP response"},
+				"end":    {ID: "end", ProcessID: "Process_create_sales_order", Type: "endEvent", Name: "Done"},
+			},
+			Flows: map[string]*domain.Flow{
+				"f0": {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1": {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2": {ID: "f2", SourceRef: "check", TargetRef: "valid"},
+				"f3": {ID: "f3", SourceRef: "valid", TargetRef: "save", Name: "Yes"},
+				"f4": {ID: "f4", SourceRef: "save", TargetRef: "audit"},
+				"f5": {ID: "f5", SourceRef: "audit", TargetRef: "merge"},
+				"f6": {ID: "f6", SourceRef: "valid", TargetRef: "prep", Name: "No"},
+				"f7": {ID: "f7", SourceRef: "prep", TargetRef: "merge"},
+				"f8": {ID: "f8", SourceRef: "merge", TargetRef: "send"},
+				"f9": {ID: "f9", SourceRef: "send", TargetRef: "end"},
+			},
+		},
+		After: &domain.Graph{
+			ProcessNames: map[string]string{"Process_create_sales_order": "Create Sales Order"},
+			Elements: map[string]*domain.Element{
+				"start":        {ID: "start", ProcessID: "Process_create_sales_order", Type: "startEvent", Name: "Start"},
+				"input":        {ID: "input", ProcessID: "Process_create_sales_order", Type: "userTask", Name: "Fill sales order form"},
+				"check":        {ID: "check", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Verify customer and lines"},
+				"valid":        {ID: "valid", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Valid?"},
+				"checkMemo":    {ID: "checkMemo", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Check order memo length", Documentation: "Limit non-empty memo to 50 Unicode characters after trimming whitespace. Empty is optional."},
+				"memoGw":       {ID: "memoGw", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Memo too long?"},
+				"prepMemoErr":  {ID: "prepMemoErr", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Prepare memo length validation error"},
+				"preserveFail": {ID: "preserveFail", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Preserve existing validation failure"},
+				"joinRej":      {ID: "joinRej", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Join rejection paths"},
+				"save":         {ID: "save", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Save sales order DRAFT"},
+				"audit":        {ID: "audit", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Audit and commit"},
+				"prep":         {ID: "prep", ProcessID: "Process_create_sales_order", Type: "task", Name: "Prepare rejection response", Documentation: "Return HTTP 400 validation error when memo exceeds limit; no persistence occurs."},
+				"merge":        {ID: "merge", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway"},
+				"send":         {ID: "send", ProcessID: "Process_create_sales_order", Type: "sendTask", Name: "Send HTTP response"},
+				"end":          {ID: "end", ProcessID: "Process_create_sales_order", Type: "endEvent", Name: "Done"},
+			},
+			Flows: map[string]*domain.Flow{
+				"f0":   {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1":   {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2":   {ID: "f2", SourceRef: "check", TargetRef: "valid"},
+				"f3":   {ID: "f3", SourceRef: "valid", TargetRef: "checkMemo", Name: "Yes"},
+				"f3a":  {ID: "f3a", SourceRef: "checkMemo", TargetRef: "memoGw"},
+				"f3b":  {ID: "f3b", SourceRef: "memoGw", TargetRef: "save", Condition: "empty or <= 50 characters"},
+				"f3c":  {ID: "f3c", SourceRef: "memoGw", TargetRef: "prepMemoErr", Condition: "trimmed memo exceeds 50 characters"},
+				"f3d":  {ID: "f3d", SourceRef: "prepMemoErr", TargetRef: "joinRej"},
+				"f6":   {ID: "f6", SourceRef: "valid", TargetRef: "preserveFail", Name: "No"},
+				"f6a":  {ID: "f6a", SourceRef: "preserveFail", TargetRef: "joinRej"},
+				"f6b":  {ID: "f6b", SourceRef: "joinRej", TargetRef: "prep"},
+				"f4":   {ID: "f4", SourceRef: "save", TargetRef: "audit"},
+				"f5":   {ID: "f5", SourceRef: "audit", TargetRef: "merge"},
+				"f7":   {ID: "f7", SourceRef: "prep", TargetRef: "merge"},
+				"f8":   {ID: "f8", SourceRef: "merge", TargetRef: "send"},
+				"f9":   {ID: "f9", SourceRef: "send", TargetRef: "end"},
+			},
+		},
+	}
+
+	if !hasHTTPBoundaryRejectionSwitch(httpPC) {
+		t.Fatal("expected hasHTTPBoundaryRejectionSwitch=true on synthetic HTTP 400 boundary switch")
+	}
+	if hasServerOnlyCrossBranchSwitch(httpPC) {
+		t.Fatal("expected hasServerOnlyCrossBranchSwitch=false on HTTP 400 boundary switch")
+	}
+	if hasHTTPBoundaryRejectionSwitch(fixtureServerSwitchProcessContext()) {
+		t.Fatal("expected hasHTTPBoundaryRejectionSwitch=false on store state-commit switch")
+	}
+
+	c := extractHTTPBoundarySwitchContract(httpPC)
+	if c.HTTPStatus != "400" || c.NumericLimit != "50" || !c.HasUnicodeCharCount || !c.HasTrim || !c.AllowsEmpty {
+		t.Fatalf("unexpected HTTP boundary switch contract: %#v", c)
+	}
+
+	// Non-HTTP layers are rejected in scope guard; HTTP handler & handler_test pass.
+	for _, bad := range []FilePlan{
+		{File: "backend/internal/sales/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Validate memo length."}},
+		{File: "backend/internal/sales/application/service.go", Layer: "application", Action: domain.ActionModify, ProposedChanges: []string{"Validate memo length."}},
+		{File: "backend/test/integration/operations_test.go", Layer: "test", Action: domain.ActionModify, ProposedChanges: []string{"Test memo length."}},
+		{File: "frontend/features/sales/order-panel.tsx", Layer: "frontend", Action: domain.ActionModify, ProposedChanges: []string{"Validate memo in UI."}},
+	} {
+		if err := validatePlanScopeWithContext(httpPC, Candidate{File: bad.File}, bad); !errors.Is(err, ErrAgentPlanIncomplete) {
+			t.Fatalf("expected non-HTTP layer %q rejection on HTTP boundary switch, got %v", bad.File, err)
+		}
+	}
+
+	// Universal test cross-file edit guard works even with pc == nil.
+	badTestCrossEdit := FilePlan{
+		File:            "backend/internal/sales/adapter/http/handler_test.go",
+		Layer:           "test",
+		Action:          domain.ActionModify,
+		ProposedChanges: []string{"In `backend/internal/sales/adapter/postgres/store.go`, modify `CreateSalesOrder` to trim memo."},
+	}
+	if err := validatePlanScopeWithContext(nil, Candidate{File: badTestCrossEdit.File}, badTestCrossEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected universal test cross-file edit rejection, got %v", err)
+	}
+
+	// Go byte len() bug is caught by polish check; utf8.RuneCountInString passes.
+	byteLenHandler := FilePlan{
+		File:    "backend/internal/sales/adapter/http/handler.go",
+		Layer:   "adapter",
+		Action:  domain.ActionModify,
+		Steps:   []string{"Trim input.Memo; if len(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 before calling service; empty memo remains optional."},
+	}
+	issues := httpBoundarySwitchPolishIssues(httpPC, byteLenHandler)
+	if len(issues) == 0 || !strings.Contains(strings.Join(issues, " "), "utf8.RuneCountInString") {
+		t.Fatalf("expected Go Unicode byte-len polish issue, got %#v", issues)
+	}
+	runeHandler := FilePlan{
+		File:    "backend/internal/sales/adapter/http/handler.go",
+		Layer:   "adapter",
+		Action:  domain.ActionModify,
+		Steps:   []string{"Trim whitespace on input.Memo; allow empty values as optional; if utf8.RuneCountInString(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 (http.StatusBadRequest) before calling the service so no record is persisted."},
+	}
+	if issues := httpBoundarySwitchPolishIssues(httpPC, runeHandler); len(issues) != 0 {
+		t.Fatalf("expected 0 polish issues on utf8.RuneCountInString handler plan, got %#v", issues)
+	}
+
+	// Ultra Light seeding prioritizes HTTP handler & handler_test over store/service/integration test.
+	e := FocusedEngine{UltraLight: true}
+	cands := []Candidate{
+		{File: "backend/internal/sales/adapter/postgres/store.go", Layer: "adapter"},
+		{File: "backend/internal/sales/application/service.go", Layer: "application"},
+		{File: "backend/test/integration/operations_test.go", Layer: "test"},
+		{File: "backend/internal/sales/adapter/http/handler.go", Layer: "adapter"},
+		{File: "backend/internal/sales/adapter/http/handler_test.go", Layer: "test"},
+	}
+	initSeeds, reserve := e.seedCandidatesWithContext(httpPC, cands)
+	if len(initSeeds) != 2 || initSeeds[0].File != "backend/internal/sales/adapter/http/handler.go" || initSeeds[1].File != "backend/internal/sales/adapter/http/handler_test.go" || len(reserve) != 0 {
+		t.Fatalf("expected HTTP handler + handler_test seeds, got init=%#v reserve=%#v", initSeeds, reserve)
+	}
+
+	// 2) Verify 7-way real BPMN isolation on disk when poc-patterns are present.
+	pocRoot := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns")
+	cases := []struct {
+		dir            string
+		wantHTTP       bool
+		wantServerSw   bool
+	}{
+		{"skip", false, false},
+		{"redo-pr-submit", false, false},
+		{"redo-gr-create-holdout", false, false},
+		{"redo-adjustment-submit", false, false},
+		{"switch", false, true},
+		{"non-free-choice", false, false},
+		{"switch-ap-payment-holdout", true, false},
+	}
+	for _, tc := range cases {
+		bBytes, errB := os.ReadFile(filepath.Join(pocRoot, tc.dir, "before.bpmn"))
+		aBytes, errA := os.ReadFile(filepath.Join(pocRoot, tc.dir, "after.bpmn"))
+		if errB != nil || errA != nil {
+			continue
+		}
+		bg, err := bpmn.Parse(bBytes, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("parse %s before: %v", tc.dir, err)
+		}
+		ag, err := bpmn.Parse(aBytes, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("parse %s after: %v", tc.dir, err)
+		}
+		pc := &domain.ProcessContext{Before: bg, After: ag}
+		if got := hasHTTPBoundaryRejectionSwitch(pc); got != tc.wantHTTP {
+			t.Errorf("%s: hasHTTPBoundaryRejectionSwitch=%v, want %v", tc.dir, got, tc.wantHTTP)
+		}
+		if got := hasServerOnlyCrossBranchSwitch(pc); got != tc.wantServerSw {
+			t.Errorf("%s: hasServerOnlyCrossBranchSwitch=%v, want %v", tc.dir, got, tc.wantServerSw)
+		}
+	}
+}

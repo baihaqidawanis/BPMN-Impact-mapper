@@ -45,6 +45,9 @@ func validatePlanScopeWithContext(pc *domain.ProcessContext, candidate Candidate
 	if err := validateFrontendBackendMismatch(p); err != nil {
 		return err
 	}
+	if err := validateTestCrossFileEdit(p); err != nil {
+		return err
+	}
 	if err := validateServerLaneFrontendCalculation(pc, p); err != nil {
 		return err
 	}
@@ -57,8 +60,44 @@ func validatePlanScopeWithContext(pc *domain.ProcessContext, candidate Candidate
 	if err := validateServerSwitchScope(pc, p); err != nil {
 		return err
 	}
+	if err := validateHTTPBoundarySwitchScope(pc, p); err != nil {
+		return err
+	}
 	if err := validateCrossRequestNFCScope(pc, p); err != nil {
 		return err
+	}
+	return nil
+}
+
+var testCrossProdGoEditRe = regexp.MustCompile(`(?i)\b(?:in\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?\s*,\s*(?:modify|edit|update|add|insert|implement|change)\b|(?:modify|edit|update)\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?|implement\b[^.;\n]{0,40}\bin\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?)`)
+
+func validateTestCrossFileEdit(p FilePlan) error {
+	if p.Action == domain.ActionNoAction {
+		return nil
+	}
+	normTarget := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
+	if p.Layer != "test" && !strings.HasSuffix(normTarget, "_test.go") {
+		return nil
+	}
+	for _, step := range append(append([]string{}, p.ProposedChanges...), p.Steps...) {
+		m := testCrossProdGoEditRe.FindStringSubmatch(step)
+		if len(m) == 0 {
+			continue
+		}
+		rawRef := ""
+		for _, g := range m[1:] {
+			if g != "" {
+				rawRef = g
+				break
+			}
+		}
+		if rawRef == "" {
+			continue
+		}
+		ref := strings.ToLower(strings.ReplaceAll(rawRef, "\\", "/"))
+		if ref != normTarget && !strings.HasSuffix(ref, "_test.go") {
+			return fmt.Errorf("%w: test plan %q instructs editing production file %q (offending text: %q); keep all proposed changes and steps scoped strictly to test cases inside %q", ErrAgentPlanIncomplete, p.File, rawRef, compactSnippet(step, 150), p.File)
+		}
 	}
 	return nil
 }

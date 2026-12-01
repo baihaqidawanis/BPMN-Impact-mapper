@@ -1,0 +1,282 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_ap_payment" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-ap-payment" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_ap_payment" name="Catat pembayaran supplier - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Pembayaran dicatat, tidak mengeksekusi transfer bank. Validasi invoice dan outstanding diperketat saat post. Perspektif Staff; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_ap_payment">
+      <bpmn:lane id="Lane_role_staff_l3_ap_payment_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_ap_payment_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_Flow_6_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_CheckReferenceLength</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_ReferenceLengthDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_JoinRejection</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_PreserveExistingFailure</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_payment_PrepareReferenceError</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_ap_payment_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_ap_payment_input" name="UI: bayar satu invoice; isi nominal">
+      <bpmn:documentation>Request ini dijalankan oleh Staff; guard backend tetap berlaku. API mendukung beberapa alokasi invoice dalam satu payment.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_check" name="Party aktif; alokasi unik sesuai amount; metadata terisi; constraint DB">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Pembayaran dicatat, tidak mengeksekusi transfer bank. Validasi invoice dan outstanding diperketat saat post.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_payment_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_effect0" name="Simpan payment DRAFT dan alokasi invoice">
+      <bpmn:incoming>role_staff_l3_ap_payment_ReferenceAccepted</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_effect1" name="Audit PUR-PAY-001; commit">
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_staff_l3_ap_payment_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_ap_payment_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_0" sourceRef="role_staff_l3_ap_payment_start" targetRef="role_staff_l3_ap_payment_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_1" sourceRef="role_staff_l3_ap_payment_input" targetRef="role_staff_l3_ap_payment_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_2" sourceRef="role_staff_l3_ap_payment_check" targetRef="role_staff_l3_ap_payment_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_3" sourceRef="role_staff_l3_ap_payment_valid" targetRef="role_staff_l3_ap_payment_CheckReferenceLength" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_4" sourceRef="role_staff_l3_ap_payment_effect0" targetRef="role_staff_l3_ap_payment_effect1" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_5" sourceRef="role_staff_l3_ap_payment_effect1" targetRef="role_staff_l3_ap_payment_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_6" sourceRef="role_staff_l3_ap_payment_valid" targetRef="role_staff_l3_ap_payment_PreserveExistingFailure" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_staff_l3_ap_payment_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_payment_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_result_to_end" sourceRef="role_staff_l3_ap_payment_result_activity" targetRef="role_staff_l3_ap_payment_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_payment_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_ap_payment_Flow_6_prepare_result" name="Siapkan respons penolakan">
+      <bpmn:documentation>Gunakan format respons penolakan yang berlaku. Jika referensi terlalu panjang, kembalikan HTTP 400 dengan pesan validasi yang jelas. Pembayaran dan alokasi tidak disimpan pada jalur ini.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_payment_PrepareRejection</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_Flow_6_prepared" sourceRef="role_staff_l3_ap_payment_Flow_6_prepare_result" targetRef="role_staff_l3_ap_payment_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_result_joined" sourceRef="role_staff_l3_ap_payment_result_merge" targetRef="role_staff_l3_ap_payment_result_activity" />
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_CheckReferenceLength" name="Periksa panjang referensi pembayaran">
+      <bpmn:documentation>Batas ini berlaku pada pencatatan draft pembayaran pemasok melalui API. Referensi yang diisi dibatasi 35 karakter Unicode setelah spasi tepi diabaikan untuk pengukuran. Referensi kosong tetap opsional. Pemeriksaan dilakukan sebelum penyimpanan.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_ReferenceChecked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_payment_ReferenceLengthDecision" name="Referensi terlalu panjang?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_ap_payment_ReferenceChecked</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_ReferenceAccepted</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_ap_payment_ReferenceRejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_payment_JoinRejection" name="Gabung jalur penolakan" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_ap_payment_PreserveExistingFailureDone</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_ap_payment_PrepareReferenceErrorDone</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_PrepareRejection</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_ReferenceChecked" sourceRef="role_staff_l3_ap_payment_CheckReferenceLength" targetRef="role_staff_l3_ap_payment_ReferenceLengthDecision" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_ReferenceAccepted" sourceRef="role_staff_l3_ap_payment_ReferenceLengthDecision" targetRef="role_staff_l3_ap_payment_effect0" name="Tidak">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Referensi kosong atau panjangnya paling banyak 35 karakter</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_ReferenceRejected" sourceRef="role_staff_l3_ap_payment_ReferenceLengthDecision" targetRef="role_staff_l3_ap_payment_PrepareReferenceError" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Panjang referensi setelah spasi tepi diabaikan melebihi 35 karakter</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_PrepareRejection" sourceRef="role_staff_l3_ap_payment_JoinRejection" targetRef="role_staff_l3_ap_payment_Flow_6_prepare_result" />
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_PreserveExistingFailure" name="Pertahankan hasil validasi gagal">
+      <bpmn:incoming>role_staff_l3_ap_payment_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_PreserveExistingFailureDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_PreserveExistingFailureDone" sourceRef="role_staff_l3_ap_payment_PreserveExistingFailure" targetRef="role_staff_l3_ap_payment_JoinRejection" />
+    <bpmn:serviceTask id="role_staff_l3_ap_payment_PrepareReferenceError" name="Siapkan pesan referensi terlalu panjang">
+      <bpmn:incoming>role_staff_l3_ap_payment_ReferenceRejected</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_payment_PrepareReferenceErrorDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_payment_PrepareReferenceErrorDone" sourceRef="role_staff_l3_ap_payment_PrepareReferenceError" targetRef="role_staff_l3_ap_payment_JoinRejection" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_ap_payment">
+    <bpmn:participant id="Pool_role_staff_l3_ap_payment" name="Simple ERP" processRef="Process_role_staff_l3_ap_payment" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram_role_staff_l3_ap_payment">
+    <bpmndi:BPMNPlane id="Plane_role_staff_l3_ap_payment" bpmnElement="Collab_role_staff_l3_ap_payment">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_ap_payment_di" bpmnElement="Pool_role_staff_l3_ap_payment" isHorizontal="true">
+        <dc:Bounds x="20" y="30" width="2295.0" height="509.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_ap_payment_0_di" bpmnElement="Lane_role_staff_l3_ap_payment_0" isHorizontal="true">
+        <dc:Bounds x="50" y="30" width="2265.0" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_ap_payment_1_di" bpmnElement="Lane_role_staff_l3_ap_payment_1" isHorizontal="true">
+        <dc:Bounds x="50" y="160" width="2265.0" height="379.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_start_di" bpmnElement="role_staff_l3_ap_payment_start">
+        <dc:Bounds x="105" y="84" width="38" height="38" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="44.0" y="129" width="160" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_input_di" bpmnElement="role_staff_l3_ap_payment_input">
+        <dc:Bounds x="195" y="62" width="178" height="82" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_check_di" bpmnElement="role_staff_l3_ap_payment_check">
+        <dc:Bounds x="435" y="255" width="178" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_valid_di" bpmnElement="role_staff_l3_ap_payment_valid" isMarkerVisible="true">
+        <dc:Bounds x="690" y="273" width="54" height="54" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="605" y="240" width="100" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_effect0_di" bpmnElement="role_staff_l3_ap_payment_effect0">
+        <dc:Bounds x="1210.0" y="168" width="205" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_effect1_di" bpmnElement="role_staff_l3_ap_payment_effect1">
+        <dc:Bounds x="1480.0" y="168" width="205" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_0_di" bpmnElement="role_staff_l3_ap_payment_Flow_0">
+        <di:waypoint x="143" y="103" />
+        <di:waypoint x="195" y="103" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_1_di" bpmnElement="role_staff_l3_ap_payment_Flow_1">
+        <di:waypoint x="373" y="103" />
+        <di:waypoint x="403" y="103" />
+        <di:waypoint x="403" y="300" />
+        <di:waypoint x="435" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_2_di" bpmnElement="role_staff_l3_ap_payment_Flow_2">
+        <di:waypoint x="613" y="300" />
+        <di:waypoint x="690" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_3_di" bpmnElement="role_staff_l3_ap_payment_Flow_3">
+        <di:waypoint x="717" y="273" />
+        <di:waypoint x="717" y="205" />
+        <di:waypoint x="820" y="205" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="730" y="174" width="74" height="26" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_4_di" bpmnElement="role_staff_l3_ap_payment_Flow_4">
+        <di:waypoint x="1415.0" y="205" />
+        <di:waypoint x="1480.0" y="205" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_5_di" bpmnElement="role_staff_l3_ap_payment_Flow_5">
+        <di:waypoint x="1685.0" y="205" />
+        <di:waypoint x="1805.0" y="205" />
+        <di:waypoint x="1805.0" y="273" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1680.0" y="174" width="130" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_6_di" bpmnElement="role_staff_l3_ap_payment_Flow_6">
+        <di:waypoint x="717" y="327" />
+        <di:waypoint x="717" y="474" />
+        <di:waypoint x="820" y="474" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="727" y="432" width="200" height="26" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_result_activity_di" bpmnElement="role_staff_l3_ap_payment_result_activity" bioc:stroke="#ff9800" bioc:fill="#fff3e0">
+        <dc:Bounds x="1908.0" y="255" width="200" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_done_di" bpmnElement="role_staff_l3_ap_payment_done" bioc:stroke="#e53935" bioc:fill="#ffcdd2">
+        <dc:Bounds x="2203.0" y="281" width="38" height="38" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2142.0" y="326" width="160" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_result_to_end_di" bpmnElement="role_staff_l3_ap_payment_result_to_end">
+        <di:waypoint x="2108.0" y="300" />
+        <di:waypoint x="2203.0" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_result_merge_di" bpmnElement="role_staff_l3_ap_payment_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1778.0" y="273" width="54" height="54" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_ap_payment_Flow_6_prepare_result">
+        <dc:Bounds x="1480.0" y="358" width="205" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_Flow_6_prepared_di" bpmnElement="role_staff_l3_ap_payment_Flow_6_prepared">
+        <di:waypoint x="1685.0" y="395" />
+        <di:waypoint x="1805.0" y="395" />
+        <di:waypoint x="1805.0" y="327" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_result_joined_di" bpmnElement="role_staff_l3_ap_payment_result_joined">
+        <di:waypoint x="1832.0" y="300" />
+        <di:waypoint x="1908.0" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_CheckReferenceLength_di" bpmnElement="role_staff_l3_ap_payment_CheckReferenceLength">
+        <dc:Bounds x="820" y="168" width="180" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_ReferenceLengthDecision_di" bpmnElement="role_staff_l3_ap_payment_ReferenceLengthDecision" isMarkerVisible="true">
+        <dc:Bounds x="1063" y="178" width="54" height="54" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1110" y="240" width="148" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_JoinRejection_di" bpmnElement="role_staff_l3_ap_payment_JoinRejection" isMarkerVisible="true">
+        <dc:Bounds x="1233" y="368" width="54" height="54" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_ReferenceChecked_di" bpmnElement="role_staff_l3_ap_payment_ReferenceChecked">
+        <di:waypoint x="1000" y="205" />
+        <di:waypoint x="1063" y="205" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_ReferenceAccepted_di" bpmnElement="role_staff_l3_ap_payment_ReferenceAccepted">
+        <di:waypoint x="1117" y="205" />
+        <di:waypoint x="1210" y="205" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1131" y="173" width="66" height="26" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_ReferenceRejected_di" bpmnElement="role_staff_l3_ap_payment_ReferenceRejected">
+        <di:waypoint x="1090" y="232" />
+        <di:waypoint x="1090" y="309" />
+        <di:waypoint x="1025" y="309" />
+        <di:waypoint x="1025" y="337" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1097" y="274" width="44" height="26" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_PrepareRejection_di" bpmnElement="role_staff_l3_ap_payment_PrepareRejection">
+        <di:waypoint x="1287" y="395" />
+        <di:waypoint x="1480" y="395" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_PreserveExistingFailure_di" bpmnElement="role_staff_l3_ap_payment_PreserveExistingFailure">
+        <dc:Bounds x="820" y="443" width="210" height="64" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_PreserveExistingFailureDone_di" bpmnElement="role_staff_l3_ap_payment_PreserveExistingFailureDone">
+        <di:waypoint x="1030" y="474" />
+        <di:waypoint x="1260" y="474" />
+        <di:waypoint x="1260" y="422" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_payment_PrepareReferenceError_di" bpmnElement="role_staff_l3_ap_payment_PrepareReferenceError">
+        <dc:Bounds x="920" y="337" width="210" height="64" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_payment_PrepareReferenceErrorDone_di" bpmnElement="role_staff_l3_ap_payment_PrepareReferenceErrorDone">
+        <di:waypoint x="1130" y="369" />
+        <di:waypoint x="1180" y="369" />
+        <di:waypoint x="1180" y="395" />
+        <di:waypoint x="1233" y="395" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
