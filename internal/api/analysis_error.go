@@ -10,6 +10,9 @@ import (
 
 // Classify stages without returning source excerpts, local paths, or subprocess output.
 func analysisFailureMessage(err error) string {
+	if errors.Is(err, errRepositoryNotAllowed) {
+		return err.Error()
+	}
 	if errors.Is(err, semantic.ErrRuntimeMemory) {
 		return "The local semantic model ran out of memory. Close other heavy workloads and retry, or explicitly select BM25. No fallback result was substituted."
 	}

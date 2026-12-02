@@ -24,6 +24,7 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planstore"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/report"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/reportstore"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/repoupload"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/semantic"
 )
 
@@ -46,11 +47,17 @@ type Handler struct {
 	MaxBPMNSize    int64
 	LogError       func(error)
 	SemanticCheck  func(context.Context) (provider, model string, err error)
+	// Uploads stores ZIP repository snapshots; nil disables uploads.
+	Uploads *repoupload.Store
+	// RepositoryPolicy restricts analysable directories on shared servers.
+	RepositoryPolicy RepositoryPolicy
 }
 
 func (handler Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	switch {
+	case request.URL.Path == "/api/v1/repositories":
+		handler.repositories(writer, request)
 	case request.URL.Path == "/api/v1/agent-settings" || request.URL.Path == "/api/v1/agent-models":
 		handler.agentSettings(writer, request)
 	case request.URL.Path == "/api/v1/bpmn-library" || strings.HasPrefix(request.URL.Path, "/api/v1/bpmn-library/"):
@@ -215,7 +222,7 @@ func (handler Handler) createAnalysis(writer http.ResponseWriter, request *http.
 		writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
-	value, err := handler.Analyzer.Analyze(request.Context(), input)
+	value, err := handler.analyze(request.Context(), input)
 	if err != nil {
 		handler.log(err)
 		writeAPIError(writer, http.StatusUnprocessableEntity, "ANALYSIS_FAILED", analysisFailureMessage(err))
@@ -555,7 +562,7 @@ func (handler Handler) legacyAnalyze(writer http.ResponseWriter, request *http.R
 		http.Error(writer, "invalid request", http.StatusBadRequest)
 		return
 	}
-	value, err := handler.Analyzer.Analyze(request.Context(), input)
+	value, err := handler.analyze(request.Context(), input)
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusUnprocessableEntity)
 		return

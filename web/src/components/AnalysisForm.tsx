@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { checkSemanticRuntime, type SemanticCapability } from "@/lib/api";
+import { listRepositorySources, uploadRepository, type RepositorySources, type RepositoryUpload } from "@/lib/repositories";
 import type { AnalysisMethod } from "@/lib/types";
 import styles from "./AnalysisForm.module.css";
 
@@ -49,6 +50,40 @@ export function AnalysisForm({
     setRepositoryName(completedRepository.name);
     setRevision(completedRepository.revision === "unspecified" ? "" : completedRepository.revision);
   }, [completedRepository]);
+  const [sources, setSources] = useState<RepositorySources | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    listRepositorySources().then(value => { if (active) setSources(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const localPathsAllowed = sources?.local_paths_allowed ?? true;
+  function selectUpload(upload: RepositoryUpload) {
+    setRepositoryPath(upload.repository_path);
+    setRepositoryName(upload.name);
+    setRevision(upload.revision ?? "");
+    setUploadMessage(`${upload.name} · ${upload.files} files${upload.revision ? ` · ${upload.revision.slice(0, 12)}` : ""}`);
+  }
+  async function uploadArchive(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setUploadMessage(`Uploading ${file.name}…`);
+    try {
+      const upload = await uploadRepository(file);
+      selectUpload(upload);
+      setSources(current => current && {
+        ...current,
+        uploads: [upload, ...current.uploads.filter(item => item.id !== upload.id)],
+      });
+    } catch (error) {
+      setUploadMessage(error instanceof Error ? error.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
   const [semanticStatus, setSemanticStatus] = useState<SemanticCapability | null>(null);
   const [semanticChecking, setSemanticChecking] = useState(false);
 
@@ -96,21 +131,49 @@ export function AnalysisForm({
       <form onSubmit={event => void submit(event)} className={styles.form}>
         <div className={styles.splitGrid}>
           <div className={styles.primaryCol}>
-            <fieldset className={styles.section} disabled={loading || semanticChecking}>
+            <fieldset className={styles.section} disabled={loading || semanticChecking || uploading}>
               <legend className={styles.srOnly}>Repository</legend>
               <div className={styles.sectionBody}>
                 <label className={styles.field}>
-                  <span>Repository path <b>*</b></span>
+                  <span>{localPathsAllowed ? "Repository path" : "Repository snapshot"} <b>*</b></span>
                   <input
                     className={styles.codeInput}
                     name="repo_path"
                     value={repositoryPath}
                     onChange={event => setRepositoryPath(event.target.value)}
+                    readOnly={!localPathsAllowed}
                     required
-                    placeholder="C:\path\to\repository"
+                    placeholder={localPathsAllowed ? "C:\\path\\to\\repository" : "Upload a ZIP snapshot below"}
                     autoComplete="off"
                   />
                 </label>
+                {sources?.uploads_enabled && (
+                  <div className={styles.uploadRow}>
+                    <label className={styles.uploadButton}>
+                      {uploading ? "Uploading…" : "Upload repository ZIP"}
+                      <input type="file" accept=".zip,application/zip" onChange={event => void uploadArchive(event)} disabled={uploading} />
+                    </label>
+                    {sources.uploads.length > 0 && (
+                      <select
+                        className={styles.uploadSelect}
+                        aria-label="Previously uploaded snapshots"
+                        value={sources.uploads.find(item => item.repository_path === repositoryPath)?.id ?? ""}
+                        onChange={event => {
+                          const upload = sources.uploads.find(item => item.id === event.target.value);
+                          if (upload) selectUpload(upload);
+                        }}
+                      >
+                        <option value="">Previous uploads…</option>
+                        {sources.uploads.map(item => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}{item.revision ? ` @ ${item.revision.slice(0, 8)}` : ""} · {new Date(item.uploaded_at).toLocaleString()}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {uploadMessage && <small className={styles.uploadStatus} role="status">{uploadMessage}</small>}
+                  </div>
+                )}
 
                 <details className={styles.metadata}>
                   <summary>Name &amp; revision <span>Optional</span></summary>

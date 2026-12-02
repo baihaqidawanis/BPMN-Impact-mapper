@@ -622,3 +622,55 @@
     display: none;
   }
 }
+
+.uploadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.uploadButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
+  font-size: 12.5px;
+  font-weight: 520;
+  cursor: pointer;
+}
+
+.uploadButton:hover {
+  text-decoration: underline;
+}
+
+.uploadButton input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.uploadButton:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.uploadSelect {
+  min-width: 0;
+  max-width: 260px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.uploadStatus {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 11.5px;
+}

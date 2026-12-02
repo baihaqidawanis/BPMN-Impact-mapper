@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/ingest"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/llm"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/repoupload"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/semantic"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/wiring"
 )
@@ -57,6 +59,11 @@ func run(arguments []string) error {
 	analystThinking := flags.String("analyst-thinking", "inherit", "Analyst reasoning mode: inherit, on or off")
 	plannerThinking := flags.String("planner-thinking", "inherit", "Planner reasoning mode: inherit, on or off")
 	reviewerThinking := flags.String("reviewer-thinking", "inherit", "Reviewer reasoning mode: inherit, on or off")
+	uploadDirectory := flags.String("upload-dir", "", "directory for uploaded ZIP repository snapshots (default <data-dir>/repositories)")
+	maxArchiveMB := flags.Int64("max-archive-mb", 200, "maximum uploaded repository ZIP size in MiB; 0 disables uploads")
+	maxExtractedMB := flags.Int64("max-extracted-mb", 1024, "maximum extracted size of one uploaded repository in MiB")
+	allowLocalRepos := flags.Bool("allow-local-repos", true, "accept any server-local repository path; set false on shared deployments so only uploads and --repository-roots are analysable")
+	repositoryRoots := flags.String("repository-roots", "", "optional list of extra directories (separated by the OS path list separator) whose repositories are analysable when --allow-local-repos=false")
 	if err := flags.Parse(arguments); err != nil {
 		return err
 	}
@@ -84,6 +91,31 @@ func run(arguments []string) error {
 	}
 	if err := os.MkdirAll(root, 0o750); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
+	}
+	var uploads *repoupload.Store
+	if *maxArchiveMB > 0 {
+		dir := *uploadDirectory
+		if dir == "" {
+			dir = filepath.Join(root, "repositories")
+		}
+		if dir, err = filepath.Abs(dir); err != nil {
+			return fmt.Errorf("resolve upload directory: %w", err)
+		}
+		limits := repoupload.Limits{}
+		limits.ArchiveBytes = *maxArchiveMB << 20
+		if *maxExtractedMB > 0 {
+			limits.ExtractedBytes = *maxExtractedMB << 20
+		}
+		uploads = &repoupload.Store{Root: dir, Limits: limits}
+	}
+	policy := api.RepositoryPolicy{LocalPathsDisabled: !*allowLocalRepos}
+	for _, r := range filepath.SplitList(*repositoryRoots) {
+		if r = strings.TrimSpace(r); r != "" {
+			policy.Roots = append(policy.Roots, r)
+		}
+	}
+	if policy.LocalPathsDisabled && uploads == nil && len(policy.Roots) == 0 {
+		return errors.New("--allow-local-repos=false needs uploads (--max-archive-mb > 0) or --repository-roots")
 	}
 	embedder := semantic.NewPythonEmbedderFromEnvironment()
 	base, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -127,7 +159,15 @@ func run(arguments []string) error {
 		default:
 			return errors.New("--pattern-rules must be on or off")
 		}
-		agents.DetectRevision = ingest.DetectGitRevision
+		agents.DetectRevision = func(repo string) string {
+			if rev := ingest.DetectGitRevision(repo); rev != "" {
+				return rev
+			}
+			if uploads != nil {
+				return uploads.RevisionFor(repo)
+			}
+			return ""
+		}
 		log.Printf("mapper build commit=%q dirty=%s source=%s", agents.MapperBuild.Commit, agents.MapperBuild.Dirty, agents.MapperBuild.Source)
 	}
 	var semanticProbe struct {
@@ -135,17 +175,19 @@ func run(arguments []string) error {
 		ready bool
 	}
 	handler := api.Handler{
-		Library:        filestore.BPMNLibrary{Root: filepath.Join(root, "bpmn-library")},
-		Versions:       filestore.NewBPMNVersionStore(filepath.Join(root, "bpmn-versions")),
-		Agents:         agents,
-		Analyzer:       wiring.NewAnalyzerWithSemanticEmbedder(embedder),
-		Store:          filestore.ReportStore{Root: filepath.Join(root, "analyses")},
-		Planner:        planning.Orchestrator{Provider: llm.NoLLMProvider{}},
-		PlanStore:      filestore.PlanStore{Root: filepath.Join(root, "plans")},
-		TempRoot:       filepath.Join(root, "tmp"),
-		MaxRequestSize: *maxRequestBytes,
-		MaxBPMNSize:    *maxBPMNBytes,
-		LogError:       func(err error) { log.Printf("request error: %v", err) },
+		Library:          filestore.BPMNLibrary{Root: filepath.Join(root, "bpmn-library")},
+		Versions:         filestore.NewBPMNVersionStore(filepath.Join(root, "bpmn-versions")),
+		Agents:           agents,
+		Analyzer:         wiring.NewAnalyzerWithSemanticEmbedder(embedder),
+		Store:            filestore.ReportStore{Root: filepath.Join(root, "analyses")},
+		Planner:          planning.Orchestrator{Provider: llm.NoLLMProvider{}},
+		PlanStore:        filestore.PlanStore{Root: filepath.Join(root, "plans")},
+		TempRoot:         filepath.Join(root, "tmp"),
+		MaxRequestSize:   *maxRequestBytes,
+		MaxBPMNSize:      *maxBPMNBytes,
+		LogError:         func(err error) { log.Printf("request error: %v", err) },
+		Uploads:          uploads,
+		RepositoryPolicy: policy,
 		SemanticCheck: func(ctx context.Context) (string, string, error) {
 			identity := embedder.Identity()
 			semanticProbe.Lock()

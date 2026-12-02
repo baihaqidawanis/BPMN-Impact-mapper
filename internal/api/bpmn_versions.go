@@ -258,7 +258,7 @@ func (h Handler) compareBPMNVersions(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
-	value, err := h.Analyzer.Analyze(r.Context(), input)
+	value, err := h.analyze(r.Context(), input)
 	if err != nil {
 		h.log(err)
 		writeAPIError(w, http.StatusUnprocessableEntity, "ANALYSIS_FAILED", analysisFailureMessage(err))

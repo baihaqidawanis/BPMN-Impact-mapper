@@ -81,6 +81,10 @@ func (h Handler) startAgents(w http.ResponseWriter, r *http.Request) {
 	if input.SessionID == "" && mode == "" {
 		mode = "ultra-light"
 	}
+	if err := h.checkRepository(strings.TrimSpace(input.RepositoryPath)); err != nil {
+		writeAPIError(w, http.StatusForbidden, "REPOSITORY_NOT_ALLOWED", err.Error())
+		return
+	}
 	v, err := h.Agents.Start(r.Context(), report, strings.TrimSpace(input.RepositoryPath), input.ChangeIndex, input.SessionID, mode)
 	if errors.Is(err, agentjobs.ErrBusy) {
 		writeAPIError(w, 409, "AGENT_BUSY", "Another Qwen session is running. Wait for it to finish.")
