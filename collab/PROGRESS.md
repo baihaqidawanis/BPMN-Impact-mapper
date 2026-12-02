@@ -13,6 +13,13 @@ Atas instruksi Haqi: perbaiki dulu di development set (Switch/NFC). Test set bar
 3. **`79e2af5` Tabel hasil cabang BPMN.** `bundle.branch_outcomes` ([branch_outcomes.go](../internal/planning/branch_outcomes.go)) memuat setiap jalur gateway di dekat perubahan dalam bentuk `gateway [kondisi] -> langkah => NEW/UNCHANGED/CHANGED/REMOVED`. Pada analisis dev isinya 3–5 baris, misalnya reject manual `CHANGED` tetapi tetap berakhir `Set PR REJECTED`. Instruksi Planner/Reviewer menegaskan bahwa jalur UNCHANGED harus tetap berhasil sama, dan write bersama harus memakai nilai milik jalurnya sendiri. Ini menyasar bug `UPDATE` bersama di `6cc38788`.
 4. **`d721f15` Feedback guard presisi + replan.** Akar `ApprovalProductDecision` 0/2: guard Switch memeriksa satu field utuh dan mengutip 150 karakter awal paragraf, sehingga model tidak tahu kalimat mana yang salah lalu menyerah. Sekarang guard Switch/NFC mengutip kalimat pelanggarnya. Batch yang berakhir tanpa plan valid karena guard mendapat satu sesi Planner baru dengan keputusan Analyst dan feedback guard terakhir.
 
+**Tambahan generalisasi (sesi yang sama):**
+
+- **`9298507`** Pengecualian `"users"` yang di-hardcode di katalog skema diganti aturan umum. Tabel yang dirujuk ≥ 3 tabel lain (tabel aktor/tenant) tidak ikut ekspansi FK.
+- **`739b91e`** Flag server `--pattern-rules=off` untuk uji ablation. Kelima detector pola (`skip_zero_bypass`, `redo_client_retry`, `switch_server_commit`, `switch_http_boundary`, `nfc_stored_route`) beserta guard routing-nya mati. Mesin generik tetap aktif: retrieval, agent, skema, tabel cabang, konsolidasi. Flag disimpan di salinan `ProcessContext` bundle sehingga laporan tersimpan tidak diubah. ContextID-nya berbeda sehingga checkpoint ablation dan normal tidak tercampur. Provenance mencatat `pattern_rules: "off"`. Flag tidak dikirim ke model.
+- **`68c2d44`** Katalog skema membaca berbagai format: dump `schema.sql`/`structure.sql`, golang-migrate `*.up.sql`, Flyway `V1__x.sql` (diurutkan numerik, V10 setelah V2), file bernomor goose/dbmate/sqlx di folder migrasi, dan Flyway `R__`. Bagian down goose/dbmate dibuang. File down/undo/rollback/seed/fixture/test serta `.sql` di luar folder skema dilewati.
+- **Sengaja tidak dikerjakan:** (a) guard tanpa nama file, karena `Layer` di indeks juga heuristik folder dan solusi berbasis isi file akan menggeser hasil analisis Bab IV; (b) kode status HTTP dibaca dari source, bukan diasumsikan 403/409. Keduanya masuk Saran atau setelah test set. `MigrationHeads`/`SchemaFacts` (penomoran migrasi baru) masih khusus `*.up.sql`.
+
 Fix 5 (lewati review gabungan bila pasti melebihi konteks) **tidak dikerjakan**. Penolakan `CONTEXT_LIMIT` di `ollama_agent.go:556` sudah terjadi pada estimasi sebelum dikirim, sehingga biayanya hampir nol. Konsolidasi juga memperkecil review per file.
 
 Verifikasi: `go build ./...`, `go vet` paket terdampak, dan **`go test ./...` seluruh paket PASS**. Mesin sempat kehabisan commit memory, jadi tes dijalankan dengan `GOMAXPROCS=2 go test -p 1 ./...`. Tes baru ada di `schema_catalog_test.go`, `agenttools/schema_test.go` (termasuk migrasi Simple-ERP read-only: `products.active` boolean, tanpa `status`), `consolidate_test.go`, `branch_outcomes_test.go`, dan `switch_scope_test.go`.
@@ -21,7 +28,8 @@ Verifikasi: `go build ./...`, `go vet` paket terdampak, dan **`go test ./...` se
 
 1. Hentikan `mapper-server.exe` yang sedang jalan, lalu `go build -o bin/mapper-server.exe ./cmd/bpmn-impact-mapper-server`. Binary lama **belum** diganti karena file terkunci proses PID 24824.
 2. `web/next-env.d.ts` masih termodifikasi (path `.next-test`, bukan dari Claude). Kembalikan dengan `git checkout -- web/next-env.d.ts` sebelum build agar `provenance.mapper_dirty == "false"`.
-3. Jalankan ulang Switch (`264dba2b`) dan NFC L3 dengan seed 42 dan 43. Bandingkan durasi aktif, `eval-plan` whole-plan dan per-change (`ApprovalProductDecision`), jumlah plan `store.go`, serta skor rubrik terhadap `6cc38788` (Codex 67,5, Claude 75, kesalahan kritis).
+3. Untuk ablation, jalankan dev set sekali lagi dengan server `--pattern-rules=off`, lalu bandingkan dengan run normal untuk melihat porsi kontribusi aturan per pola.
+4. Jalankan ulang Switch (`264dba2b`) dan NFC L3 dengan seed 42 dan 43. Bandingkan durasi aktif, `eval-plan` whole-plan dan per-change (`ApprovalProductDecision`), jumlah plan `store.go`, serta skor rubrik terhadap `6cc38788` (Codex 67,5, Claude 75, kesalahan kritis).
 
 ### 2 Desember 2026 · Claude · Regresi Switch pada build `819b5c7` (plan `6cc38788`)
 
