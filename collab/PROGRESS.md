@@ -4,6 +4,39 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 2 Desember 2026 · Claude · Perbaikan Planner kualitas + efisiensi (dev set), langsung di `main`
+
+Atas instruksi Haqi: perbaiki dulu di development set (Switch/NFC). Test set baru disusun Haqi setelah dev membaik. Ada empat commit, masing-masing bisa di-`git revert` sendiri. Protokol Ultra Light naik ke `focused-ultra-light-v8-schema-catalog`, jadi checkpoint lama tidak di-resume dengan kode baru. Tidak ada literal Simple-ERP atau skenario di kode produksi. Semua aturan diturunkan dari migrasi, source snapshot, atau graf BPMN.
+
+1. **`e0c1c8c` Katalog skema + validator kolom.** [schema_catalog.go](../internal/planning/schema_catalog.go) merekonstruksi tabel/kolom dari `.up.sql` (CREATE/ALTER/DROP, FK inline dan table-level). Planner batch dan reviewer per file mendapat tabel yang relevan sebagai kontrak NO_ACTION: tabel di evidence, tabel `_lines`-nya, dan tabel yang dirujuk. Plan MODIFY/ADD ditolak dengan daftar kolom asli bila merujuk kolom yang tidak ada, misalnya `products.status`, `UPDATE … SET`, `INSERT (…)`, `SELECT … FROM/JOIN`, "product status is 'x'", atau identifier ber-backtick yang mirip kolom seperti `review_reason`. ID BPMN dan identifier source dikecualikan. Probe pada 48 plan tersimpan hanya menemukan positif benar (`products.status` di `2a4839c5`/`6cc38788`, `review_reason`), tanpa false positive. Polish pasca-batch ikut memeriksa skema dan dipangkas dari 2 menjadi 1 percobaan.
+2. **`960502b` Satu plan per file.** Setelah semua batch, draft MODIFY/ADD dari perubahan BPMN berbeda untuk file yang sama digabung dalam satu pass Planner ([consolidate.go](../internal/planning/consolidate.go)). Perubahan lain menjadi item penunjuk dengan action dan change key yang tetap, sehingga coverage per-change dan hitungan `eval-plan` tidak berubah. Bila hasil gabungan error, mengganti action, kehilangan acceptance check, atau menambah isu skema, draft asli dipertahankan. Polish dan review per-target melewati item penunjuk.
+3. **`79e2af5` Tabel hasil cabang BPMN.** `bundle.branch_outcomes` ([branch_outcomes.go](../internal/planning/branch_outcomes.go)) memuat setiap jalur gateway di dekat perubahan dalam bentuk `gateway [kondisi] -> langkah => NEW/UNCHANGED/CHANGED/REMOVED`. Pada analisis dev isinya 3–5 baris, misalnya reject manual `CHANGED` tetapi tetap berakhir `Set PR REJECTED`. Instruksi Planner/Reviewer menegaskan bahwa jalur UNCHANGED harus tetap berhasil sama, dan write bersama harus memakai nilai milik jalurnya sendiri. Ini menyasar bug `UPDATE` bersama di `6cc38788`.
+4. **`d721f15` Feedback guard presisi + replan.** Akar `ApprovalProductDecision` 0/2: guard Switch memeriksa satu field utuh dan mengutip 150 karakter awal paragraf, sehingga model tidak tahu kalimat mana yang salah lalu menyerah. Sekarang guard Switch/NFC mengutip kalimat pelanggarnya. Batch yang berakhir tanpa plan valid karena guard mendapat satu sesi Planner baru dengan keputusan Analyst dan feedback guard terakhir.
+
+Fix 5 (lewati review gabungan bila pasti melebihi konteks) **tidak dikerjakan**. Penolakan `CONTEXT_LIMIT` di `ollama_agent.go:556` sudah terjadi pada estimasi sebelum dikirim, sehingga biayanya hampir nol. Konsolidasi juga memperkecil review per file.
+
+Verifikasi: `go build ./...`, `go vet` paket terdampak, dan **`go test ./...` seluruh paket PASS**. Mesin sempat kehabisan commit memory, jadi tes dijalankan dengan `GOMAXPROCS=2 go test -p 1 ./...`. Tes baru ada di `schema_catalog_test.go`, `agenttools/schema_test.go` (termasuk migrasi Simple-ERP read-only: `products.active` boolean, tanpa `status`), `consolidate_test.go`, `branch_outcomes_test.go`, dan `switch_scope_test.go`.
+
+**Langkah berikutnya (Haqi):**
+
+1. Hentikan `mapper-server.exe` yang sedang jalan, lalu `go build -o bin/mapper-server.exe ./cmd/bpmn-impact-mapper-server`. Binary lama **belum** diganti karena file terkunci proses PID 24824.
+2. `web/next-env.d.ts` masih termodifikasi (path `.next-test`, bukan dari Claude). Kembalikan dengan `git checkout -- web/next-env.d.ts` sebelum build agar `provenance.mapper_dirty == "false"`.
+3. Jalankan ulang Switch (`264dba2b`) dan NFC L3 dengan seed 42 dan 43. Bandingkan durasi aktif, `eval-plan` whole-plan dan per-change (`ApprovalProductDecision`), jumlah plan `store.go`, serta skor rubrik terhadap `6cc38788` (Codex 67,5, Claude 75, kesalahan kritis).
+
+### 2 Desember 2026 · Claude · Regresi Switch pada build `819b5c7` (plan `6cc38788`)
+
+Analisis `264dba2b`, sesi `38686343`, provenance lengkap (`819b5c7`, dirty=false, go-build-vcs, ERP `c934497`, seed 42, detector `switch_server_commit`). `eval-plan`: seluruh rencana TP/FP/FN 2/0/0 (`reporting_test.go` NO_ACTION, dikecualikan); per-change `ApprovalProductDecision` 0/2 karena batch 1 dan 4 ditolak guard 409-abort dan tidak di-replan (status UNRESOLVED). Skor Codex/GPT 67,5. Skor Claude direvisi dari 82,5 menjadi 75 dan **tidak lulus karena kesalahan kritis**, setelah dua temuan GPT terverifikasi. Pertama, langkah `UPDATE` bersama (md:61) menetapkan `REJECTED` hanya jika flag aktif dan `APPROVED` untuk kondisi lain, sehingga reject manual bisa menjadi APPROVED. Kedua, setup tes reject manual (md:225) membuat PR dengan produk nonaktif, padahal `CreateRequest` menolaknya (`store.go:52`). Juga 403 role (handler) vs 409 transaksi tercampur. Temuan lain: predikat `products.status` padahal kolomnya boolean `products.active` (polishing skema tidak menangkapnya), kode audit tidak konsisten (`reject`/`REJECT`/`PUR-PR-003_REJECT`), kolom fiktif `review_reason` di tes, dan 5 versi rencana `store.go` yang hampir sama. Durasi aktif sekitar 65 menit (batch 25, polishing 15, review 5, koreksi 12, review ulang 6), dan review gabungan dua kali kena `CONTEXT_LIMIT`. Belum dinilai Codex.
+
+### 2 Desember 2026 · Claude · Revisi buku TA (Bab I–V, abstrak, lampiran)
+
+Di-commit di `C:\Buku-TA-Haqi` branch `revisi-claude-bab1-5` (`b436e4b`, belum di-merge ke `main`). `Buku-TA-Haqi-draf-final.pdf` dan `references/audit-mapper.md`/`inventaris-audit-mapper.csv` sengaja tidak ikut. Kompilasi Typst lolos (99 halaman). Tambahan pada putaran kedua: subbab Bab III "Implementasi Pipeline" dengan 7 kode semu (parser, diff, indeks AST, ContextBM25, semantic, RRF, agent Ultra Light) yang dicocokkan dengan source `819b5c7`. Kalimat ambang diff juga dikoreksi: di bawah 0,65 berarti hapus+tambah, sedangkan skor seri ≥ 0,65 berarti `UNRESOLVED_MATCH`. Ditambah 5 placeholder gambar baru (tahapan penelitian, sequence agent, Markdown plan, BPMN Switch, grafik skor), semua placeholder diberi `kind: image`, dan kalimat perintah diubah menjadi deskriptif. Penomoran gambar Lampiran masih "5.x" (bawaan template). Isi utama:
+
+- **Bab III:** tabel tujuh kasus beserta perannya (4 pengembangan, 3 yang semula tertahan), cara `reference.json`/`reference-notes.md` disusun (hash ada di catatan acuan 6/7 kasus; Skip belum), ambang diff 0,65, rumus RRF ternormalisasi `2/(k+1)`, konfigurasi empat metode dari `wiring.go`, tabel konfigurasi agent, rubrik 11 kriteria dengan bobot, definisi MRR/MAP, tabel `provenance` (`819b5c7`), dan protokol pembekuan.
+- **Bab IV:** dipisah menjadi pengembangan, percobaan pertama tertahan, dan regresi. Peringkat Switch/NFC dicek ulang pada `b02d7f26`/`a4556fc7` (MiniLM, revisi `unspecified`). Recall\@10 Hybrid 9/9 file pada 5 perubahan berlabel, MRR 0,43, MAP 0,43, P\@10 0,18. TP/FP/FN `8f0cde46`, `07cc64c5`, `65aba8cf`, `2815142a` diverifikasi dengan `eval-plan`. Skor 85 untuk `2815142a` tidak ada di log, jadi dikeluarkan dari rekap. Regresi Switch/NFC dicantumkan per penilai (Codex 72,5/70, Claude 82,5/72,5). Kekurangan perbandingan empat metode ditulis spesifik.
+- **Bab V, abstrak ID/EN:** disesuaikan dengan angka di atas. Bab II mendapat teori metrik (+ rujukan Manning dkk. 2008). Bab I mendapat batasan model/Top 10.
+
+**Data yang masih perlu dilengkapi Haqi:** TP/FP/FN percobaan pertama `e0eb8aba` dan `857f89c2`, penilai skor kasus tertahan, status kesalahan kritis per rencana, ID analisis Skip/Redo, perbandingan empat metode pada `c934497`, `active_millis` per sesi, lembar rubrik per skor, hash acuan Skip, dan dua screenshot (placeholder sudah menyebut isinya).
+
 ### 2 Desember 2026 · Claude · Audit + perbaikan Hari 1, suite hijau, siap regresi live
 
 Audit `git diff` Hari 1 Gemini. Arah token budget, seed, `RunProvenance`, dan `eval-plan` dual-unit benar. Klaim "tes lulus" sebelumnya tidak berlaku untuk `go test ./...`. Perbaikan Claude:
@@ -60,7 +93,7 @@ Baca [TEAMWORK.md](TEAMWORK.md) untuk tujuan TA dan peta kode. Alur utama memban
 
 | Regresi | Analisis | Plan terbaru | Pembanding | F1 seluruh plan terbaru | Skor Markdown awal |
 |---|---|---|---|---:|---|
-| Switch Review PR | `b02d7f26` | `2a4839c5` | `07cc64c5` | 100% (2/2) | Codex 72,5 / Claude 87,5 |
+| Switch Review PR | `b02d7f26` | `2a4839c5` | `07cc64c5` | 100% (2/2) | Codex 72,5 / Claude 82,5 (direvisi dari 87,5: predikat `status = 'ACTIVE'` tidak ada di skema, kolomnya `active boolean`) |
 | NFC L3 | `a4556fc7` | `fce36fd1` | `65aba8cf` | 100% (2/2) | Codex 70 / Claude 72,5 |
 
 Ekspor terbaru ada di `C:\Users\dawan\Downloads`. Kedua run berstatus `NEEDS_REVIEW`. Metadata analisis tersimpan mencatat `all-MiniLM-L6-v2` dan revisi source `unspecified`. Build backend yang menghasilkan masing-masing plan belum terverifikasi. Simpan skor kedua penilai sebagai penilaian awal. Untuk Switch, rekonsiliasi predikat SQL produk, kontrak HTTP 403/409, dan tes reject manual. Untuk NFC, cek status setelah review gagal, pengecualian self-review, serta konfigurasi ambang. Detail NFC ada di bagian berikutnya.
