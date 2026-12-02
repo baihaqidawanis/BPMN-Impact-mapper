@@ -98,15 +98,18 @@ type ReadmeInput struct {
 type EvidenceBundle struct {
 	RepositoryOverview *RepositoryOverview    `json:"repository_overview,omitempty"`
 	ProcessContext     *domain.ProcessContext `json:"process_context,omitempty"`
-	Warnings           []domain.Warning       `json:"warnings,omitempty"`
-	WarningsTruncated  bool                   `json:"warnings_truncated,omitempty"`
-	Version            string                 `json:"version"`
-	ContextID          string                 `json:"context_id"`
-	AnalysisID         string                 `json:"analysis_id"`
-	InputFingerprint   string                 `json:"input_fingerprint"`
-	Method             domain.AnalysisMethod  `json:"method"`
-	Repository         domain.Repository      `json:"repository"`
-	Changes            []ChangeInput          `json:"changes"`
+	// BranchOutcomes lists every path of the BPMN decisions near the changes
+	// with its before/after status, derived from the process graphs only.
+	BranchOutcomes    []string              `json:"branch_outcomes,omitempty"`
+	Warnings          []domain.Warning      `json:"warnings,omitempty"`
+	WarningsTruncated bool                  `json:"warnings_truncated,omitempty"`
+	Version           string                `json:"version"`
+	ContextID         string                `json:"context_id"`
+	AnalysisID        string                `json:"analysis_id"`
+	InputFingerprint  string                `json:"input_fingerprint"`
+	Method            domain.AnalysisMethod `json:"method"`
+	Repository        domain.Repository     `json:"repository"`
+	Changes           []ChangeInput         `json:"changes"`
 }
 
 type ProviderIdentity struct {

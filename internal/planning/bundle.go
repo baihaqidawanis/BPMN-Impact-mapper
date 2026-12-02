@@ -152,6 +152,7 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 		}
 		bundle.Changes = append(bundle.Changes, input)
 	}
+	attachBranchOutcomes(&bundle)
 	bundle.ContextID, _ = ComputeContextID(bundle)
 	return bundle
 }

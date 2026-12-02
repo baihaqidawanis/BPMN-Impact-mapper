@@ -45,8 +45,10 @@ func BuildAgentBundle(report domain.Report, limits Limits) EvidenceBundle {
 			}
 		}
 		b.Changes = units
-		b.ContextID, _ = ComputeContextID(b)
 	}
+	// Grouped owners gained supporting flows; recompute their outcome tables.
+	attachBranchOutcomes(&b)
+	b.ContextID, _ = ComputeContextID(b)
 	return b
 }
 
