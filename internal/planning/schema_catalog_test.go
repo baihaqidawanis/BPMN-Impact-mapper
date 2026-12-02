@@ -32,8 +32,8 @@ CREATE TABLE purchase_request_lines (
  id uuid PRIMARY KEY, purchase_request_id uuid NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
  product_id uuid NOT NULL REFERENCES products(id), quantity numeric(19,4) NOT NULL CHECK(quantity>0), UNIQUE(purchase_request_id,product_id)
 );
-CREATE TABLE purchase_orders (id uuid PRIMARY KEY, purchase_request_id uuid NOT NULL REFERENCES purchase_requests(id), status text NOT NULL);
-CREATE TABLE audit_logs (id uuid PRIMARY KEY, action text NOT NULL, entity_id uuid, CONSTRAINT audit_fk FOREIGN KEY (entity_id) REFERENCES purchase_requests(id));`,
+CREATE TABLE purchase_orders (id uuid PRIMARY KEY, purchase_request_id uuid NOT NULL REFERENCES purchase_requests(id), creator_id uuid REFERENCES users(id), status text NOT NULL);
+CREATE TABLE audit_logs (id uuid PRIMARY KEY, action text NOT NULL, actor_id uuid REFERENCES users(id), entity_id uuid, CONSTRAINT audit_fk FOREIGN KEY (entity_id) REFERENCES purchase_requests(id));`,
 	"backend/migrations/000006_tweaks.up.sql": `
 ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode text;
 ALTER TABLE products DROP COLUMN legacy_code;

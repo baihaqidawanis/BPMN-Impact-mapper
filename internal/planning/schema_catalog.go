@@ -300,6 +300,10 @@ func applyAlterAction(t *SchemaTable, action string) string {
 
 const maxSchemaContextTables = 10
 
+// hubReferrerTables is the number of distinct referencing tables from which a
+// referenced table counts as a hub and is not added by FK expansion alone.
+const hubReferrerTables = 3
+
 func mentionsIdentifier(text, ident string) bool {
 	if ident == "" {
 		return false
@@ -389,10 +393,29 @@ func schemaTablesForBundle(bundle EvidenceBundle, tables []SchemaTable) []Schema
 			}
 		}
 	}
+	// Tables referenced by many others (actor/user or tenant tables) add
+	// little to one rule and would crowd out the tables the rule reads.
+	referrers := map[string]map[string]bool{}
+	for _, t := range tables {
+		for _, c := range t.Columns {
+			if c.References != "" && c.References != t.Name {
+				if referrers[c.References] == nil {
+					referrers[c.References] = map[string]bool{}
+				}
+				referrers[c.References][t.Name] = true
+			}
+		}
+	}
+	hubTables := map[string]bool{}
+	for name, from := range referrers {
+		if len(from) >= hubReferrerTables && !selected[name] {
+			hubTables[name] = true
+		}
+	}
 	expanded := append([]string(nil), order...)
 	for _, name := range expanded {
 		for _, c := range byName[name].Columns {
-			if c.References != "" && c.References != "users" {
+			if c.References != "" && !hubTables[c.References] {
 				add(c.References)
 			}
 		}
