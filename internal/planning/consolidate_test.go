@@ -125,3 +125,36 @@ func TestConsolidateSameFilePlansKeepsDraftsOnLossyMerge(t *testing.T) {
 		}
 	}
 }
+
+func TestReplanRejectedBatchRecoversOnceWithGuardFeedback(t *testing.T) {
+	bundle, decisions, draft := consolidationFixture()
+	bundle.Changes = bundle.Changes[:1]
+	bundle.ContextID, _ = ComputeContextID(bundle)
+	guard := ErrAgentPlanIncomplete.Error() + `: "store.go" treats the switched branch as an HTTP 409 abort without commit (offending text: "returns a conflict error")`
+	child := AgentSession{Status: "NEEDS_REVIEW", Bundle: bundle, Decisions: decisions[:1], Feedback: []string{"older note", guard}}
+	calls := 0
+	model := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+		calls++
+		fb := strings.Join(turn.Feedback, "\n")
+		if turn.Role != Planner || !strings.Contains(fb, "REPLAN AFTER HOST REJECTION") || !strings.Contains(fb, "returns a conflict error") {
+			t.Fatalf("replan must start at the Planner with the guard feedback, role=%s fb=%s", turn.Role, fb)
+		}
+		return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{draft[0]}}}, nil
+	}}
+	e := FocusedEngine{UltraLight: true, Model: model, Tools: fixtureTools{"replan"}, Store: memorySessions{}}
+	replan, ok := e.replanRejectedBatch(context.Background(), "batch-1", child, nil)
+	if !ok || calls != 1 || len(replan.Draft) != 1 || !replan.AwaitingCombinedReview {
+		t.Fatalf("expected one successful replan, ok=%v calls=%d replan=%+v", ok, calls, replan)
+	}
+	noGuard := child
+	noGuard.Feedback = []string{"Reviewer approval incomplete."}
+	if _, ok := e.replanRejectedBatch(context.Background(), "batch-2", noGuard, nil); ok || calls != 1 {
+		t.Fatal("batches without a host guard rejection are not replanned")
+	}
+	planned := child
+	planned.AwaitingCombinedReview = true
+	planned.Draft = []FilePlan{draft[0]}
+	if _, ok := e.replanRejectedBatch(context.Background(), "batch-3", planned, nil); ok || calls != 1 {
+		t.Fatal("batches with a valid draft are not replanned")
+	}
+}

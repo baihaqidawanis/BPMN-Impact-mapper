@@ -518,3 +518,35 @@ func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestServerSwitchGuardQuotesTheOffendingSentence(t *testing.T) {
+	pc := fixtureServerSwitchProcessContext()
+	plan := FilePlan{
+		File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify,
+		Summary:         "Check product activity during approve.",
+		DesignRationale: "The BPMN requirement introduces a decision that splits the approve flow on whether all order products are active, which the current transition never evaluates. When any inactive product is found the store returns a conflict error and rolls back.",
+	}
+	err := validateServerSwitchRouting(pc, plan)
+	if err == nil {
+		t.Fatal("expected the switched-branch abort guard to fire")
+	}
+	if !strings.Contains(err.Error(), "When any inactive product is found the store returns a conflict error") || strings.Contains(err.Error(), "The BPMN requirement introduces") {
+		t.Fatalf("guard must quote the offending sentence, got: %v", err)
+	}
+}
+
+func TestOffendingSentenceErrorKeepsFieldErrorAcrossSentences(t *testing.T) {
+	fieldErr := errors.New("field")
+	check := func(s string) error {
+		if strings.Contains(s, "alpha") && strings.Contains(s, "beta") {
+			return errors.New("sentence: " + s)
+		}
+		return nil
+	}
+	if got := offendingSentenceError("alpha here. beta there.", check, fieldErr); got != fieldErr {
+		t.Fatalf("cross-sentence violations keep the field error, got %v", got)
+	}
+	if got := offendingSentenceError("intro. alpha and beta.", check, fieldErr); got == nil || !strings.HasPrefix(got.Error(), "sentence: alpha and beta") {
+		t.Fatalf("expected the sentence error, got %v", got)
+	}
+}

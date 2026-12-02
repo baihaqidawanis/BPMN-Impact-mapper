@@ -269,6 +269,17 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 					break
 				}
 			}
+			if replanned, ok := e.replanRejectedBatch(ctx, s.ActiveChildID, child, BuildProposalContracts(companion, nil)); ok {
+				s.Turns += replanned.Turns
+				child.Draft = replanned.Draft
+				child.Decisions = replanned.Decisions
+				child.Feedback = replanned.Feedback
+				child.Status = replanned.Status
+				child.AwaitingCombinedReview = replanned.AwaitingCombinedReview
+				err = nil
+			} else {
+				s.Turns += replanned.Turns
+			}
 			s.Turns += child.Turns
 			s.Tools += child.Tools
 			s.Revisions += child.Revisions

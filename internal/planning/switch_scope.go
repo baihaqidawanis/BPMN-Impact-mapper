@@ -529,15 +529,21 @@ func validateServerSwitchRouting(pc *domain.ProcessContext, plan FilePlan) error
 	}
 
 	allText := append([]string{plan.Summary, plan.TargetBehavior, plan.DesignRationale}, append(append([]string{}, plan.ProposedChanges...), append(plan.Steps, plan.AcceptanceChecks...)...)...)
-	for _, line := range allText {
+	checkLine := func(line string) error {
 		if hasSwitchAbortOnCondition(line, c) {
-			return fmt.Errorf("%w: %q treats the switched branch (%s) as an HTTP 409 abort without commit (offending text: %q); in the after BPMN, triggering %s during '%s' MUST switch to %s, increment version once, and commit the alternative outcome — only precondition failures or DB read errors abort without commit", ErrAgentPlanIncomplete, plan.File, condLabel, compactSnippet(line, 150), condLabel, primaryAct, altStatus)
+			return fmt.Errorf("%w: %q treats the switched branch (%s) as an HTTP 409 abort without commit (offending text: %q); in the after BPMN, triggering %s during '%s' MUST switch to %s, increment version once, and commit the alternative outcome — only precondition failures or DB read errors abort without commit", ErrAgentPlanIncomplete, plan.File, condLabel, compactSnippet(line, 260), condLabel, primaryAct, altStatus)
 		}
 		if wrongSubmitActRe != nil && wrongSubmitActRe.MatchString(line) {
-			return fmt.Errorf("%w: %q exercises the 'submit' action for a '%s'-branch switch (offending text: %q); target the '%s' action (and separately preserve manual '%s')", ErrAgentPlanIncomplete, plan.File, primaryAct, compactSnippet(line, 150), primaryAct, altAct)
+			return fmt.Errorf("%w: %q exercises the 'submit' action for a '%s'-branch switch (offending text: %q); target the '%s' action (and separately preserve manual '%s')", ErrAgentPlanIncomplete, plan.File, primaryAct, compactSnippet(line, 260), primaryAct, altAct)
 		}
 		if switchWrong409AuthRe.MatchString(line) {
-			return fmt.Errorf("%w: %q claims unauthorized role access returns HTTP 409 (offending text: %q); role authorization failures return HTTP 403 while store precondition/conflict errors return HTTP 409", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150))
+			return fmt.Errorf("%w: %q claims unauthorized role access returns HTTP 409 (offending text: %q); role authorization failures return HTTP 403 while store precondition/conflict errors return HTTP 409", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 260))
+		}
+		return nil
+	}
+	for _, line := range allText {
+		if err := checkLine(line); err != nil {
+			return offendingSentenceError(line, checkLine, err)
 		}
 	}
 	if plan.Layer == "test" || strings.HasSuffix(strings.ToLower(plan.File), "_test.go") {
@@ -934,7 +940,7 @@ func validateHTTPBoundarySwitchRouting(pc *domain.ProcessContext, plan FilePlan)
 	allText := append([]string{plan.Summary, plan.TargetBehavior, plan.DesignRationale}, append(append([]string{}, plan.ProposedChanges...), append(plan.Steps, plan.AcceptanceChecks...)...)...)
 	for _, line := range allText {
 		if httpWrong409On400Re.MatchString(line) && !switchAbortNegationRe.MatchString(line) {
-			return fmt.Errorf("%w: %q maps the HTTP-boundary validation failure to HTTP 409 (offending text: %q); the after BPMN requires returning HTTP %s before calling the service/store without persisting", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150), c.HTTPStatus)
+			return fmt.Errorf("%w: %q maps the HTTP-boundary validation failure to HTTP 409 (offending text: %q); the after BPMN requires returning HTTP %s before calling the service/store without persisting", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 260), c.HTTPStatus)
 		}
 	}
 	for _, step := range append(append([]string{}, plan.ProposedChanges...), plan.Steps...) {

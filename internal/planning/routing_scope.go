@@ -274,6 +274,36 @@ func zeroDeltaOutcomes(plan FilePlan) []string {
 	return out
 }
 
+var planSentenceBoundary = regexp.MustCompile(`[.;!?]\s+|\n+`)
+
+// planSentences splits one plan field into sentences for precise feedback.
+func planSentences(text string) []string {
+	var out []string
+	for _, part := range planSentenceBoundary.Split(text, -1) {
+		if strings.TrimSpace(part) != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// offendingSentenceError re-runs a field-level guard on each sentence of the
+// field and returns the first sentence-level error, so the planner is told the
+// exact sentence to rewrite instead of the start of a long paragraph. When the
+// violation spans sentences the field-level error is kept.
+func offendingSentenceError(field string, check func(string) error, fieldErr error) error {
+	sentences := planSentences(field)
+	if len(sentences) < 2 {
+		return fieldErr
+	}
+	for _, sentence := range sentences {
+		if err := check(sentence); err != nil {
+			return err
+		}
+	}
+	return fieldErr
+}
+
 func compactSnippet(text string, maxRunes int) string {
 	clean := strings.Join(strings.Fields(text), " ")
 	runes := []rune(clean)

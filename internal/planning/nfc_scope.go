@@ -648,15 +648,15 @@ func validateCrossRequestNFCRouting(pc *domain.ProcessContext, plan FilePlan) er
 	validReviewNoMutateRe := regexp.MustCompile(`(?i)\b(?:` + validReviewPair + `valid\s+(?:['"` + "`" + `"]?(?:` + strings.Join(reviewActAlts, "|") + `)['"` + "`" + `"]?))[^.;\n]{0,140}\b(?:succeeds?\s+)?without\s+(?:changing|mutating|updating)\s+(?:status|version|state)\b`)
 
 	allText := append([]string{plan.Summary, plan.CurrentBehavior, plan.TargetBehavior, plan.DesignRationale}, append(append([]string{}, plan.ProposedChanges...), append(plan.Steps, plan.AcceptanceChecks...)...)...)
-	for _, line := range allText {
+	checkLine := func(line string) error {
 		if wrongBoundaryRe != nil && wrongBoundaryRe.MatchString(line) && !negationCue.MatchString(line) {
-			return fmt.Errorf("%w: %q reverses the threshold boundary (offending text: %q); total strictly below threshold (< threshold) MUST lock %s, while total equal to or above threshold (>= threshold) MUST lock %s", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150), c.LowRoute, c.HighRoute)
+			return fmt.Errorf("%w: %q reverses the threshold boundary (offending text: %q); total strictly below threshold (< threshold) MUST lock %s, while total equal to or above threshold (>= threshold) MUST lock %s", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 260), c.LowRoute, c.HighRoute)
 		}
 		if nfcFallbackLegacyRe.MatchString(line) && !negationCue.MatchString(line) {
-			return fmt.Errorf("%w: %q allows a missing/NULL/invalid stored route to fall back or proceed (offending text: %q); any missing, empty, NULL, or invalid stored route MUST reject the review request without mutating status or version", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150))
+			return fmt.Errorf("%w: %q allows a missing/NULL/invalid stored route to fall back or proceed (offending text: %q); any missing, empty, NULL, or invalid stored route MUST reject the review request without mutating status or version", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 260))
 		}
 		if skipSecondActRe != nil && matchUnnegated(skipSecondActRe, line) {
-			return fmt.Errorf("%w: %q skips locked-route enforcement on '%s' (offending text: %q); BOTH '%s' and '%s' MUST read the locked route and verify role authorization before mutating state", ErrAgentPlanIncomplete, plan.File, c.ReviewActions[1], compactSnippet(line, 150), c.ReviewActions[0], c.ReviewActions[1])
+			return fmt.Errorf("%w: %q skips locked-route enforcement on '%s' (offending text: %q); BOTH '%s' and '%s' MUST read the locked route and verify role authorization before mutating state", ErrAgentPlanIncomplete, plan.File, c.ReviewActions[1], compactSnippet(line, 260), c.ReviewActions[0], c.ReviewActions[1])
 		}
 		if matchUnnegated(roleCheckAtSubmitRe, line) || matchUnnegated(singleRoleSubmitRe, line) {
 			routeLabel := "the locked route"
@@ -667,24 +667,30 @@ func validateCrossRequestNFCRouting(pc *domain.ProcessContext, plan FilePlan) er
 			if len(c.ReviewActions) == 2 {
 				reviewLabel = fmt.Sprintf("'%s' and '%s'", c.ReviewActions[0], c.ReviewActions[1])
 			}
-			return fmt.Errorf("%w: %q adds a submitter-role restriction or role-vs-route check during '%s' (offending text: %q); preserve existing submit authorization intact (do NOT restrict '%s' to a single role or block already-authorized submitters) — '%s' ONLY keeps existing %s/version checks and computes + locks %s alongside %s + version+1, while role-vs-route matching runs ONLY on %s", ErrAgentPlanIncomplete, plan.File, submitAct, compactSnippet(line, 150), submitAct, submitAct, preStatus, routeLabel, lockStatus, reviewLabel)
+			return fmt.Errorf("%w: %q adds a submitter-role restriction or role-vs-route check during '%s' (offending text: %q); preserve existing submit authorization intact (do NOT restrict '%s' to a single role or block already-authorized submitters) — '%s' ONLY keeps existing %s/version checks and computes + locks %s alongside %s + version+1, while role-vs-route matching runs ONLY on %s", ErrAgentPlanIncomplete, plan.File, submitAct, compactSnippet(line, 260), submitAct, submitAct, preStatus, routeLabel, lockStatus, reviewLabel)
 		}
 		if falseExistingRoleAtSubmitRe.MatchString(line) {
-			return fmt.Errorf("%w: %q misreads current source by claiming existing '%s' code already validates actor role against a route or must remove such logic (offending text: %q); existing '%s' only checks %s status and version — keep that guard intact and ADD route computation and persistence alongside %s", ErrAgentPlanIncomplete, plan.File, submitAct, compactSnippet(line, 150), submitAct, preStatus, lockStatus)
+			return fmt.Errorf("%w: %q misreads current source by claiming existing '%s' code already validates actor role against a route or must remove such logic (offending text: %q); existing '%s' only checks %s status and version — keep that guard intact and ADD route computation and persistence alongside %s", ErrAgentPlanIncomplete, plan.File, submitAct, compactSnippet(line, 260), submitAct, preStatus, lockStatus)
 		}
 		if reviewSetsLockRe != nil && matchUnnegated(reviewSetsLockRe, line) {
 			reviewLabel := strings.Join(c.ReviewActions, "/")
-			return fmt.Errorf("%w: %q transitions '%s' requests to %s (offending text: %q); ONLY '%s' transitions a %s record to %s while locking the route — separate '%s' requests operate on an already-%s record and commit their own review outcome status and review audit", ErrAgentPlanIncomplete, plan.File, reviewLabel, lockStatus, compactSnippet(line, 150), submitAct, preStatus, lockStatus, reviewLabel, lockStatus)
+			return fmt.Errorf("%w: %q transitions '%s' requests to %s (offending text: %q); ONLY '%s' transitions a %s record to %s while locking the route — separate '%s' requests operate on an already-%s record and commit their own review outcome status and review audit", ErrAgentPlanIncomplete, plan.File, reviewLabel, lockStatus, compactSnippet(line, 260), submitAct, preStatus, lockStatus, reviewLabel, lockStatus)
 		}
 		if matchUnnegated(validReviewNoMutateRe, line) && !nfcFailOutcomeCue.MatchString(line) {
 			reviewLabel := "review"
 			if len(c.ReviewActions) == 2 {
 				reviewLabel = fmt.Sprintf("'%s'/'%s'", c.ReviewActions[0], c.ReviewActions[1])
 			}
-			return fmt.Errorf("%w: %q claims a valid %s succeeds without changing status or version (offending text: %q); a valid review by the matching role MUST commit the target status, increment version once, store the reviewer's provided reason when rejecting, and record audit — status and version remain unchanged ONLY when the review request is rejected/fails", ErrAgentPlanIncomplete, plan.File, reviewLabel, compactSnippet(line, 150))
+			return fmt.Errorf("%w: %q claims a valid %s succeeds without changing status or version (offending text: %q); a valid review by the matching role MUST commit the target status, increment version once, store the reviewer's provided reason when rejecting, and record audit — status and version remain unchanged ONLY when the review request is rejected/fails", ErrAgentPlanIncomplete, plan.File, reviewLabel, compactSnippet(line, 260))
 		}
 		if matchUnnegated(nfcSameIDResubmitRe, line) {
-			return fmt.Errorf("%w: %q refers to resubmitting the same already-locked record ID to pick up a new threshold (offending text: %q); configuration/threshold changes apply ONLY to NEW records/submissions while already-%s records keep their original locked route", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 150), lockStatus)
+			return fmt.Errorf("%w: %q refers to resubmitting the same already-locked record ID to pick up a new threshold (offending text: %q); configuration/threshold changes apply ONLY to NEW records/submissions while already-%s records keep their original locked route", ErrAgentPlanIncomplete, plan.File, compactSnippet(line, 260), lockStatus)
+		}
+		return nil
+	}
+	for _, line := range allText {
+		if err := checkLine(line); err != nil {
+			return offendingSentenceError(line, checkLine, err)
 		}
 	}
 	if plan.Layer == "test" || strings.HasSuffix(strings.ToLower(plan.File), "_test.go") {

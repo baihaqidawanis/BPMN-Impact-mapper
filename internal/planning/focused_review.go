@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 )
@@ -318,4 +319,52 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 			s.Revisions++
 		}
 	}
+}
+
+// replanRejectedBatch gives a batch that ended without a valid plan, because a
+// host guard kept rejecting its drafts, one fresh Planner session seeded with
+// the Analyst decisions and the last guard feedback. The batch keeps its
+// original outcome when the replan errors or is still invalid.
+func (e FocusedEngine) replanRejectedBatch(ctx context.Context, childID string, child AgentSession, related []ProposalContract) (AgentSession, bool) {
+	if ctx.Err() != nil || child.Status != "NEEDS_REVIEW" || child.AwaitingCombinedReview || len(child.Decisions) == 0 || len(child.Bundle.Changes) != 1 {
+		return AgentSession{}, false
+	}
+	if _, err := child.ChangePlan(); err == nil {
+		return AgentSession{}, false
+	}
+	guard := ""
+	for i := len(child.Feedback) - 1; i >= 0; i-- {
+		if strings.Contains(child.Feedback[i], ErrAgentPlanIncomplete.Error()) {
+			guard = child.Feedback[i]
+			break
+		}
+	}
+	relevant := false
+	for _, d := range child.Decisions {
+		relevant = relevant || d.Verdict == VerdictRelevant
+	}
+	if guard == "" || !relevant {
+		return AgentSession{}, false
+	}
+	feedback := []string{
+		"REPLAN AFTER HOST REJECTION: earlier drafts for this change were rejected repeatedly by the check below. Write every planning target anew from the cited source and bundle.branch_outcomes; rewrite the quoted sentence and any sentence with the same meaning, do not reuse the rejected wording.",
+		guard,
+	}
+	replan, err := (AgentEngine{
+		Model:            e.Model,
+		Tools:            e.Tools,
+		Store:            e.Store,
+		InitialDecisions: child.Decisions,
+		InitialFeedback:  feedback,
+		RelatedProposals: related,
+		DeferReview:      true,
+		Budget:           AgentBudget{MaxTurns: 4, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
+	}).Run(ctx, childID+"-replan", child.Bundle)
+	if err != nil || !replan.AwaitingCombinedReview || len(replan.Draft) == 0 {
+		return replan, false
+	}
+	if _, err := replan.ChangePlan(); err != nil {
+		return replan, false
+	}
+	return replan, true
 }
