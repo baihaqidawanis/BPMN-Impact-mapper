@@ -4,6 +4,13 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 2 Desember 2026 · Claude · Paket deploy lab (`9355521`) dan remote GitLab
+
+- **Remote:** GitHub (`origin`) tetap repo lengkap. GitLab (`gitlab`, `gitlab.iimlab.id/business-process-agentic-ai/bpmn-impact-mapper`) hanya menerima snapshot bersih lewat `scripts/publish-lab.sh` (tanpa `CLAUDE.md`/`AGENTS.md`/`collab/`/`experiments/`/`outputs/` dan catatan TA). Di PowerShell jalankan `& "C:\Program Files\Git\bin\bash.exe" scripts/publish-lab.sh`. History GitLab sudah diganti dengan satu commit release `3e85ac7`.
+- **Deploy:** `compose.yaml` + `deploy/` + [DEPLOY.md](../docs/DEPLOY.md). Mapper adalah fitur di belakang web induk lab, jadi tidak punya login sendiri. Hanya web yang dipublikasikan (default `127.0.0.1:3000`), API internal, dan repo hanya bisa dari upload ZIP. Image belum di-build di laptop karena run agent Haqi sedang jalan (torch CPU butuh beberapa GB); `docker compose config` valid dan entrypoint dicek dengan dry-run flag.
+- **Belum:** sub-path (`/bpmn-mapper/`) butuh `basePath` + prefix 26 fetch `/backend` di `web/src/lib`. Ditunda agar dev server yang dipakai run tidak reload. Host name sendiri atau iframe tidak butuh perubahan.
+- **Run evaluasi:** binary `bin/mapper-server.exe` di-build dari `4087f5f` (dirty=false). Haqi menjalankan Switch `264dba2b` dan NFC L3 `a4556fc7` dengan seed 42/43 dari History (sesi baru, `C:\Simple-ERP` @ `c934497`).
+
 ### 2 Desember 2026 · Claude · Upload repository ZIP untuk deploy web lab (`5974d68`)
 
 Sumber repository di server bersama: repo di-upload sebagai ZIP, dan `repo_path` lokal tetap bisa dipakai. Store [repoupload](../internal/repoupload/store.go) menyimpan setiap upload di `<data-dir>/repositories/<sha16>/src` dengan ID berbasis isi (upload ulang = dedup). Pengamanannya: zip-slip, path absolut/drive, symlink/file khusus dilewati, batas ukuran arsip/hasil ekstrak/per file/jumlah entri, ekstraksi atomik. Folder teratas tunggal dibuang. Revisi dibaca dari komentar ZIP `git archive`; unduhan "Download ZIP" GitHub/GitLab juga memuatnya.
