@@ -149,7 +149,7 @@ func BuildRunProvenance(build MapperBuild, detectedRevision string, bundle Evide
 	protocol := AgentProtocolVersion
 	switch mode {
 	case "ultra-light":
-		protocol = "focused-ultra-light-v7-schema-evidence"
+		protocol = "focused-ultra-light-v8-schema-catalog"
 	case "light":
 		protocol = "focused-light-v2-source-roles"
 	case "focused":

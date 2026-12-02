@@ -251,28 +251,18 @@ func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
 		t.Fatalf("expected polished draft with inventory_adjustment_lines, got revisions=%d draft=%+v", s.Revisions, s.Draft[0])
 	}
 
-	// 3. Retry after verbatim echo: attempt 0 echoes unpolished draft -> attempt 1 retries with escalated POLISH RETRY feedback (without bloating RelatedProposals) and succeeds.
+	// 3. Single bounded attempt: a verbatim echo does not trigger a second polish
+	// session (maxPolishAttempts = 1); the original draft is kept unchanged.
 	calls := 0
-	echoThenFixModel := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+	echoModel := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
 		calls++
-		if calls == 1 {
-			return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{unpolished}}}, nil
-		}
-		joinedFB := strings.Join(turn.Feedback, "\n")
-		if !strings.Contains(joinedFB, "POLISH RETRY") {
-			t.Fatalf("expected escalated POLISH RETRY feedback on attempt 2, got: %s", joinedFB)
-		}
-		clean := unpolished
-		clean.CurrentBehavior = "TransitionAdjustment validates DRAFT status and version, then unconditionally sets status to SUBMITTED."
-		clean.ProposedChanges = []string{"Query inventory_adjustment_lines to compare counted_quantity against snapshot_quantity per line, setting status = 'NO_ADJUSTMENT' when all deltas are zero."}
-		clean.Steps = []string{"Create forward migration 000013_inventory_adjustment_status.up.sql altering inventory_adjustments status CHECK constraint to allow NO_ADJUSTMENT, with 000013_inventory_adjustment_status.down.sql blocking or remapping existing NO_ADJUSTMENT rows before restoring the prior CHECK constraint."}
-		return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{clean}}}, nil
+		return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{unpolished}}}, nil
 	}}
-	sRetry := AgentSession{Bundle: bundle, Decisions: []CandidateDecision{dec}, Draft: []FilePlan{unpolished}}
-	eRetry := FocusedEngine{UltraLight: true, Model: echoThenFixModel, Tools: tools, Store: memorySessions{}}
-	eRetry.polishDeterministicPlanIssues(context.Background(), "polish-retry", &sRetry)
-	if calls != 2 || sRetry.Revisions != 1 || strings.Contains(sRetry.Draft[0].CurrentBehavior, "stock movements") || !strings.Contains(sRetry.Draft[0].ProposedChanges[0], "inventory_adjustment_lines") {
-		t.Fatalf("expected retry polish to succeed on attempt 2, got calls=%d revisions=%d draft=%+v", calls, sRetry.Revisions, sRetry.Draft[0])
+	sEcho := AgentSession{Bundle: bundle, Decisions: []CandidateDecision{dec}, Draft: []FilePlan{unpolished}}
+	eEcho := FocusedEngine{UltraLight: true, Model: echoModel, Tools: tools, Store: memorySessions{}}
+	eEcho.polishDeterministicPlanIssues(context.Background(), "polish-echo", &sEcho)
+	if calls != 1 || sEcho.Revisions != 0 || sEcho.Draft[0].ProposedChanges[0] != unpolished.ProposedChanges[0] {
+		t.Fatalf("expected one polish call and the original draft kept, got calls=%d revisions=%d draft=%+v", calls, sEcho.Revisions, sEcho.Draft[0])
 	}
 }
 

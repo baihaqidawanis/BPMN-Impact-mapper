@@ -54,6 +54,8 @@ type FullRepositoryEngine struct {
 	Model  AgentModel
 	Source RepositorySource
 	Store  AgentSessionStore
+	// Schema, when set, is shown to file reviewers as read-only column facts.
+	Schema []SchemaTable
 }
 
 func (e FullRepositoryEngine) Run(ctx context.Context, id string, original EvidenceBundle) (AgentSession, error) {

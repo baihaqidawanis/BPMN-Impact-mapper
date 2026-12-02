@@ -197,6 +197,18 @@ func validatePlans(bundle EvidenceBundle, decisions []CandidateDecision, require
 
 func validatePlansWithTools(bundle EvidenceBundle, decisions []CandidateDecision, requiredLayer string, plans []FilePlan, tools SourceTools) error {
 	allowed := allowedPlanningTargets(bundle, decisions)
+	var bundleJSON *string
+	bundleText := func() string {
+		if bundleJSON == nil {
+			data, _ := json.Marshal(struct {
+				Changes        []ChangeInput
+				ProcessContext any
+			}{bundle.Changes, bundle.ProcessContext})
+			text := string(data)
+			bundleJSON = &text
+		}
+		return *bundleJSON
+	}
 	changes := make(map[string]ChangeInput, len(bundle.Changes))
 	for _, change := range bundle.Changes {
 		changes[planKey(change.ChangeType, change.ElementID, "", "")] = change
@@ -229,6 +241,9 @@ func validatePlansWithTools(bundle EvidenceBundle, decisions []CandidateDecision
 			return err
 		}
 		if err := validatePlanText(plan); err != nil {
+			return fmt.Errorf("target %q: %w", key, err)
+		}
+		if err := validatePlanSchema(plan, tools, bundleText()); err != nil {
 			return fmt.Errorf("target %q: %w", key, err)
 		}
 		if plan.Action == domain.ActionNoAction {

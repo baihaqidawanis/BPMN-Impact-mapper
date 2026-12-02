@@ -113,6 +113,11 @@ func (e FocusedEngine) reviseFocusedPlan(ctx context.Context, id string, s *Agen
 	return true, nil
 }
 
+// maxPolishAttempts bounds post-batch polish to one rewrite per draft item.
+// Run 38686343 showed a second attempt rarely cleared the remaining issues
+// while doubling the post-batch wall-clock time.
+const maxPolishAttempts = 1
+
 // polishDeterministicPlanIssues runs at most one lightweight single-proposal
 // Planner pass per draft item that still has deterministic schema/table/routing
 // issues after all batches complete. Any error, invalid output, action flip, or
@@ -135,6 +140,14 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 	if sc, ok := e.Tools.(SchemaFactCatalog); ok {
 		schemaFacts = sc.SchemaFacts()
 	}
+	var schemaTables []SchemaTable
+	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
+		schemaTables = catalog.SchemaTables()
+	}
+	var knownIdent func(string) bool
+	if ids, ok := e.Tools.(SourceIdentifierCatalog); ok {
+		knownIdent = ids.ContainsSourceIdentifier
+	}
 	changeMap := make(map[string]ChangeInput, len(s.Bundle.Changes))
 	for _, ch := range s.Bundle.Changes {
 		changeMap[planKey(ch.ChangeType, ch.ElementID, "", "")] = ch
@@ -152,6 +165,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		out = append(out, serverSwitchPolishIssues(s.Bundle.ProcessContext, p)...)
 		out = append(out, httpBoundarySwitchPolishIssues(s.Bundle.ProcessContext, p)...)
 		out = append(out, crossRequestNFCPolishIssues(s.Bundle.ProcessContext, p, headContracts)...)
+		out = append(out, schemaReferenceIssues(p, schemaTables, knownIdent)...)
 		return cleanStrings(out)
 	}
 	evalFieldHits := func(p FilePlan) int {
@@ -220,7 +234,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		bestIssues := oldIssues
 		bestHits := evalFieldHits(p)
 		oldHits := bestHits
-		for attempt := 0; attempt < 2 && len(bestIssues) > 0; attempt++ {
+		for attempt := 0; attempt < maxPolishAttempts && len(bestIssues) > 0; attempt++ {
 			if ctx.Err() != nil {
 				return
 			}

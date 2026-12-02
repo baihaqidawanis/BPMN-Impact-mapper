@@ -56,7 +56,11 @@ func (m batchReviewModel) Turn(ctx context.Context, turn AgentTurn) (AgentReply,
 func (engine AgentEngine) reviewOversizedBatch(ctx context.Context, s *AgentSession) (AgentReply, error) {
 	// Bind receipts to exact draft/feedback, independently of the public session ID.
 	id := agentDigest([]any{s.ID, s.Bundle.ContextID, s.Draft, s.Feedback})[:32]
-	review, _, err := (FullRepositoryEngine{Model: batchReviewModel{engine, s}, Store: engine.Store}).reviewCombinedPlan(ctx, id, *s)
+	auditor := FullRepositoryEngine{Model: batchReviewModel{engine, s}, Store: engine.Store}
+	if catalog, ok := engine.Tools.(SchemaTableCatalog); ok {
+		auditor.Schema = catalog.SchemaTables()
+	}
+	review, _, err := auditor.reviewCombinedPlan(ctx, id, *s)
 	if err != nil {
 		return AgentReply{}, err
 	}

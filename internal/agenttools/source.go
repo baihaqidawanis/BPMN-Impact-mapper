@@ -12,6 +12,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/index"
@@ -27,6 +28,11 @@ type Snapshot struct {
 	files     map[string]string
 	lexical   *retrieval.BM25
 	warnings  []string
+
+	schemaOnce sync.Once
+	schema     []planning.SchemaTable
+	identOnce  sync.Once
+	idents     map[string]bool
 }
 
 func digest(v any) string {
@@ -176,6 +182,59 @@ func (s *Snapshot) SchemaFacts() []planning.SchemaFact {
 		}
 	}
 	return out
+}
+
+// SchemaTables reconstructs the current table/column catalog from approved
+// .up.sql migrations in the read-only snapshot (cached per snapshot).
+func (s *Snapshot) SchemaTables() []planning.SchemaTable {
+	if s == nil {
+		return nil
+	}
+	s.schemaOnce.Do(func() { s.schema = planning.ParseSchemaTables(s.files) })
+	return s.schema
+}
+
+// ContainsSourceIdentifier reports whether name occurs as a whole identifier in
+// any non-documentation source file of the snapshot (case-insensitive).
+func (s *Snapshot) ContainsSourceIdentifier(name string) bool {
+	if s == nil || name == "" {
+		return false
+	}
+	s.identOnce.Do(func() {
+		s.idents = map[string]bool{}
+		for file, content := range s.files {
+			if !sourceIdentifierFile(file) {
+				continue
+			}
+			lower := strings.ToLower(content)
+			start := -1
+			for i := 0; i <= len(lower); i++ {
+				if i < len(lower) && identByte(lower[i]) {
+					if start < 0 {
+						start = i
+					}
+					continue
+				}
+				if start >= 0 {
+					s.idents[lower[start:i]] = true
+					start = -1
+				}
+			}
+		}
+	})
+	return s.idents[strings.ToLower(name)]
+}
+
+func sourceIdentifierFile(file string) bool {
+	switch strings.ToLower(path.Ext(file)) {
+	case ".go", ".sql", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".kt", ".cs", ".rb", ".php", ".rs":
+		return true
+	}
+	return false
+}
+
+func identByte(b byte) bool {
+	return b == '_' || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
 }
 
 // CheckBundle prevents old/invented seed files or named functions from entering

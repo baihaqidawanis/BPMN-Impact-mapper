@@ -58,6 +58,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 		part.Bundle = consistencyBundle(s.Bundle, part.Draft, false)
 		part.Decisions = consistencyDecisions(s.Decisions, part.Draft)
 		contracts := BuildProposalContracts(s.Draft, part.Draft)
+		contracts = append(contracts, BuildProposalContracts(SchemaContextPlans(part.Bundle, e.Schema), nil)...)
 		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
 		r, n, partErr := e.reviewConsistencyPart(ctx, fmt.Sprintf("%s-cf-%d", id, i), part, fileInstruction, contracts)
 		turns += n

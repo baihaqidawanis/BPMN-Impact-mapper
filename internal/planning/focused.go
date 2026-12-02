@@ -102,7 +102,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	budget := DefaultAgentBudget()
 	if e.UltraLight {
-		protocol = "focused-ultra-light-v7-schema-evidence"
+		protocol = "focused-ultra-light-v8-schema-catalog"
 		budget.MaxTools = 4
 		budget.MaxDiscoveries = 2
 		budget.MaxRevisions = 0
@@ -236,6 +236,12 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 						}
 					}
 				}
+				// Exact column names for the tables this batch touches. Without
+				// them the planner guesses (e.g. a status string for a boolean
+				// flag) and a later polish turn cannot repair the guess.
+				if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
+					companion = append(companion, SchemaContextPlans(input, catalog.SchemaTables())...)
+				}
 			}
 			var child AgentSession
 			var err error
@@ -366,6 +372,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 		return s, err
 	}
 	auditor := FullRepositoryEngine{Model: combinedFirstModel{e.Model}, Store: e.Store}
+	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
+		auditor.Schema = catalog.SchemaTables()
+	}
 	review, turns, err := auditor.reviewCombinedPlan(ctx, id, s)
 	s.Turns += turns
 	if err == nil && !review.Approved {
