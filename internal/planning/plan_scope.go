@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"regexp"
@@ -25,6 +26,10 @@ func validatePlanScope(p FilePlan) error {
 }
 
 func validatePlanScopeWithContext(pc *domain.ProcessContext, candidate Candidate, p FilePlan) error {
+	return validatePlanScopeWithTools(pc, candidate, p, nil)
+}
+
+func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, p FilePlan, tools SourceTools) error {
 	ext := strings.ToLower(path.Ext(p.File))
 	if ext == ".bpmn" || ext == ".xml" {
 		return nil
@@ -57,16 +62,135 @@ func validatePlanScopeWithContext(pc *domain.ProcessContext, candidate Candidate
 	if err := validateClientRetryLoopScope(pc, candidate, p); err != nil {
 		return err
 	}
-	if err := validateServerSwitchScope(pc, p); err != nil {
+	domainCalled := isDomainSourcePath(p.File, p.Layer) && candidateHasProductionCaller(tools, candidate)
+	if err := validateServerSwitchScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
 	if err := validateHTTPBoundarySwitchScope(pc, p); err != nil {
 		return err
 	}
-	if err := validateCrossRequestNFCScope(pc, p); err != nil {
+	if err := validateCrossRequestNFCScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
 	return nil
+}
+
+func isTestSourcePath(file string) bool {
+	lf := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
+	return strings.HasSuffix(lf, "_test.go") ||
+		strings.Contains("/"+lf, "/test/") ||
+		strings.Contains("/"+lf, "/tests/") ||
+		strings.Contains(lf, ".test.") ||
+		strings.Contains(lf, ".spec.")
+}
+
+func isDomainSourcePath(file, layer string) bool {
+	lf := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
+	return layer == "domain" || strings.Contains("/"+lf, "/domain/")
+}
+
+// CalledTarget records a verified (file, symbol) pair proven by the static
+// in-memory call-graph to have at least one external non-test production caller.
+type CalledTarget struct {
+	File   string `json:"file"`
+	Symbol string `json:"symbol,omitempty"`
+}
+
+func appendCalledTarget(list []CalledTarget, target CalledTarget) []CalledTarget {
+	for _, existing := range list {
+		if existing.File == target.File && existing.Symbol == target.Symbol {
+			return list
+		}
+	}
+	return append(list, target)
+}
+
+func normalizeScopePath(p string) string {
+	return strings.ToLower(strings.TrimPrefix(path.Clean(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")), "./"))
+}
+
+// candidateHasProductionCaller checks the static in-memory call-graph
+// (ProductionCallerCatalog) when available, falling back strictly to CALLED_BY*
+// evidence carrying an explicit, non-empty, external non-test caller location.
+// Empty caller locations and IMPLEMENTS_INTERFACE alone are NOT treated as
+// proven production calls.
+func candidateHasProductionCaller(tools SourceTools, c Candidate) bool {
+	if tools != nil {
+		if catalog, ok := tools.(ProductionCallerCatalog); ok {
+			if catalog.HasProductionCaller(c.File, c.Symbol) {
+				return true
+			}
+		}
+	}
+	targetNorm := normalizeScopePath(c.File)
+	for _, ev := range c.Evidence {
+		if !strings.HasPrefix(ev.Type, "CALLED_BY") {
+			continue
+		}
+		loc := strings.TrimSpace(ev.Location)
+		if idx := strings.LastIndex(loc, ":"); idx > 0 {
+			loc = loc[:idx]
+		}
+		if loc == "" || isTestSourcePath(loc) {
+			continue
+		}
+		if targetNorm != "" && normalizeScopePath(loc) == targetNorm {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// candidateNeedsDomainCallerCheck identifies /domain/ candidates carrying weak
+// interface/caller hints (IMPLEMENTS_INTERFACE or locationless CALLED_BY) that
+// are worth retaining as reserve candidates for inspection without treating
+// them as already proven production-called.
+func candidateNeedsDomainCallerCheck(c Candidate) bool {
+	if !isDomainSourcePath(c.File, c.Layer) {
+		return false
+	}
+	for _, ev := range c.Evidence {
+		if ev.Type == "IMPLEMENTS_INTERFACE" || strings.HasPrefix(ev.Type, "CALLED_BY") {
+			return true
+		}
+	}
+	return false
+}
+
+// sessionCallerCatalog implements SourceTools + ProductionCallerCatalog from
+// persisted AgentSession facts (ProductionCalledTargets + find_callers
+// observations) matched strictly by (file, symbol) so reloaded ChangePlan()
+// enforces the exact same rule as initial apply().
+type sessionCallerCatalog struct {
+	targets      []CalledTarget
+	observations []ToolObservation
+}
+
+func (sessionCallerCatalog) Identity() string { return "session-caller-catalog" }
+func (sessionCallerCatalog) Execute(context.Context, ToolRequest) (ToolResult, error) {
+	return ToolResult{}, nil
+}
+func (s sessionCallerCatalog) HasProductionCaller(file, symbol string) bool {
+	for _, t := range s.targets {
+		if t.File == file && t.Symbol == symbol {
+			return true
+		}
+	}
+	for _, obs := range s.observations {
+		if obs.Request.Name != "find_callers" || obs.Result.Error != "" || obs.Request.File != file {
+			continue
+		}
+		if obs.Request.Symbol != symbol {
+			continue
+		}
+		for _, c := range obs.Result.Candidates {
+			if c.File != file && !isTestSourcePath(c.File) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var testCrossProdGoEditRe = regexp.MustCompile(`(?i)\b(?:in\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?\s*,\s*(?:modify|edit|update|add|insert|implement|change)\b|(?:modify|edit|update)\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?|implement\b[^.;\n]{0,40}\bin\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?)`)

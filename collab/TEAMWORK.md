@@ -12,6 +12,7 @@ BPMN Before menggambarkan perilaku yang tersedia pada baseline. BPMN After beris
 
 | Lokasi | Isi dan penggunaannya |
 |---|---|
+| `C:\Buku-TA-Haqi` | Naskah Typst. `content/chapters/03-bab3.typ` menjelaskan metode, Bab IV memuat hasil, Bab V menarik kesimpulan. Selaraskan abstrak Indonesia dan Inggris ketika hasil berubah. |
 | `C:\BPMN-Impact-Mapper` | Repo TA. Backend Go, frontend Next.js/React, Canvas bpmn-js, embedding lokal Python, dan adapter Ollama. |
 | `C:\Simple-ERP` | Objek studi kasus read-only. Backend Go modular, PostgreSQL, dan frontend Next.js. Baca README, `docs/PROCESS-MAPPING.md`, dan kode modul terkait. BPMN kanonis di `docs/bpm-haqi/roles/`. |
 | `C:\POC TA` | POC historis untuk pola proses. Gunakan sebagai sumber konteks metodologi. Baseline pengujian Mapper saat ini berasal dari Simple-ERP. |
@@ -21,7 +22,7 @@ Di Simple-ERP, area utama Haqi mencakup P2P, Inventory, serta Master Data/Config
 ## Alur teknis
 
 1. **Parse + diff BPMN.** Parser Go membentuk graf; diff mengidentifikasi penambahan, penghapusan, perubahan tipe, kondisi, lane, dan aliran. Konteks dapat memuat aktivitas tetangga dan kondisi lama/baru. Flow pendukung bisa dikelompokkan ke perubahan induk sambil tetap tersedia di JSON.
-2. **Index source dan retrieval.** Source dibaca dari repo yang dipilih. Empat metode penelitian adalah **BM25**, **Semantic**, **BM25 + Semantic Fusion**, dan **BPMN-Context-Aware Hybrid Retrieval**. Hybrid utama memakai context-aware BM25 dan semantic cosine yang digabung melalui RRF dengan `k=60`. ID, path, dan bukti source membantu menjelaskan kandidat. Bobot ID 45% adalah metode historis. `intfloat/multilingual-e5-small` dipilih melalui environment untuk percobaan lokal terakhir. Pastikan identitas embedding pada laporan ketika membandingkan metode.
+2. **Index source dan retrieval.** Source dibaca dari repo yang dipilih. Empat metode penelitian adalah **BM25**, **Semantic**, **BM25 + Semantic Fusion**, dan **BPMN-Context-Aware Hybrid Retrieval**. Hybrid utama memakai context-aware BM25 dan semantic cosine yang digabung melalui RRF dengan `k=60`. ID, path, dan bukti source membantu menjelaskan kandidat. Bobot ID 45% adalah metode historis. Default runtime embedder lokal adalah `sentence-transformers/all-MiniLM-L6-v2` (sesuai metadata analisis Bab III–IV; model lain seperti `intfloat/multilingual-e5-small` opsional melalui environment). Pastikan identitas embedding pada laporan ketika membandingkan metode.
 3. **Impact report.** Setiap perubahan dapat punya beberapa kandidat file atau symbol dan cuplikan source. Top K berlaku pada hasil mapping per perubahan. Ketika masuk Planning, beberapa perubahan terkait bisa digabung dan menambah kandidat terkait. File yang sama bisa dihitung pada lebih dari satu perubahan.
 4. **Planning berbasis bukti.** Analyst menilai target, Planner membuat usulan edit, Reviewer memeriksa konsistensi dan dukungan source. Lookup memakai snapshot source yang disetujui. AST Go memberi fakta sintaks seperti deklarasi dan posisi argumen. Keluaran berupa JSON dan Markdown yang memuat perilaku saat ini, usulan, acceptance checks, dan bukti.
 5. **Ekspor dan evaluasi.** Saved analysis menyimpan laporan serta BPMN. Agent session menyimpan checkpoint. Evaluasi memakai acuan yang disimpan terpisah dari jalur inference. Mapper mengusulkan perubahan source untuk direview developer.

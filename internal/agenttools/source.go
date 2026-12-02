@@ -67,6 +67,47 @@ func (s *Snapshot) Identity() string { return s.identity }
 
 func (s *Snapshot) Warnings() []string { return s.warnings }
 
+// HasProductionCaller reports whether any non-test production artifact outside
+// file references file (or file+symbol when symbol != "") via static in-memory
+// AST call-graph relations.
+func (s *Snapshot) HasProductionCaller(file, symbol string) bool {
+	if s == nil || file == "" {
+		return false
+	}
+	targets := map[string]bool{}
+	for _, a := range s.artifacts {
+		if a.File != file {
+			continue
+		}
+		if symbol == "" || matchesSourceName(a, symbol) {
+			targets[a.ID] = true
+		}
+	}
+	if len(targets) == 0 {
+		return false
+	}
+	for _, a := range s.artifacts {
+		if a.File == file || isTestArtifactFile(a.File) {
+			continue
+		}
+		for _, r := range a.Relations {
+			if targets[r.TargetID] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isTestArtifactFile(file string) bool {
+	lf := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
+	return strings.HasSuffix(lf, "_test.go") ||
+		strings.Contains("/"+lf, "/test/") ||
+		strings.Contains("/"+lf, "/tests/") ||
+		strings.Contains(lf, ".test.") ||
+		strings.Contains(lf, ".spec.")
+}
+
 // MigrationHeads returns the highest-numbered historical .up.sql file per
 // directory across the approved read-only source snapshot.
 func (s *Snapshot) MigrationHeads() []string {

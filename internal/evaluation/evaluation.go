@@ -52,8 +52,11 @@ type Metrics struct {
 	FileRecall              float64               `json:"file_recall"`
 	FileF1                  float64               `json:"file_f1"`
 	ModuleAccuracy          float64               `json:"module_accuracy"`
+	ModuleEvaluated         int                   `json:"module_evaluated"`
 	LayerAccuracy           float64               `json:"layer_accuracy"`
+	LayerEvaluated          int                   `json:"layer_evaluated"`
 	ActionAccuracy          float64               `json:"required_action_accuracy"`
+	ActionEvaluated         int                   `json:"required_action_evaluated"`
 	ActionMacroF1           float64               `json:"required_action_macro_f1"`
 	ActionClasses           []ActionClassMetric   `json:"required_action_classes"`
 	ActionConfusion         ActionConfusionMatrix `json:"required_action_confusion"`
@@ -61,6 +64,8 @@ type Metrics struct {
 	FalsePositiveRate       float64               `json:"false_positive_rate"`
 	NegativeControls        int                   `json:"negative_controls"`
 	CorrectAbstentions      int                   `json:"correct_abstentions"`
+	MissingDiffChanges      int                   `json:"missing_diff_changes,omitempty"`
+	MissingNegativeControls int                   `json:"missing_negative_controls,omitempty"`
 	NegativeControlAccuracy float64               `json:"negative_control_accuracy"`
 	LatencyMilliseconds     int64                 `json:"latency_ms"`
 	EvaluatedChanges        int                   `json:"evaluated_changes"`
@@ -103,6 +108,7 @@ type ChangeResult struct {
 	RPrecision       *float64          `json:"r_precision,omitempty"`
 	ChangeType       domain.ChangeType `json:"change_type"`
 	ElementID        string            `json:"element_id"`
+	DetectedInDiff   bool              `json:"detected_in_diff"`
 	ExpectedFiles    []string          `json:"expected_files"`
 	PredictedFiles   []string          `json:"predicted_files"`
 	ReciprocalRank   float64           `json:"reciprocal_rank"`
@@ -183,20 +189,29 @@ func Evaluate(prediction domain.Report, predictionBytes []byte, truth GroundTrut
 	results := make([]ChangeResult, 0, len(sortedCases))
 	var recall1, recall3, recall5, precision1, precision3, precision5 float64
 	truePositive, falsePositive, falseNegative := 0, 0, 0
-	matchedPairs, moduleCorrect, layerCorrect, actionCorrect := 0, 0, 0, 0
+	moduleCorrect, moduleEvaluated := 0, 0
+	layerCorrect, layerEvaluated := 0, 0
+	actionCorrect, actionEvaluated := 0, 0
 	for _, truthCase := range sortedCases {
 		change, exists := predictionByCase[caseKey(truthCase.ChangeType, truthCase.ElementID)]
 		predictions := deduplicate(change.Impacts)
 		expected := expectedMap(truthCase.Expected)
 		metrics.ExpectedImpacts += len(expected)
 		metrics.PredictedUniqueFiles += len(predictions)
+		if !exists {
+			metrics.MissingDiffChanges++
+		}
 		if len(expected) == 0 {
 			metrics.NegativeControls++
-			if len(predictions) == 0 {
+			if !exists {
+				// An element missing from the BPMN diff must not receive
+				// abstention credit; record it separately as a diff miss.
+				metrics.MissingNegativeControls++
+			} else if len(predictions) == 0 {
 				metrics.CorrectAbstentions++
 			}
 		}
-		result := ChangeResult{ChangeType: truthCase.ChangeType, ElementID: truthCase.ElementID, ExpectedFiles: sortedKeys(expected), PredictedFiles: impactFiles(predictions), Unresolved: !exists || len(predictions) == 0 || len(change.UnresolvedImpact) > 0}
+		result := ChangeResult{ChangeType: truthCase.ChangeType, ElementID: truthCase.ElementID, DetectedInDiff: exists, ExpectedFiles: sortedKeys(expected), PredictedFiles: impactFiles(predictions), Unresolved: !exists || len(predictions) == 0 || len(change.UnresolvedImpact) > 0}
 		if result.Unresolved {
 			metrics.UnresolvedRate++
 		}
@@ -234,15 +249,23 @@ func Evaluate(prediction domain.Report, predictionBytes []byte, truth GroundTrut
 			expectedImpact, relevant := expected[file]
 			if relevant {
 				truePositive++
-				matchedPairs++
-				if expectedImpact.Module == "" || expectedImpact.Module == impact.Module {
-					moduleCorrect++
+				if expectedImpact.Module != "" {
+					moduleEvaluated++
+					if expectedImpact.Module == impact.Module {
+						moduleCorrect++
+					}
 				}
-				if expectedImpact.Layer == "" || expectedImpact.Layer == impact.Layer {
-					layerCorrect++
+				if expectedImpact.Layer != "" {
+					layerEvaluated++
+					if expectedImpact.Layer == impact.Layer {
+						layerCorrect++
+					}
 				}
-				if expectedImpact.Action == impact.RequiredAction {
-					actionCorrect++
+				if expectedImpact.Action != "" {
+					actionEvaluated++
+					if expectedImpact.Action == impact.RequiredAction {
+						actionCorrect++
+					}
 				}
 			} else {
 				falsePositive++
@@ -280,9 +303,12 @@ func Evaluate(prediction domain.Report, predictionBytes []byte, truth GroundTrut
 	}
 	metrics.FalsePositiveRate = ratio(falsePositive, truePositive+falsePositive)
 	metrics.NegativeControlAccuracy = ratio(metrics.CorrectAbstentions, metrics.NegativeControls)
-	metrics.ModuleAccuracy = ratio(moduleCorrect, matchedPairs)
-	metrics.LayerAccuracy = ratio(layerCorrect, matchedPairs)
-	metrics.ActionAccuracy = ratio(actionCorrect, matchedPairs)
+	metrics.ModuleEvaluated = moduleEvaluated
+	metrics.LayerEvaluated = layerEvaluated
+	metrics.ActionEvaluated = actionEvaluated
+	metrics.ModuleAccuracy = ratio(moduleCorrect, moduleEvaluated)
+	metrics.LayerAccuracy = ratio(layerCorrect, layerEvaluated)
+	metrics.ActionAccuracy = ratio(actionCorrect, actionEvaluated)
 	metrics.ActionClasses, metrics.ActionMacroF1 = actionClassification(actionMatrix)
 	metrics.ActionConfusion = ActionConfusionMatrix{Labels: append([]domain.RequiredAction(nil), actionLabels...), Rows: actionMatrix}
 	predictionHash, truthHash := sha256Hex(predictionBytes), sha256Hex(truthBytes)

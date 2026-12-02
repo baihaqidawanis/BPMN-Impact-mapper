@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
@@ -261,5 +262,26 @@ func TestAgentsProviderCannotMutateSession(t *testing.T) {
 	s, err := (AgentEngine{Model: m, Tools: fixtureTools{"s"}, Store: memorySessions{}}).Run(context.Background(), "detached", agentBundle())
 	if err != nil || s.Bundle.Changes[0].Candidates[0].File != "store.go" {
 		t.Fatal("provider mutated trusted state")
+	}
+}
+
+func TestModelOutputFeedbackPreservesValidUTF8AcrossTruncation(t *testing.T) {
+	// Place a 3-byte UTF-8 em-dash right across byte offset 600.
+	msg := strings.Repeat("a", 599) + "— trailing text"
+	fb := modelOutputFeedback(Planner, errors.New(msg))
+	first, err := json.Marshal(fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded string
+	if err := json.Unmarshal(first, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	second, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(first) != string(second) {
+		t.Fatalf("modelOutputFeedback JSON round-trip mismatch (would break checkpoint SHA-256): %q vs %q", first, second)
 	}
 }

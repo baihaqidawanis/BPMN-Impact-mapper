@@ -192,6 +192,10 @@ func validateDecisions(change ChangeInput, decisions []CandidateDecision) error 
 }
 
 func validatePlans(bundle EvidenceBundle, decisions []CandidateDecision, requiredLayer string, plans []FilePlan) error {
+	return validatePlansWithTools(bundle, decisions, requiredLayer, plans, nil)
+}
+
+func validatePlansWithTools(bundle EvidenceBundle, decisions []CandidateDecision, requiredLayer string, plans []FilePlan, tools SourceTools) error {
 	allowed := allowedPlanningTargets(bundle, decisions)
 	changes := make(map[string]ChangeInput, len(bundle.Changes))
 	for _, change := range bundle.Changes {
@@ -215,7 +219,7 @@ func validatePlans(bundle EvidenceBundle, decisions []CandidateDecision, require
 		if !validAction(plan.Action) || (!promoted && !allowedPlannedAction(candidate.SuggestedAction, plan.Action)) {
 			return fmt.Errorf("target %q cannot change suggested action %q to %q", key, candidate.SuggestedAction, plan.Action)
 		}
-		if err := validatePlanScopeWithContext(bundle.ProcessContext, candidate, plan); err != nil {
+		if err := validatePlanScopeWithTools(bundle.ProcessContext, candidate, plan, tools); err != nil {
 			return err
 		}
 		if err := validateMigrationEdit(plan); err != nil {

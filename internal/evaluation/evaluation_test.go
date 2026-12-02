@@ -91,3 +91,66 @@ func TestEvaluateRejectsMismatchedBindingAndDuplicates(t *testing.T) {
 		t.Fatal("expected duplicate case rejection")
 	}
 }
+
+func TestEvaluateDistinguishesMissingDiffNegativeControlFromAbstention(t *testing.T) {
+	// FLOW-DETECTED is present in diff with zero impacts (earns abstention credit).
+	// FLOW-MISSING is absent from diff entirely (must NOT earn abstention credit).
+	prediction := domain.Report{Changes: []domain.Change{
+		{ChangeType: domain.ModifySequenceFlow, NewElement: &domain.Element{ID: "FLOW-DETECTED", Type: "sequenceFlow"}},
+	}}
+	truth := evaluation.GroundTruth{Version: "1", Cases: []evaluation.Case{
+		{ChangeType: domain.ModifySequenceFlow, ElementID: "FLOW-DETECTED", Expected: []evaluation.ExpectedImpact{}},
+		{ChangeType: domain.ModifySequenceFlow, ElementID: "FLOW-MISSING", Expected: []evaluation.ExpectedImpact{}},
+	}}
+	res, err := evaluation.Evaluate(prediction, []byte("p"), truth, []byte("t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Metrics
+	if m.NegativeControls != 2 || m.CorrectAbstentions != 1 || m.MissingNegativeControls != 1 || m.MissingDiffChanges != 1 || m.NegativeControlAccuracy != 0.5 {
+		t.Fatalf("missing diff control wrongly credited: %+v", m)
+	}
+	if !res.Changes[0].DetectedInDiff || res.Changes[1].DetectedInDiff {
+		t.Fatalf("expected DetectedInDiff true/false, got %+v", res.Changes)
+	}
+	md := string(evaluation.Markdown(res))
+	if !strings.Contains(md, "1 missing from diff") {
+		t.Fatalf("expected missing-from-diff note in Markdown:\n%s", md)
+	}
+}
+
+func TestEvaluateCountsModuleAndLayerAccuracyOnlyWhenLabeled(t *testing.T) {
+	prediction := domain.Report{AnalysisID: "a1", Method: domain.MethodHybrid, Changes: []domain.Change{
+		{ChangeType: domain.AddTask, NewElement: &domain.Element{ID: "T1", Type: "serviceTask"}, Impacts: []domain.Impact{
+			{File: "a.go", Module: "wrong_mod", Layer: "adapter", RequiredAction: domain.ActionModify},
+			{File: "b.go", Module: "finance", Layer: "adapter", RequiredAction: domain.ActionModify},
+		}},
+	}}
+	// a.go has NO module/layer label; b.go has ONLY module label (layer empty).
+	truth := evaluation.GroundTruth{Version: "1", Cases: []evaluation.Case{{
+		ChangeType: domain.AddTask,
+		ElementID:  "T1",
+		Expected: []evaluation.ExpectedImpact{
+			{File: "a.go", Action: domain.ActionModify},
+			{File: "b.go", Module: "finance", Action: domain.ActionModify},
+		},
+	}}}
+	res, err := evaluation.Evaluate(prediction, []byte("p"), truth, []byte("t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Metrics
+	if m.ModuleEvaluated != 1 || m.ModuleAccuracy != 1 {
+		t.Fatalf("expected ModuleEvaluated=1 ModuleAccuracy=1, got %+v", m)
+	}
+	if m.LayerEvaluated != 0 || m.LayerAccuracy != 0 {
+		t.Fatalf("expected unlabeled Layer to have LayerEvaluated=0 LayerAccuracy=0 (not 100%%), got %+v", m)
+	}
+	if m.ActionEvaluated != 2 || m.ActionAccuracy != 1 {
+		t.Fatalf("expected ActionEvaluated=2 ActionAccuracy=1, got %+v", m)
+	}
+	md := string(evaluation.Markdown(res))
+	if !strings.Contains(md, "1.0000 (1) / N/A (0) / 1.0000 (2)") {
+		t.Fatalf("expected N/A (0) for unlabeled layer in Markdown:\n%s", md)
+	}
+}

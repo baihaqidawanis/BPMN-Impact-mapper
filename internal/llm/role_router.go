@@ -125,6 +125,29 @@ func (r *RoleRouter) PreferFileReview() bool {
 	return ok && policy.PreferFileReview()
 }
 
+func (r *RoleRouter) ModelProvenance() (string, *int) {
+	seen := map[string]bool{}
+	var digests []string
+	var seed *int
+	for _, role := range agentRoles {
+		mp, ok := r.models[role].(planning.ModelProvenanceProvider)
+		if !ok {
+			continue
+		}
+		d, s := mp.ModelProvenance()
+		if d != "" && !seen[d] {
+			seen[d] = true
+			digests = append(digests, d)
+		}
+		if role == planning.Planner && s != nil {
+			seed = s
+		} else if seed == nil && s != nil {
+			seed = s
+		}
+	}
+	return strings.Join(digests, ","), seed
+}
+
 func (r *RoleRouter) Identity() planning.ProviderIdentity {
 	identities := r.RoleIdentities()
 	names := []string{}

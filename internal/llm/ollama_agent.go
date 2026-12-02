@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -32,9 +33,15 @@ type OllamaAgentConfig struct {
 	ReviewComparisons bool
 	ReviewJSONMode    bool
 	Profile           string
+	Seed              *int
 	OnInference       func(InferenceMetric)
 	Client            *http.Client
 }
+
+const (
+	defaultBytesPerToken = 2.8
+	minBytesPerToken     = 1.8
+)
 
 // OllamaAgent uses Ollama JSON-schema output for one action per turn. Tool
 // execution is performed only by AgentEngine, never by the model endpoint.
@@ -45,10 +52,12 @@ type OllamaAgent struct {
 	reviewComparisons      bool
 	reviewJSONMode         bool
 	profile                string
+	seed                   *int
 	onInference            func(InferenceMetric)
 	client                 *http.Client
 	mu                     sync.RWMutex
 	digest, version        string
+	bytesPerToken          float64
 }
 
 // Explicit JSON review is an experimental, file-scoped policy.
@@ -82,6 +91,14 @@ func NewOllamaAgent(c OllamaAgentConfig) (*OllamaAgent, error) {
 	if c.Profile != "baseline" && c.Profile != "coding" {
 		return nil, errors.New("unknown agent generation profile; use baseline or coding")
 	}
+	var seedCopy *int
+	if c.Seed != nil {
+		if *c.Seed < 0 {
+			return nil, errors.New("Ollama sampling seed must be non-negative")
+		}
+		v := *c.Seed
+		seedCopy = &v
+	}
 	client := http.Client{Timeout: planning.AgentTurnTimeout + 15*time.Second, Transport: &http.Transport{Proxy: nil}}
 	if c.Client != nil {
 		client = *c.Client
@@ -90,7 +107,7 @@ func NewOllamaAgent(c OllamaAgentConfig) (*OllamaAgent, error) {
 		}
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &OllamaAgent{base: c.BaseURL, model: c.Model, contextSize: c.ContextSize, maxOutput: c.MaxOutput, think: c.Think, reviewComparisons: c.ReviewComparisons, reviewJSONMode: c.ReviewJSONMode, profile: c.Profile, onInference: c.OnInference, client: &client}, nil
+	return &OllamaAgent{base: c.BaseURL, model: c.Model, contextSize: c.ContextSize, maxOutput: c.MaxOutput, think: c.Think, reviewComparisons: c.ReviewComparisons, reviewJSONMode: c.ReviewJSONMode, profile: c.Profile, seed: seedCopy, onInference: c.OnInference, client: &client, bytesPerToken: defaultBytesPerToken}, nil
 }
 
 func (m *OllamaAgent) request(ctx context.Context, method, path string, payload any, out any) error {
@@ -109,7 +126,8 @@ func (m *OllamaAgent) request(ctx context.Context, method, path string, payload 
 			return err
 		}
 	}
-	if len(body) > 64<<10 {
+	maxRequestBytes := max(64<<10, m.contextSize*5)
+	if len(body) > maxRequestBytes {
 		return errors.New("Ollama request exceeds bounded context")
 	}
 	r, err := http.NewRequestWithContext(ctx, method, m.base+path, bytes.NewReader(body))
@@ -246,7 +264,7 @@ func (m *OllamaAgent) Identity() planning.ProviderIdentity {
 	}
 	parts := []any{version, contracts, routingImpactInstruction, fullChunkInstructions, readmeOrientationInstructions, sharedProcessInstructions, evidencePoolInstruction, reviewInstructions(m.reviewComparisons), impactSelectionInstruction, futureReviewInstruction, "review-frame-v1"}
 	parts = append(parts, "expanded-decision-v2-reserved-lookups", routingAnalystInstruction, routingPlannerInstruction, routingReviewerInstruction)
-	parts = append(parts, m.digest, m.version, m.contextSize, m.maxOutput, m.think, m.generationOptions())
+	parts = append(parts, m.digest, m.version, m.contextSize, m.maxOutput, m.think, m.generationOptions(), planning.PlanningContractDigest())
 	if m.reviewJSONMode {
 		parts = append(parts, true, implementationReviewInstruction, proposedReviewInstruction, proposalContractInstruction, operationEvidenceInstruction, "source-projection-v3-local-obligations", "related-proposals-v1", "json-file-review-v4-bounded-format-repair")
 	}
@@ -348,10 +366,7 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 			return out, err
 		}
 	}
-	maxInputBytes := 24 << 10
-	if m.contextSize >= 32768 {
-		maxInputBytes = max(maxInputBytes, m.contextSize-m.maxOutput-4096)
-	}
+	maxInputBytes := max(24<<10, m.maxPromptBytes(1024))
 	if len(input) > maxInputBytes {
 		return out, fmt.Errorf("%w: use a smaller evidence bundle", planning.ErrAgentContextLimit)
 	}
@@ -525,11 +540,20 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 			formatBytes = len(`"json"`)
 		}
 	}
-	// Byte count is a conservative tokenizer-independent upper bound, with a
-	// template reserve. Reject instead of relying on server-side input truncation.
-	input = withLocalRoutes(input, t, min(24<<10, m.contextSize-m.maxOutput-512-len(instruction)-formatBytes))
-	if len(input)+len(instruction)+formatBytes > m.contextSize-m.maxOutput-512 {
-		return out, fmt.Errorf("%w: request budget %d bytes exceeds %d; export fewer candidates/evidence or increase configured context", planning.ErrAgentContextLimit, len(input)+len(instruction)+formatBytes, m.contextSize-m.maxOutput-512)
+	// Estimate token usage using a conservative, dynamically calibrated
+	// bytes-per-token ratio (plus a chat-template token reserve) instead of
+	// comparing raw byte length against token capacity.
+	bpt := m.effectiveBytesPerToken()
+	maxPromptTokens := m.contextSize - m.maxOutput - 256
+	if maxPromptTokens < 256 {
+		maxPromptTokens = 256
+	}
+	maxTotalBytes := int(float64(maxPromptTokens) * bpt)
+	input = withLocalRoutes(input, t, min(32<<10, maxTotalBytes-len(instruction)-formatBytes))
+	totalPromptBytes := len(input) + len(instruction) + formatBytes
+	estimatedTokens := int(math.Ceil(float64(totalPromptBytes) / bpt))
+	if estimatedTokens > maxPromptTokens {
+		return out, fmt.Errorf("%w: estimated prompt %d tokens (%d bytes at %.2f B/tok) exceeds budget %d tokens; export fewer candidates/evidence or increase configured context", planning.ErrAgentContextLimit, estimatedTokens, totalPromptBytes, bpt, maxPromptTokens)
 	}
 	payload := map[string]any{"model": m.model, "stream": false, "think": m.think, "keep_alive": "2m", "format": format, "options": m.generationOptions(), "messages": []map[string]string{{"role": "system", "content": instruction}, {"role": "user", "content": string(input)}}}
 	var response struct {
@@ -563,6 +587,14 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 	}()
 	if err := m.request(ctx, http.MethodPost, "/api/chat", payload, &response); err != nil {
 		return out, err
+	}
+	if response.PromptTokens > 0 {
+		// The JSON schema format constrains decoding and is not tokenized as
+		// prompt text, so exclude it from the observed bytes-per-token ratio.
+		m.observeTokenRatio(len(input)+len(instruction), response.PromptTokens)
+		if response.PromptTokens > m.contextSize-m.maxOutput-64 || response.PromptTokens >= m.contextSize-64 {
+			return out, fmt.Errorf("%w: prompt_eval_count %d approached context ceiling %d (max_output %d); rejected to prevent silent input truncation", planning.ErrAgentContextLimit, response.PromptTokens, m.contextSize, m.maxOutput)
+		}
 	}
 	if response.Reason == "length" {
 		return out, fmt.Errorf("%w: %w", planning.ErrAgentModelOutput, planning.ErrAgentOutputLimit)
@@ -650,7 +682,64 @@ func (m *OllamaAgent) generationOptions() map[string]any {
 		options["repeat_penalty"] = 1.0
 		options["seed"] = 42
 	}
+	if m.seed != nil {
+		options["seed"] = *m.seed
+	}
 	return options
+}
+
+func (m *OllamaAgent) ModelProvenance() (string, *int) {
+	m.mu.RLock()
+	digest := m.digest
+	m.mu.RUnlock()
+	if m.seed != nil {
+		v := *m.seed
+		return digest, &v
+	}
+	if m.profile == "coding" {
+		v := 42
+		return digest, &v
+	}
+	return digest, nil
+}
+
+func (m *OllamaAgent) effectiveBytesPerToken() float64 {
+	m.mu.RLock()
+	bpt := m.bytesPerToken
+	m.mu.RUnlock()
+	if bpt < minBytesPerToken || bpt > defaultBytesPerToken {
+		return defaultBytesPerToken
+	}
+	return bpt
+}
+
+func (m *OllamaAgent) maxPromptBytes(reserveTokens int) int {
+	availTokens := m.contextSize - m.maxOutput - reserveTokens
+	if availTokens < 256 {
+		availTokens = 256
+	}
+	return int(float64(availTokens) * m.effectiveBytesPerToken())
+}
+
+// observeTokenRatio only ever lowers the bytes-per-token estimate. Ollama may
+// report fewer prompt tokens than were sent when it reuses a cached prefix,
+// which would inflate the ratio; ignoring increases keeps the budget at or below
+// the default 2.8 B/tok and makes it independent of turn order beyond the
+// densest prompt seen so far.
+func (m *OllamaAgent) observeTokenRatio(promptBytes, promptTokens int) {
+	if promptBytes <= 0 || promptTokens < 256 {
+		return
+	}
+	// 10% safety margin below the observed ratio.
+	obs := (float64(promptBytes) / float64(promptTokens)) * 0.90
+	if obs < minBytesPerToken {
+		obs = minBytesPerToken
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if obs < m.bytesPerToken {
+		m.bytesPerToken = obs
+	}
 }
 
 // The bundle contains the currently citable excerpts. Keep past requests and

@@ -166,34 +166,36 @@ type FocusedReviewProgress struct {
 }
 
 type AgentSession struct {
-	ActiveMillis           *int64                 `json:"active_ms,omitempty"`
-	ChangeIndex            *int                   `json:"change_index,omitempty"`
-	AwaitingCombinedReview bool                   `json:"awaiting_combined_review,omitempty"`
-	LastReview             *AgentReview           `json:"last_review,omitempty"`
-	FocusedReview          *FocusedReviewProgress `json:"focused_review,omitempty"`
-	ProgressMessage        string                 `json:"progress_message,omitempty"`
-	ActiveChildID          string                 `json:"active_child_id,omitempty"`
-	ConsistencyReview      *AgentReview           `json:"consistency_review,omitempty"`
-	FullReview             *FullReviewProgress    `json:"full_review,omitempty"`
-	ReviewedChunk          *RepositoryChunk       `json:"reviewed_chunk,omitempty"`
-	Version                string                 `json:"version"`
-	ID                     string                 `json:"id"`
-	Binding                string                 `json:"binding"`
-	Identity               ProviderIdentity       `json:"identity"`
-	Budget                 AgentBudget            `json:"budget"`
-	Bundle                 EvidenceBundle         `json:"bundle"`
-	Role                   AgentRole              `json:"role"`
-	Status                 string                 `json:"status"`
-	Turns                  int                    `json:"turns"`
-	Tools                  int                    `json:"tools"`
-	Revisions              int                    `json:"revisions"`
-	OutputRepairs          int                    `json:"output_repairs,omitempty"`
-	TestImpactRecheck      bool                   `json:"test_impact_recheck,omitempty"`
-	Decisions              []CandidateDecision    `json:"decisions"`
-	Draft                  []FilePlan             `json:"draft"`
-	Feedback               []string               `json:"feedback"`
-	Observations           []ToolObservation      `json:"observations"`
-	Events                 []AgentEvent           `json:"events"`
+	Provenance              *RunProvenance         `json:"provenance,omitempty"`
+	ActiveMillis            *int64                 `json:"active_ms,omitempty"`
+	ChangeIndex             *int                   `json:"change_index,omitempty"`
+	AwaitingCombinedReview  bool                   `json:"awaiting_combined_review,omitempty"`
+	LastReview              *AgentReview           `json:"last_review,omitempty"`
+	FocusedReview           *FocusedReviewProgress `json:"focused_review,omitempty"`
+	ProgressMessage         string                 `json:"progress_message,omitempty"`
+	ActiveChildID           string                 `json:"active_child_id,omitempty"`
+	ConsistencyReview       *AgentReview           `json:"consistency_review,omitempty"`
+	FullReview              *FullReviewProgress    `json:"full_review,omitempty"`
+	ReviewedChunk           *RepositoryChunk       `json:"reviewed_chunk,omitempty"`
+	Version                 string                 `json:"version"`
+	ID                      string                 `json:"id"`
+	Binding                 string                 `json:"binding"`
+	Identity                ProviderIdentity       `json:"identity"`
+	Budget                  AgentBudget            `json:"budget"`
+	Bundle                  EvidenceBundle         `json:"bundle"`
+	Role                    AgentRole              `json:"role"`
+	Status                  string                 `json:"status"`
+	Turns                   int                    `json:"turns"`
+	Tools                   int                    `json:"tools"`
+	Revisions               int                    `json:"revisions"`
+	OutputRepairs           int                    `json:"output_repairs,omitempty"`
+	TestImpactRecheck       bool                   `json:"test_impact_recheck,omitempty"`
+	ProductionCalledTargets []CalledTarget         `json:"production_called_targets,omitempty"`
+	Decisions               []CandidateDecision    `json:"decisions"`
+	Draft                   []FilePlan             `json:"draft"`
+	Feedback                []string               `json:"feedback"`
+	Observations            []ToolObservation      `json:"observations"`
+	Events                  []AgentEvent           `json:"events"`
 }
 
 var ErrAgentSessionMissing = errors.New("agent session not found")
@@ -323,7 +325,7 @@ func (engine AgentEngine) Run(ctx context.Context, id string, original EvidenceB
 			s.Decisions = engine.InitialDecisions
 			s.Role = Planner
 			if len(engine.InitialDraft) > 0 {
-				if err := validatePlans(bundle, s.Decisions, "", engine.InitialDraft); err != nil {
+				if err := validatePlansWithTools(bundle, s.Decisions, "", engine.InitialDraft, engine.Tools); err != nil {
 					return s, err
 				}
 				s.Draft = append([]FilePlan(nil), engine.InitialDraft...)
@@ -693,8 +695,15 @@ func (engine AgentEngine) apply(ctx context.Context, s *AgentSession, r AgentRep
 				return fmt.Errorf("%w: uncertain/rejected target %q cannot enter the final proposal; obtain Analyst source support or leave it unresolved", ErrAgentPlanIncomplete, p.File)
 			}
 		}
-		if err := validatePlans(s.Bundle, s.Decisions, "", r.Plan.Plans); err != nil {
+		if err := validatePlansWithTools(s.Bundle, s.Decisions, "", r.Plan.Plans, engine.Tools); err != nil {
 			return err
+		}
+		if catalog, ok := engine.Tools.(ProductionCallerCatalog); ok {
+			for _, p := range r.Plan.Plans {
+				if p.Action != domain.ActionNoAction && isDomainSourcePath(p.File, p.Layer) && catalog.HasProductionCaller(p.File, p.Symbol) {
+					s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, CalledTarget{File: p.File, Symbol: p.Symbol})
+				}
+			}
 		}
 		for _, p := range r.Plan.Plans {
 			if err := validateUncalledDomainMethodEdit(s.Observations, p); err != nil {
@@ -792,11 +801,11 @@ func (s AgentSession) finalPlan(validate bool) (ChangePlan, error) {
 		return ChangePlan{}, errors.New("agent session is not final")
 	}
 	if validate {
-		if err := validatePlans(s.Bundle, s.Decisions, "", s.Draft); err != nil {
+		if err := validatePlansWithTools(s.Bundle, s.Decisions, "", s.Draft, sessionCallerCatalog{targets: s.ProductionCalledTargets, observations: s.Observations}); err != nil {
 			return ChangePlan{}, err
 		}
 	}
-	p := ChangePlan{Version: BundleVersion, AnalysisID: s.Bundle.AnalysisID, InputFingerprint: s.Bundle.InputFingerprint, ContextID: s.Bundle.ContextID, Provider: s.Identity, Status: Status(s.Status), Plans: append([]FilePlan{}, s.Draft...), ReviewIssues: s.Feedback}
+	p := ChangePlan{Provenance: s.Provenance, Version: BundleVersion, AnalysisID: s.Bundle.AnalysisID, InputFingerprint: s.Bundle.InputFingerprint, ContextID: s.Bundle.ContextID, Provider: s.Identity, Status: Status(s.Status), Plans: append([]FilePlan{}, s.Draft...), ReviewIssues: s.Feedback}
 	p.FullReview = s.FullReview
 	if s.LastReview != nil {
 		p.ReviewFindings = s.LastReview.Findings
@@ -824,9 +833,9 @@ func agentIncomplete(b EvidenceBundle) bool {
 
 // Adapter errors expose bounded categories, never raw model/source content.
 func modelOutputFeedback(role AgentRole, cause error) string {
-	detail := cause.Error()
-	if len(detail) > 600 {
-		detail = detail[:600]
+	detail := strings.ToValidUTF8(cause.Error(), "")
+	if runes := []rune(detail); len(runes) > 600 {
+		detail = string(runes[:600])
 	}
 	guidance := "Return exactly one schema-valid review action with concrete findings for every required file and check. Follow the supplied schema; do not replace required checks with a bare approval."
 	switch role {

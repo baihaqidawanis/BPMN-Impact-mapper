@@ -88,3 +88,66 @@ func TestReadOnlySourceTools(t *testing.T) {
 		t.Fatal("cancellation ignored")
 	}
 }
+
+func TestSnapshotHasProductionCallerDistinguishesProdVsTestCallers(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.com/ddd\n\ngo 1.22\n",
+		"internal/orders/domain/order.go": `package domain
+
+type Order struct{ Status string }
+
+func (o *Order) LockRoute() {}
+func (o *Order) UnusedHelper() {}
+`,
+		"internal/orders/domain/legacy.go": `package domain
+
+func LegacyCheck() bool { return true }
+`,
+		"internal/orders/application/service.go": `package application
+
+import "example.com/ddd/internal/orders/domain"
+
+type Service struct{}
+
+func (s Service) Submit(o *domain.Order) {
+	o.LockRoute()
+}
+`,
+		"internal/orders/domain/order_test.go": `package domain
+
+import "testing"
+
+func TestHelpers(t *testing.T) {
+	o := &Order{}
+	o.UnusedHelper()
+	_ = LegacyCheck()
+}
+`,
+	}
+	for rel, content := range files {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := agenttools.New(context.Background(), root, ingest.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.HasProductionCaller("internal/orders/domain/order.go", "Order.LockRoute") {
+		t.Fatal("expected Order.LockRoute called by application/service.go to report HasProductionCaller=true")
+	}
+	if !s.HasProductionCaller("internal/orders/domain/order.go", "") {
+		t.Fatal("expected file-level HasProductionCaller=true for domain/order.go")
+	}
+	if s.HasProductionCaller("internal/orders/domain/order.go", "Order.UnusedHelper") {
+		t.Fatal("expected test-only Order.UnusedHelper to report HasProductionCaller=false")
+	}
+	if s.HasProductionCaller("internal/orders/domain/legacy.go", "") {
+		t.Fatal("expected test-only domain/legacy.go to report HasProductionCaller=false")
+	}
+}

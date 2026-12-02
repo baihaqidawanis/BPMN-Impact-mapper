@@ -233,11 +233,11 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 		t.Fatalf("expected valid-reject-without-mutation rejection, got %v", err)
 	}
 	badStaffOnlySubmit := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		Summary:         "Enforce Staff-only submission and route computation before persisting SUBMITTED status.",
-		ProposedChanges: []string{"Add a guard for the 'submit' action to verify the actor has Staff privileges; return an error if not."},
+		File:             "backend/internal/orders/adapter/postgres/store.go",
+		Layer:            "adapter",
+		Action:           domain.ActionModify,
+		Summary:          "Enforce Staff-only submission and route computation before persisting SUBMITTED status.",
+		ProposedChanges:  []string{"Add a guard for the 'submit' action to verify the actor has Staff privileges; return an error if not."},
 		AcceptanceChecks: []string{"Submit DRAFT order by non-Staff actor: returns ErrConflict, status remains DRAFT."},
 	}
 	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badStaffOnlySubmit); !errors.Is(err, ErrAgentPlanIncomplete) {
@@ -406,21 +406,21 @@ func TestCrossRequestNFCDynamicCrossDomainAndRealBPMN(t *testing.T) {
 		After: &domain.Graph{
 			ProcessNames: map[string]string{"Process_confirm_sales": "Confirm Sales Quote"},
 			Elements: map[string]*domain.Element{
-				"start":        {ID: "start", ProcessID: "Process_confirm_sales", Type: "startEvent", Name: "Start"},
-				"input":        {ID: "input", ProcessID: "Process_confirm_sales", Type: "userTask", Name: "Confirm sales quote"},
-				"check":        {ID: "check", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Lock quote; status OPEN and version match"},
-				"valid":        {ID: "valid", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: "Valid?"},
-				"lockTier":     {ID: "lockTier", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Lock discount tier", Documentation: "On confirm, total below configured limit locks REGULER; total at or above limit locks VIP with PENDING_REVIEW in one transaction."},
-				"eff0":         {ID: "eff0", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Set PENDING_REVIEW and increment version"},
-				"receipt":      {ID: "receipt", ProcessID: "Process_confirm_sales", Type: "sendTask", Name: "Send confirmation receipt"},
-				"reqDecision":  {ID: "reqDecision", ProcessID: "Process_confirm_sales", Type: "userTask", Name: "Send accept or decline decision"},
-				"loadTier":     {ID: "loadTier", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Verify locked tier", Documentation: "On accept or decline, REGULER only for Manager and VIP only for Director."},
-				"tierDec":      {ID: "tierDec", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: "Allowed?"},
-				"applyDec":     {ID: "applyDec", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Apply accept or decline"},
-				"rejectDec":    {ID: "rejectDec", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Reject request without mutation"},
-				"merge":        {ID: "merge", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: ""},
-				"result":       {ID: "result", ProcessID: "Process_confirm_sales", Type: "sendTask", Name: "Send response"},
-				"end":          {ID: "end", ProcessID: "Process_confirm_sales", Type: "endEvent", Name: "Done"},
+				"start":       {ID: "start", ProcessID: "Process_confirm_sales", Type: "startEvent", Name: "Start"},
+				"input":       {ID: "input", ProcessID: "Process_confirm_sales", Type: "userTask", Name: "Confirm sales quote"},
+				"check":       {ID: "check", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Lock quote; status OPEN and version match"},
+				"valid":       {ID: "valid", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: "Valid?"},
+				"lockTier":    {ID: "lockTier", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Lock discount tier", Documentation: "On confirm, total below configured limit locks REGULER; total at or above limit locks VIP with PENDING_REVIEW in one transaction."},
+				"eff0":        {ID: "eff0", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Set PENDING_REVIEW and increment version"},
+				"receipt":     {ID: "receipt", ProcessID: "Process_confirm_sales", Type: "sendTask", Name: "Send confirmation receipt"},
+				"reqDecision": {ID: "reqDecision", ProcessID: "Process_confirm_sales", Type: "userTask", Name: "Send accept or decline decision"},
+				"loadTier":    {ID: "loadTier", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Verify locked tier", Documentation: "On accept or decline, REGULER only for Manager and VIP only for Director."},
+				"tierDec":     {ID: "tierDec", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: "Allowed?"},
+				"applyDec":    {ID: "applyDec", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Apply accept or decline"},
+				"rejectDec":   {ID: "rejectDec", ProcessID: "Process_confirm_sales", Type: "serviceTask", Name: "Reject request without mutation"},
+				"merge":       {ID: "merge", ProcessID: "Process_confirm_sales", Type: "exclusiveGateway", Name: ""},
+				"result":      {ID: "result", ProcessID: "Process_confirm_sales", Type: "sendTask", Name: "Send response"},
+				"end":         {ID: "end", ProcessID: "Process_confirm_sales", Type: "endEvent", Name: "Done"},
 			},
 			Flows: map[string]*domain.Flow{
 				"f0":  {ID: "f0", SourceRef: "start", TargetRef: "input"},

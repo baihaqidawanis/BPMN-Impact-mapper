@@ -56,7 +56,7 @@ func (e AgentEngine) planOversizedBatch(ctx context.Context, s *AgentSession) (A
 				return AgentReply{}, errors.New("partitioned planning binding changed")
 			}
 			if receipt.Status == "PLANNED" {
-				if err := validatePlans(part, selected, "", receipt.Draft); err != nil {
+				if err := validatePlansWithTools(part, selected, "", receipt.Draft, e.Tools); err != nil {
 					return AgentReply{}, err
 				}
 				plans = append(plans, receipt.Draft...)
@@ -81,7 +81,7 @@ func (e AgentEngine) planOversizedBatch(ctx context.Context, s *AgentSession) (A
 			if reply.Plan == nil || reply.Tool != nil || reply.Review != nil || reply.Verification != nil || reply.NeedEvidence != nil {
 				return AgentReply{}, fmt.Errorf("%w: partitioned Planner must return the selected file proposal", ErrAgentModelOutput)
 			}
-			if err := validatePlans(part, selected, "", reply.Plan.Plans); err != nil {
+			if err := validatePlansWithTools(part, selected, "", reply.Plan.Plans, e.Tools); err != nil {
 				return AgentReply{}, fmt.Errorf("%w: %v", ErrAgentModelOutput, err)
 			}
 			for _, p := range reply.Plan.Plans {

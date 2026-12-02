@@ -565,6 +565,10 @@ func hasCrossRequestStoredRouteNFC(pc *domain.ProcessContext) bool {
 }
 
 func validateCrossRequestNFCScope(pc *domain.ProcessContext, p FilePlan) error {
+	return validateCrossRequestNFCScopeWithCaller(pc, p, false)
+}
+
+func validateCrossRequestNFCScopeWithCaller(pc *domain.ProcessContext, p FilePlan, domainHasProdCaller bool) error {
 	if !hasCrossRequestStoredRouteNFC(pc) || p.Action == domain.ActionNoAction {
 		return nil
 	}
@@ -575,8 +579,8 @@ func validateCrossRequestNFCScope(pc *domain.ProcessContext, p FilePlan) error {
 	if isFrontend {
 		return fmt.Errorf("%w: %q proposes frontend edits in a cross-request stored-route authorization (NFC) change that reuses the existing review command; return NO_CHANGE (NO_ACTION) on frontend files and implement route persistence and authorization in the backend persistence store, configuration, forward SQL migration, and backend integration tests", ErrAgentPlanIncomplete, p.File)
 	}
-	if p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/") {
-		return fmt.Errorf("%w: %q proposes /domain/ edits in a cross-request stored-route authorization (NFC) change that requires locking a persisted route column inside the submit transaction and verifying persisted route + user role inside the review transaction; return NO_CHANGE (NO_ACTION) on /domain/ files and keep edits in the backend store, configuration, and integration tests", ErrAgentPlanIncomplete, p.File)
+	if (p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/")) && !domainHasProdCaller {
+		return fmt.Errorf("%w: %q proposes /domain/ edits in a cross-request stored-route authorization (NFC) change with no production callers in the call-graph; return NO_CHANGE (NO_ACTION) on uncalled /domain/ files and keep edits in the production backend owner, configuration, and tests", ErrAgentPlanIncomplete, p.File)
 	}
 	base := path.Base(lowerFile)
 	if strings.Contains("/"+lowerFile, "/http/") || strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") {
@@ -842,14 +846,20 @@ func countRelevantDecisions(decisions []CandidateDecision) int {
 }
 
 // isPreferredNFCBackend checks whether a backend candidate is a plausible
-// runtime owner for a cross-request stored-route NFC flow (persistence store
-// in the process's module — skipping frontend, /domain/, /http/ handlers,
-// shared cross-module /authorization/ helpers, and unrelated sibling modules).
+// runtime owner for a cross-request stored-route NFC flow. Uncalled /domain/
+// files are skipped, whereas production-called /domain/ models (Rich Domain /
+// DDD repositories) are permitted via static call-graph evidence.
 func isPreferredNFCBackend(pc *domain.ProcessContext, c Candidate) bool {
+	return isPreferredNFCBackendWithTools(pc, nil, c)
+}
+
+func isPreferredNFCBackendWithTools(pc *domain.ProcessContext, tools SourceTools, c Candidate) bool {
 	lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
 	base := path.Base(lower)
-	if strings.Contains("/"+lower, "/domain/") ||
-		strings.Contains("/"+lower, "/http/") ||
+	if strings.Contains("/"+lower, "/domain/") && !candidateHasProductionCaller(tools, c) {
+		return false
+	}
+	if strings.Contains("/"+lower, "/http/") ||
 		strings.HasSuffix(base, "handler.go") ||
 		strings.HasSuffix(base, "handler_test.go") ||
 		strings.Contains("/"+lower, "/platform/authorization/") ||

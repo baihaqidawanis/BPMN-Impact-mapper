@@ -477,6 +477,10 @@ func hasServerOnlyCrossBranchSwitch(pc *domain.ProcessContext) bool {
 }
 
 func validateServerSwitchScope(pc *domain.ProcessContext, p FilePlan) error {
+	return validateServerSwitchScopeWithCaller(pc, p, false)
+}
+
+func validateServerSwitchScopeWithCaller(pc *domain.ProcessContext, p FilePlan, domainHasProdCaller bool) error {
 	if !hasServerOnlyCrossBranchSwitch(pc) || p.Action == domain.ActionNoAction {
 		return nil
 	}
@@ -487,8 +491,8 @@ func validateServerSwitchScope(pc *domain.ProcessContext, p FilePlan) error {
 	if isFrontend {
 		return fmt.Errorf("%w: %q proposes frontend edits in a server-lane cross-branch switch where zero userTasks changed; return NO_CHANGE (NO_ACTION) with empty edits on frontend UI and e2e files and implement the server check in the backend store transition owner and integration tests", ErrAgentPlanIncomplete, p.File)
 	}
-	if p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/") {
-		return fmt.Errorf("%w: %q proposes /domain/ edits in a server-lane cross-branch switch that requires querying related database tables inside the store transaction; return NO_CHANGE (NO_ACTION) with empty edits on /domain/ files and keep the implementation in the store adapter and integration tests", ErrAgentPlanIncomplete, p.File)
+	if (p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/")) && !domainHasProdCaller {
+		return fmt.Errorf("%w: %q proposes /domain/ edits in a server-lane cross-branch switch with no production callers in the call-graph; return NO_CHANGE (NO_ACTION) with empty edits on uncalled /domain/ files and keep the implementation in the production backend owner and tests", ErrAgentPlanIncomplete, p.File)
 	}
 	base := path.Base(lowerFile)
 	if strings.Contains("/"+lowerFile, "/http/") || strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") {

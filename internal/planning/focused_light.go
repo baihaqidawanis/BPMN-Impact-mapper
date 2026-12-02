@@ -245,12 +245,26 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 	}
 	if hasServerOnlyCrossBranchSwitch(pc) {
 		// In a server-lane cross-branch switch with zero changed userTasks,
-		// seed only the top backend persistence owner and top integration test
-		// (skipping frontend, /domain/, /http/ handler, and doc candidates) so
-		// batches stay fast, compact, and free of CONTEXT_LIMIT fragmentation.
+		// seed the top non-domain backend owner, any static call-graph-verified
+		// production-called /domain/ owner (Rich Domain Model / DDD), and the
+		// top test (skipping frontend, uncalled /domain/, /http/ handler, and
+		// doc candidates) so batches stay fast and architecture-agnostic.
+		// Pre-scan for any eligible called /domain/ owner so domain tests ranked
+		// above their implementation file are not skipped.
+		hasCalledDomain := false
+		for _, c := range candidates {
+			if lightFileRole(c.File, c.Module, c.Layer) == "backend" &&
+				isDomainSourcePath(c.File, c.Layer) &&
+				candidateHasProductionCaller(e.Tools, c) {
+				hasCalledDomain = true
+				break
+			}
+		}
 		var picked []Candidate
+		var domReserve []Candidate
 		pickedRoles := map[string]bool{}
 		pickedFiles := map[string]bool{}
+		pickedDomain := false
 		for _, c := range candidates {
 			role := lightFileRole(c.File, c.Module, c.Layer)
 			if role != "backend" && role != "test" {
@@ -258,22 +272,43 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 			}
 			lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
 			base := path.Base(lower)
-			if strings.Contains("/"+lower, "/domain/") || strings.Contains("/"+lower, "/http/") ||
+			if strings.Contains("/"+lower, "/http/") ||
 				strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") {
 				continue
 			}
-			if pickedRoles[role] || pickedFiles[c.File] {
+			isDom := isDomainSourcePath(c.File, c.Layer)
+			if isDom {
+				if role == "backend" && !candidateHasProductionCaller(e.Tools, c) {
+					if candidateNeedsDomainCallerCheck(c) {
+						domReserve = append(domReserve, c)
+					}
+					continue
+				}
+				if role == "test" && !hasCalledDomain {
+					continue
+				}
+			}
+			if pickedFiles[c.File] {
+				continue
+			}
+			if role == "backend" && isDom {
+				if pickedDomain {
+					continue
+				}
+				picked = append(picked, c)
+				pickedDomain = true
+				pickedFiles[c.File] = true
+				continue
+			}
+			if pickedRoles[role] {
 				continue
 			}
 			picked = append(picked, c)
 			pickedRoles[role] = true
 			pickedFiles[c.File] = true
-			if len(picked) == 2 {
-				break
-			}
 		}
-		if pickedRoles["backend"] {
-			return picked, nil
+		if pickedRoles["backend"] || pickedDomain {
+			return picked, domReserve
 		}
 	}
 	if hasHTTPBoundaryRejectionSwitch(pc) {
@@ -308,13 +343,27 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 	}
 	if hasCrossRequestStoredRouteNFC(pc) {
 		// In a cross-request stored-route NFC flow, seed the top matching
-		// non-domain backend owner, top integration test, and top forward SQL
-		// migration (as read-only schema evidence), skipping frontend, /domain/,
-		// unrelated sibling modules, and docs to avoid 17-change context bloat.
+		// backend persistence/service owner, any static call-graph-verified
+		// production-called /domain/ owner (Rich Domain Model / DDD), top test,
+		// and top forward SQL migration (as read-only schema evidence), skipping
+		// frontend, uncalled /domain/, unrelated sibling modules, and docs.
 		var picked []Candidate
+		var domReserve []Candidate
 		pickedRoles := map[string]bool{}
 		pickedFiles := map[string]bool{}
+		pickedDomain := false
 		migIdx := preferredMigration(candidates)
+		// First check whether any /domain/ backend candidate has a production caller
+		// so domain-layer tests are permitted even when they rank ahead of the entity.
+		hasCalledDomain := false
+		for _, c := range candidates {
+			if lightFileRole(c.File, c.Module, c.Layer) == "backend" &&
+				isDomainSourcePath(c.File, c.Layer) &&
+				isPreferredNFCBackendWithTools(pc, e.Tools, c) {
+				hasCalledDomain = true
+				break
+			}
+		}
 		for i, c := range candidates {
 			role := lightFileRole(c.File, c.Module, c.Layer)
 			if role != "backend" && role != "test" && role != "migration" {
@@ -323,25 +372,37 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 			if role == "migration" && i != migIdx {
 				continue
 			}
-			if role == "backend" && !isPreferredNFCBackend(pc, c) {
+			if role == "backend" && !isPreferredNFCBackendWithTools(pc, e.Tools, c) {
+				if isDomainSourcePath(c.File, c.Layer) && candidateNeedsDomainCallerCheck(c) {
+					domReserve = append(domReserve, c)
+				}
 				continue
 			}
 			lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
-			if role == "test" && strings.Contains("/"+lower, "/domain/") {
+			if role == "test" && strings.Contains("/"+lower, "/domain/") && !hasCalledDomain {
 				continue
 			}
-			if pickedRoles[role] || pickedFiles[c.File] {
+			if pickedFiles[c.File] {
+				continue
+			}
+			if role == "backend" && isDomainSourcePath(c.File, c.Layer) {
+				if pickedDomain {
+					continue
+				}
+				picked = append(picked, c)
+				pickedDomain = true
+				pickedFiles[c.File] = true
+				continue
+			}
+			if pickedRoles[role] {
 				continue
 			}
 			picked = append(picked, c)
 			pickedRoles[role] = true
 			pickedFiles[c.File] = true
-			if len(picked) == 3 {
-				break
-			}
 		}
-		if pickedRoles["backend"] {
-			return picked, nil
+		if pickedRoles["backend"] || pickedDomain {
+			return picked, domReserve
 		}
 	}
 	files := map[string]bool{}

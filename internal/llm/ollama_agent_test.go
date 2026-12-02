@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -250,5 +251,95 @@ func TestOllamaEmbeddingOnlyModelRefused(t *testing.T) {
 	}
 	if err = m.Prepare(context.Background()); err == nil || !strings.Contains(err.Error(), "text generation") {
 		t.Fatal("embedding-only model accepted", err)
+	}
+}
+
+func TestOllamaTokenBudgetAllows32KPromptsRejectsOverflowAndGuardsTruncation(t *testing.T) {
+	promptEvalCount := 9000
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": []any{map[string]any{"name": "fixture", "digest": strings.Repeat("a", 64), "capabilities": []string{"completion"}}}})
+		case "/api/version":
+			_, _ = w.Write([]byte(`{"version":"v1"}`))
+		case "/api/chat":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"model":             "fixture",
+				"done":              true,
+				"done_reason":       "stop",
+				"prompt_eval_count": promptEvalCount,
+				"eval_count":        120,
+				"message":           map[string]any{"role": "assistant", "content": `{"review":{"approved":true,"issues":[]}}`},
+			})
+		}
+	}))
+	defer server.Close()
+
+	seed43 := 43
+	m, err := NewOllamaAgent(OllamaAgentConfig{BaseURL: server.URL, Model: "fixture", ContextSize: 32768, MaxOutput: 4096, Profile: "coding", Seed: &seed43, Client: server.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gotDigest, gotSeed := m.ModelProvenance(); gotDigest == "" || gotSeed == nil || *gotSeed != 43 {
+		t.Fatalf("unexpected provenance: digest=%q seed=%v", gotDigest, gotSeed)
+	}
+	seed42 := 42
+	m42, _ := NewOllamaAgent(OllamaAgentConfig{BaseURL: server.URL, Model: "fixture", ContextSize: 32768, MaxOutput: 4096, Profile: "coding", Seed: &seed42, Client: server.Client()})
+	_ = m42.Prepare(context.Background())
+	if m.Identity().PromptVersion == m42.Identity().PromptVersion {
+		t.Fatal("different sampling seeds must produce distinct PromptVersion bindings")
+	}
+
+	// 1) A ~40 KB Reviewer payload (~11K tokens) previously failed the raw 28 KB byte guard,
+	//    and must now succeed cleanly within a 32,768-token window.
+	midTurn := planning.AgentTurn{
+		Role:     planning.Reviewer,
+		Feedback: []string{strings.Repeat("review context line ", 1800)},
+	}
+	if _, err := m.Turn(context.Background(), midTurn); err != nil {
+		t.Fatalf("expected ~40KB prompt (~11K tokens) to fit 32K token context, got %v", err)
+	}
+
+	// 2) An oversized ~95 KB payload (> 28K estimated tokens) must still reject with ErrAgentContextLimit.
+	hugeTurn := planning.AgentTurn{
+		Role:     planning.Reviewer,
+		Feedback: []string{strings.Repeat("oversized context payload ", 3800)},
+	}
+	if _, err := m.Turn(context.Background(), hugeTurn); !errors.Is(err, planning.ErrAgentContextLimit) {
+		t.Fatalf("expected oversized token budget rejection (ErrAgentContextLimit), got %v", err)
+	}
+
+	// 3) If Ollama reports prompt_eval_count approaching num_ctx, reject to prevent silent truncation.
+	promptEvalCount = 32720
+	if _, err := m.Turn(context.Background(), planning.AgentTurn{Role: planning.Reviewer}); !errors.Is(err, planning.ErrAgentContextLimit) || !strings.Contains(err.Error(), "approached context ceiling") {
+		t.Fatalf("expected silent-truncation guard when prompt_eval_count approaches num_ctx, got %v", err)
+	}
+}
+
+func TestOllamaTokenRatioCalibrationOnlyDecreases(t *testing.T) {
+	m := &OllamaAgent{contextSize: 32768, maxOutput: 4096, bytesPerToken: defaultBytesPerToken}
+	// A cached-prefix report (few tokens for many bytes) must not loosen the budget.
+	m.observeTokenRatio(90000, 9000)
+	if got := m.effectiveBytesPerToken(); got != defaultBytesPerToken {
+		t.Fatalf("ratio must not rise above default, got %.3f", got)
+	}
+	// A dense prompt tightens the budget.
+	m.observeTokenRatio(20000, 10000)
+	if got := m.effectiveBytesPerToken(); got < 1.79 || got > 1.81 {
+		t.Fatalf("expected 2.0*0.9 clamped to 1.8, got %.3f", got)
+	}
+	// A later sparse prompt does not loosen it again.
+	m.observeTokenRatio(30000, 10000)
+	if got := m.effectiveBytesPerToken(); got < 1.79 || got > 1.81 {
+		t.Fatalf("calibration must be monotonic non-increasing, got %.3f", got)
+	}
+	// Tiny prompts are ignored.
+	fresh := &OllamaAgent{bytesPerToken: defaultBytesPerToken}
+	fresh.observeTokenRatio(100, 50)
+	if fresh.effectiveBytesPerToken() != defaultBytesPerToken {
+		t.Fatal("prompts under 256 tokens must not calibrate")
 	}
 }

@@ -132,7 +132,11 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	}
 	revision := strings.TrimSpace(request.Revision)
 	if revision == "" {
-		revision = "unspecified"
+		if detected := ingest.DetectGitRevision(inventory.Root); detected != "" {
+			revision = detected
+		} else {
+			revision = "unspecified"
+		}
 	}
 	warnings := make([]domain.Warning, 0, len(inventory.Warnings)+len(indexWarnings)+len(retrievalWarnings))
 	for _, warning := range inventory.Warnings {

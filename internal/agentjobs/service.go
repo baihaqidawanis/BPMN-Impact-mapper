@@ -63,12 +63,16 @@ type Service struct {
 	Base          context.Context
 	Timeout       time.Duration
 	LogError      func(error)
-	mu            sync.Mutex
-	active        bool
-	activeID      string
-	cancel        context.CancelFunc
-	wg            sync.WaitGroup
-	views         map[string]View
+	// MapperBuild and DetectRevision are injected by the server entry point so
+	// this core package stays free of filesystem/VCS I/O.
+	MapperBuild    planning.MapperBuild
+	DetectRevision func(repo string) string
+	mu             sync.Mutex
+	active         bool
+	activeID       string
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
+	views          map[string]View
 }
 
 func (s *Service) Check(ctx context.Context) error {
@@ -243,6 +247,11 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		fail("FAILED", "Local model unavailable. Check VPN, SSH tunnel, model name and model metadata.")
 		return
 	}
+	detected := ""
+	if s.DetectRevision != nil {
+		detected = s.DetectRevision(repo)
+	}
+	clock.provenance = planning.BuildRunProvenance(s.MapperBuild, detected, bundle, v.Mode, s.Model)
 	v.Status = "RUNNING"
 	v.Message = "Agent session running."
 	s.put(v)
@@ -259,6 +268,9 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light"}).Run(ctx, v.SessionID, bundle)
 	}
 	if session.ID != "" {
+		if session.Provenance == nil {
+			session.Provenance = clock.provenance
+		}
 		warnings := v.SourceWarnings
 		v = viewSession(session)
 		v.SourceWarnings = warnings
@@ -302,6 +314,12 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		v.Message = "No validated plan can be exported from this session."
 		s.put(v)
 		return
+	}
+	if plan.Provenance == nil {
+		plan.Provenance = clock.provenance
+		if planID, idErr := planning.ComputePlanID(plan); idErr == nil {
+			plan.PlanID = planID
+		}
 	}
 	if err := s.Plans.Save(ctx, plan); err != nil {
 		if s.LogError != nil {

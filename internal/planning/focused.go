@@ -30,6 +30,13 @@ type SchemaFactCatalog interface {
 	SchemaFacts() []SchemaFact
 }
 
+// ProductionCallerCatalog is optionally implemented by SourceTools to answer
+// static in-memory call-graph queries: whether a file (or specific symbol) has
+// at least one non-test production caller in the approved snapshot.
+type ProductionCallerCatalog interface {
+	HasProductionCaller(file, symbol string) bool
+}
+
 // FocusedEngine reviews every change with bounded seed input per model session,
 // then assembles one evidence-bound plan. It never scans the full source corpus.
 type FocusedEngine struct {
@@ -259,6 +266,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 			s.Turns += child.Turns
 			s.Tools += child.Tools
 			s.Revisions += child.Revisions
+			for _, target := range child.ProductionCalledTargets {
+				s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, target)
+			}
 			for _, o := range child.Observations {
 				o.Request.ChangeIndex = i
 				s.Observations = append(s.Observations, o)

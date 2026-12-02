@@ -258,11 +258,11 @@ func TestMigrationPrerequisiteFlagsMissingForwardMigrationForNewStatus(t *testin
 		ElementID:  "ZeroCheck",
 		Candidates: []Candidate{
 			{
-				File: "backend/migrations/000006_finance.down.sql",
+				File:     "backend/migrations/000006_finance.down.sql",
 				Evidence: []EvidenceItem{{ID: "down-1", Type: "SOURCE_TOOL", Excerpt: "status TEXT NOT NULL CHECK(status IN('DRAFT','POSTED','VOID'))"}},
 			},
 			{
-				File: "backend/migrations/000006_finance.up.sql",
+				File:     "backend/migrations/000006_finance.up.sql",
 				Evidence: []EvidenceItem{{ID: "fin-1", Type: "SOURCE_TOOL", Excerpt: "ALTER TABLE sales_orders ADD CONSTRAINT sales_orders_status_check CHECK(status IN('DRAFT','SUBMITTED','APPROVED')); CREATE TABLE supplier_invoices (status TEXT NOT NULL CHECK(status IN('POSTED','PAID','VOID')));"}},
 			},
 		},

@@ -389,8 +389,8 @@ func TestPartitionedPlannerRetainsCompanionRelatedProposals(t *testing.T) {
 	b := agentBundle()
 	verified, _ := goodReply(AgentTurn{Role: Analyst, Bundle: b})
 	companion := []ProposalContract{{
-		ChangeType: domain.AddGateway,
-		ElementID:  "ZeroDeltaDecision",
+		ChangeType:     domain.AddGateway,
+		ElementID:      "ZeroDeltaDecision",
 		File:           "backend/migrations/000005_operations.up.sql",
 		Action:         domain.ActionNoAction,
 		TargetBehavior: "Historical migration restricts status via CHECK; add forward migration.",

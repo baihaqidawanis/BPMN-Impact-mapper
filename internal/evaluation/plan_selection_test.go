@@ -1,6 +1,8 @@
 package evaluation_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
@@ -98,5 +100,60 @@ func TestEvaluateNormalizesDuplicateWindowsAndDotSlashPaths(t *testing.T) {
 	}
 	if res.Metrics.PredictedUniqueFiles != 1 || res.Metrics.FilePrecision != 1 || res.Metrics.FileRecall != 1 {
 		t.Fatalf("expected normalized deduplication to match 1/1, got %+v", res.Metrics)
+	}
+}
+
+func TestEvaluatePlanSelectionWholePlanCapturesExtraElementsAndDeduplicates(t *testing.T) {
+	truth := evaluation.GroundTruth{
+		Version: "1",
+		Cases: []evaluation.Case{
+			{
+				ChangeType: domain.AddTask,
+				ElementID:  "MainTask",
+				Expected: []evaluation.ExpectedImpact{
+					{File: "frontend/panel.tsx", Action: domain.ActionModify},
+				},
+			},
+		},
+	}
+	// MainTask picks panel.tsx (per-case = 100%), repeated across 3 tasks (counted once),
+	// while an unlabeled supporting flow adds store.go (counted as FP in WholePlan),
+	// and openapi.yaml is VERIFY (excluded from edits).
+	planJSON := []byte(`{
+		"plans": [
+			{"change_type": "ADD_TASK", "element_id": "MainTask", "file": "frontend/panel.tsx", "action": "MODIFY"},
+			{"change_type": "MODIFY_SEQUENCE_FLOW", "element_id": "FlowA", "file": "frontend/panel.tsx", "action": "MODIFY"},
+			{"change_type": "ADD_GATEWAY", "element_id": "GwA", "file": "frontend\\panel.tsx", "action": "MODIFY"},
+			{"change_type": "MODIFY_SEQUENCE_FLOW", "element_id": "FlowB", "file": "backend/store.go", "action": "MODIFY"},
+			{"change_type": "MODIFY_TASK_LABEL", "element_id": "LabelA", "file": "api/openapi.yaml", "action": "VERIFY"}
+		]
+	}`)
+
+	report, err := evaluation.EvaluateChangePlanJSON(planJSON, truth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Per-case MainTask is still 100%.
+	if report.MacroPrecision != 1 || report.MacroRecall != 1 || report.MacroF1 != 1 {
+		t.Fatalf("expected per-case macro P/R/F1 = 1, got %+v", report)
+	}
+	// WholePlan includes backend/store.go from FlowB: TP=1, FP=1, FN=0 -> P=0.5, R=1, F1=0.6667.
+	wp := report.WholePlan
+	if wp.TruePositives != 1 || wp.FalsePositives != 1 || wp.FalseNegatives != 0 {
+		t.Fatalf("unexpected whole-plan counts: %+v", wp)
+	}
+	if wp.Precision != 0.5 || wp.Recall != 1 || wp.F1 != 0.6667 || !wp.MandatoryFound {
+		t.Fatalf("expected whole-plan P=0.5 R=1 F1=0.6667, got %+v", wp)
+	}
+	if !reflect.DeepEqual(wp.TruePositiveFiles, []string{"frontend/panel.tsx"}) ||
+		!reflect.DeepEqual(wp.FalsePositiveFiles, []string{"backend/store.go"}) ||
+		len(wp.FalseNegativeFiles) != 0 ||
+		!reflect.DeepEqual(wp.ExcludedNonEdit, []string{"api/openapi.yaml"}) {
+		t.Fatalf("unexpected whole-plan file sets: %+v", wp)
+	}
+	md := string(evaluation.FormatPlanSelectionMarkdown(report))
+	if !strings.Contains(md, "`frontend/panel.tsx`") || !strings.Contains(md, "`backend/store.go`") || !strings.Contains(md, "0.6667") ||
+		!strings.Contains(md, "## Whole-plan unique file selection") || !strings.Contains(md, "## Per-change file selection") || !strings.Contains(md, "`MainTask`") {
+		t.Fatalf("unexpected markdown output:\n%s", md)
 	}
 }

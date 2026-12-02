@@ -13,6 +13,7 @@ type timedCheckpoints struct {
 	start          time.Time
 	previousMillis *int64
 	changeIndex    *int
+	provenance     *planning.RunProvenance
 }
 
 func (c timedCheckpoints) elapsed() *int64 {
@@ -27,6 +28,9 @@ func (c timedCheckpoints) Save(ctx context.Context, session planning.AgentSessio
 	if session.ID == c.id {
 		session.ActiveMillis = c.elapsed()
 		session.ChangeIndex = c.changeIndex
+		if session.Provenance == nil {
+			session.Provenance = c.provenance
+		}
 	}
 	return c.AgentSessionStore.Save(ctx, session)
 }

@@ -1,6 +1,12 @@
 package planning
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+)
 
 func TestLightFileRoleMultiLanguage(t *testing.T) {
 	cases := []struct {
@@ -54,5 +60,205 @@ func TestSeedCandidatesFallsBackWhenNoNonDomainBackendExists(t *testing.T) {
 	nfcInitial, _ := eng.seedCandidatesWithContext(fixtureCrossRequestNFCProcessContext(), domainOnly)
 	if len(nfcInitial) != 2 || nfcInitial[0].File != "backend/internal/orders/domain/order.go" {
 		t.Fatalf("expected NFC seeding to fall back to generic selector when only /domain/ backend exists, got %#v", nfcInitial)
+	}
+}
+
+type fakeCallerTools struct {
+	called map[string]bool
+}
+
+func (f fakeCallerTools) Identity() string { return "fake-caller-tools" }
+func (f fakeCallerTools) Execute(context.Context, ToolRequest) (ToolResult, error) {
+	return ToolResult{}, nil
+}
+func (f fakeCallerTools) HasProductionCaller(file, symbol string) bool {
+	return f.called[file+"#"+symbol] || f.called[file]
+}
+
+func TestCallGraphDomainSelectionSupportsRichDomainAndStoreOwned(t *testing.T) {
+	nfcPC := fixtureCrossRequestNFCProcessContext()
+	swPC := fixtureServerSwitchProcessContext()
+	mixedCands := []Candidate{
+		{File: "backend/internal/orders/adapter/postgres/store.go", Symbol: "Store.TransitionOrder", Layer: "adapter"},
+		{File: "backend/internal/orders/domain/order.go", Symbol: "Order.LockRoute", Layer: "domain"},
+		{File: "backend/internal/orders/domain/order_test.go", Layer: "test"},
+		{File: "backend/test/integration/operations_test.go", Layer: "test"},
+		{File: "backend/migrations/000005_orders.up.sql", Layer: "migration"},
+	}
+
+	// 1) Store-owned repo (0 production callers into /domain/): skips /domain/ and rejects uncalled /domain/ MODIFY.
+	storeOwnedTools := fakeCallerTools{called: map[string]bool{}}
+	storeEng := FocusedEngine{UltraLight: true, Tools: storeOwnedTools}
+	nfcStoreSeeds, _ := storeEng.seedCandidatesWithContext(nfcPC, mixedCands)
+	if len(nfcStoreSeeds) != 3 || nfcStoreSeeds[0].File != "backend/internal/orders/adapter/postgres/store.go" ||
+		nfcStoreSeeds[1].File != "backend/test/integration/operations_test.go" ||
+		nfcStoreSeeds[2].File != "backend/migrations/000005_orders.up.sql" {
+		t.Fatalf("store-owned NFC should skip uncalled /domain/, got %#v", nfcStoreSeeds)
+	}
+	swStoreSeeds, _ := storeEng.seedCandidatesWithContext(swPC, mixedCands)
+	if len(swStoreSeeds) != 2 || swStoreSeeds[0].File != "backend/internal/orders/adapter/postgres/store.go" ||
+		swStoreSeeds[1].File != "backend/test/integration/operations_test.go" {
+		t.Fatalf("store-owned Switch should skip uncalled /domain/, got %#v", swStoreSeeds)
+	}
+	domPlan := FilePlan{
+		File:            "backend/internal/orders/domain/order.go",
+		Symbol:          "Order.LockRoute",
+		Layer:           "domain",
+		Action:          domain.ActionModify,
+		ProposedChanges: []string{"Enforce locked route rule."},
+	}
+	if err := validatePlanScopeWithTools(nfcPC, mixedCands[1], domPlan, storeOwnedTools); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected uncalled /domain/ MODIFY rejection on NFC, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(swPC, mixedCands[1], domPlan, storeOwnedTools); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected uncalled /domain/ MODIFY rejection on Switch, got %v", err)
+	}
+
+	// 2) Rich Domain Model / DDD repo (production caller into domain/order.go): seeds BOTH store.go and domain/order.go, and allows MODIFY.
+	dddTools := fakeCallerTools{called: map[string]bool{"backend/internal/orders/domain/order.go#Order.LockRoute": true}}
+	dddEng := FocusedEngine{UltraLight: true, Tools: dddTools}
+	nfcDDDSeeds, _ := dddEng.seedCandidatesWithContext(nfcPC, mixedCands)
+	hasStore, hasDomain, hasDomTest, hasMig := false, false, false, false
+	for _, s := range nfcDDDSeeds {
+		switch s.File {
+		case "backend/internal/orders/adapter/postgres/store.go":
+			hasStore = true
+		case "backend/internal/orders/domain/order.go":
+			hasDomain = true
+		case "backend/internal/orders/domain/order_test.go":
+			hasDomTest = true
+		case "backend/migrations/000005_orders.up.sql":
+			hasMig = true
+		}
+	}
+	if !hasStore || !hasDomain || !hasDomTest || !hasMig {
+		t.Fatalf("Rich Domain NFC should seed store + called domain + domain test + migration, got %#v", nfcDDDSeeds)
+	}
+	swDDDSeeds, _ := dddEng.seedCandidatesWithContext(swPC, mixedCands)
+	swHasStore, swHasDomain := false, false
+	for _, s := range swDDDSeeds {
+		if s.File == "backend/internal/orders/adapter/postgres/store.go" {
+			swHasStore = true
+		}
+		if s.File == "backend/internal/orders/domain/order.go" {
+			swHasDomain = true
+		}
+	}
+	if !swHasStore || !swHasDomain {
+		t.Fatalf("Rich Domain Switch should seed both store and called domain, got %#v", swDDDSeeds)
+	}
+	if err := validatePlanScopeWithTools(nfcPC, mixedCands[1], domPlan, dddTools); err != nil {
+		t.Fatalf("expected production-called /domain/ MODIFY to pass on Rich Domain NFC, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(swPC, mixedCands[1], domPlan, dddTools); err != nil {
+		t.Fatalf("expected production-called /domain/ MODIFY to pass on Rich Domain Switch, got %v", err)
+	}
+}
+
+func TestCallGraphEvidenceStrictnessReloadParityAndReversedSwitchRanking(t *testing.T) {
+	nfcPC := fixtureCrossRequestNFCProcessContext()
+	swPC := fixtureServerSwitchProcessContext()
+
+	// Priority 1: empty-location CALLED_BY and IMPLEMENTS_INTERFACE alone do NOT prove
+	// a production call (rejected in scope validation), but are retained in reserve for inspection.
+	weakIfaceCand := Candidate{
+		File:     "backend/internal/orders/domain/order.go",
+		Symbol:   "Order.LockRoute",
+		Layer:    "domain",
+		Evidence: []EvidenceItem{{ID: "e1", Type: "IMPLEMENTS_INTERFACE", Location: "backend/internal/orders/domain/order.go:10"}},
+	}
+	emptyLocCand := Candidate{
+		File:     "backend/internal/orders/domain/order.go",
+		Symbol:   "Order.LockRoute",
+		Layer:    "domain",
+		Evidence: []EvidenceItem{{ID: "e2", Type: "CALLED_BY", Location: ""}},
+	}
+	provenCallerCand := Candidate{
+		File:     "backend/internal/orders/domain/order.go",
+		Symbol:   "Order.LockRoute",
+		Layer:    "domain",
+		Evidence: []EvidenceItem{{ID: "e3", Type: "CALLED_BY", Location: "backend/internal/orders/application/service.go:42"}},
+	}
+	domPlan := FilePlan{
+		File:            "backend/internal/orders/domain/order.go",
+		Symbol:          "Order.LockRoute",
+		Layer:           "domain",
+		Action:          domain.ActionModify,
+		ProposedChanges: []string{"Enforce locked route."},
+	}
+	if err := validatePlanScopeWithTools(nfcPC, weakIfaceCand, domPlan, nil); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("IMPLEMENTS_INTERFACE alone must NOT prove production call, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(nfcPC, emptyLocCand, domPlan, nil); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("empty-location CALLED_BY must NOT prove production call, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(nfcPC, provenCallerCand, domPlan, nil); err != nil {
+		t.Fatalf("external non-test CALLED_BY location should pass, got %v", err)
+	}
+	engNoCatalog := FocusedEngine{UltraLight: true}
+	_, nfcReserve := engNoCatalog.seedCandidatesWithContext(nfcPC, []Candidate{
+		{File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter"},
+		weakIfaceCand,
+	})
+	if len(nfcReserve) != 1 || nfcReserve[0].File != weakIfaceCand.File {
+		t.Fatalf("expected IMPLEMENTS_INTERFACE domain candidate in reserve for inspection, got %#v", nfcReserve)
+	}
+
+	// Priority 2: reload parity with TWO methods in the SAME file (only one called in production).
+	sameFileTools := fakeCallerTools{called: map[string]bool{
+		"backend/internal/orders/domain/order.go#Order.Approve": true,
+	}}
+	calledMethodCand := Candidate{File: "backend/internal/orders/domain/order.go", Symbol: "Order.Approve", Layer: "domain", SuggestedAction: domain.ActionModify, Evidence: []EvidenceItem{{ID: "ev1", Type: "TEXT", Location: "backend/internal/orders/domain/order.go:10", Excerpt: "Approve"}}}
+	uncalledMethodCand := Candidate{File: "backend/internal/orders/domain/order.go", Symbol: "Order.UnusedHelper", Layer: "domain", SuggestedAction: domain.ActionModify, Evidence: []EvidenceItem{{ID: "ev2", Type: "TEXT", Location: "backend/internal/orders/domain/order.go:30", Excerpt: "UnusedHelper"}}}
+	calledPlan := FilePlan{ChangeType: domain.AddTask, ElementID: "T1", File: calledMethodCand.File, Symbol: calledMethodCand.Symbol, Layer: "domain", Action: domain.ActionModify, Summary: "Update Order.Approve", ProposedChanges: []string{"Check locked route in Order.Approve."}, Steps: []string{"Update Order.Approve."}, AcceptanceChecks: []string{"Approved when role matches."}, EvidenceIDs: []string{"ev1"}}
+	uncalledPlan := FilePlan{ChangeType: domain.AddTask, ElementID: "T1", File: uncalledMethodCand.File, Symbol: uncalledMethodCand.Symbol, Layer: "domain", Action: domain.ActionModify, Summary: "Update Order.UnusedHelper", ProposedChanges: []string{"Check locked route in Order.UnusedHelper."}, Steps: []string{"Update Order.UnusedHelper."}, AcceptanceChecks: []string{"Helper runs."}, EvidenceIDs: []string{"ev2"}}
+
+	// Before reload (using live ProductionCallerCatalog): Approve passes, UnusedHelper rejected.
+	if err := validatePlanScopeWithTools(swPC, calledMethodCand, calledPlan, sameFileTools); err != nil {
+		t.Fatalf("before reload: expected called Order.Approve to pass, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(swPC, uncalledMethodCand, uncalledPlan, sameFileTools); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("before reload: expected uncalled Order.UnusedHelper to be rejected, got %v", err)
+	}
+
+	// After reload (using persisted sessionCallerCatalog with file+symbol): exact same decision!
+	reloadedCatalog := sessionCallerCatalog{
+		targets: []CalledTarget{{File: "backend/internal/orders/domain/order.go", Symbol: "Order.Approve"}},
+	}
+	if err := validatePlanScopeWithTools(swPC, calledMethodCand, calledPlan, reloadedCatalog); err != nil {
+		t.Fatalf("after reload: expected called Order.Approve to pass, got %v", err)
+	}
+	if err := validatePlanScopeWithTools(swPC, uncalledMethodCand, uncalledPlan, reloadedCatalog); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("after reload: expected uncalled Order.UnusedHelper in same file to stay rejected, got %v", err)
+	}
+
+	// Priority 3: Switch seeding selects domain test regardless of ranking order (above vs below implementation).
+	dddEng := FocusedEngine{UltraLight: true, Tools: sameFileTools}
+	orderTestBelow := []Candidate{
+		{File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter"},
+		calledMethodCand,
+		{File: "backend/internal/orders/domain/order_test.go", Layer: "test"},
+		{File: "backend/test/integration/operations_test.go", Layer: "test"},
+	}
+	orderTestAbove := []Candidate{
+		{File: "backend/internal/orders/domain/order_test.go", Layer: "test"},
+		{File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter"},
+		calledMethodCand,
+		{File: "backend/test/integration/operations_test.go", Layer: "test"},
+	}
+	for name, cands := range map[string][]Candidate{"test_below": orderTestBelow, "test_above": orderTestAbove} {
+		seeds, _ := dddEng.seedCandidatesWithContext(swPC, cands)
+		gotDom, gotDomTest := false, false
+		for _, s := range seeds {
+			if s.File == "backend/internal/orders/domain/order.go" {
+				gotDom = true
+			}
+			if s.File == "backend/internal/orders/domain/order_test.go" {
+				gotDomTest = true
+			}
+		}
+		if !gotDom || !gotDomTest {
+			t.Fatalf("%s: expected both domain/order.go and domain/order_test.go in Switch seeds, got %#v", name, seeds)
+		}
 	}
 }

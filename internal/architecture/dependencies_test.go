@@ -26,7 +26,7 @@ func TestInnerPackagesDoNotDependOnOuterAdapters(t *testing.T) {
 		"reportstore": {"domain": true},
 		"llm":         {"domain": true, "planning": true},
 		"agenttools":  {"domain": true, "index": true, "ingest": true, "planning": true, "retrieval": true, "textutil": true},
-		"filestore":   {"bpmn": true, "bpmnlib": true, "domain": true, "planning": true, "planstore": true, "report": true, "reportstore": true},
+		"filestore":   {"bpmn": true, "bpmnlib": true, "bpmnver": true, "domain": true, "planning": true, "planstore": true, "report": true, "reportstore": true},
 	}
 	for packageName, allowedInternal := range allowed {
 		files, err := filepath.Glob(filepath.Join("..", packageName, "*.go"))

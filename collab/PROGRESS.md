@@ -4,6 +4,132 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 2 Desember 2026 · Claude · Audit + perbaikan Hari 1, suite hijau, siap regresi live
+
+Audit `git diff` Hari 1 Gemini. Arah token budget, seed, `RunProvenance`, dan `eval-plan` dual-unit benar. Klaim "tes lulus" sebelumnya tidak berlaku untuk `go test ./...`. Perbaikan Claude:
+
+1. **Arsitektur.** `planning` tidak lagi mengimpor `ingest`. `BuildRunProvenance(build MapperBuild, detectedRevision, …)` murni tanpa I/O. `cmd/bpmn-impact-mapper-server/main.go` mengisi `agentjobs.Service.MapperBuild` dan `DetectRevision = ingest.DetectGitRevision`. Tes deteksi git dipindah ke `internal/ingest/git_test.go` (+ kasus `ref: ..`).
+2. **`mapper_dirty` tri-state.** `go run` dan `go test` tidak menanam `vcs.*` (diuji di repo coba; hanya `go build` yang menanam). Field menjadi string `true|false|unknown` dan selalu diserialisasi, ditambah `mapper_build_source` (`go-build-vcs|git-head-fallback|unidentified`). Fallback `.git/HEAD` selalu `unknown`. Server mencatat `mapper build commit=… dirty=… source=…` saat start. **Run evaluasi wajib memakai binary `go build`.**
+3. **Kalibrasi token.** `formatBytes` (JSON schema, bukan token prompt) dikeluarkan dari rasio observasi. Rasio hanya boleh turun dan tidak pernah melewati default 2,8 B/token, karena `prompt_eval_count` bisa lebih kecil saat Ollama memakai cache prefix. Batas atas 3,6 dihapus. Tes `TestOllamaTokenRatioCalibrationOnlyDecreases`.
+4. **Warisan HEAD `771f72f`.** `TestInnerPackagesDoNotDependOnOuterAdapters` sudah gagal di build freeze sebelumnya (`filestore → bpmnver`). `bpmnver` hanya bergantung pada `bpmn`, jadi didaftarkan di allowlist `filestore`.
+
+Efek samping yang perlu dicatat di Bab III/METHODOLOGY: revisi git Simple-ERP sekarang masuk `inputFingerprint` ([analyzer.go](../internal/app/analyzer.go)). Analisis lama (`unspecified`) tidak cocok fingerprint-nya dengan analisis baru, dan commit docs di Simple-ERP ikut mengubah fingerprint. Saat audit, Simple-ERP HEAD `c934497`, backend bersih, `docs/bpm-haqi` dirty (bukan dari Mapper). `PlanningContractDigest` hanya meng-hash instruksi dan versi protokol, sedangkan perubahan kode guard dibedakan oleh `mapper_commit` + `mapper_dirty`.
+
+Verifikasi: `gofmt -l internal cmd` kosong. `go vet` paket terdampak bersih. **`go test ./...` seluruh paket PASS.** `eval-plan` pada `2a4839c5` dan `fce36fd1`: whole-plan TP 2/FP 0/FN 0, per-change macro R 0,50.
+
+Catatan: TEAMWORK menulis default embedder MiniLM, tetapi perintah dev di TEAMWORK masih men-set `BPMN_IMPACT_SEMANTIC_MODEL=intfloat/multilingual-e5-small`. Untuk regresi yang setara dengan Bab IV, jangan set variabel itu, atau catat embedder yang dipakai.
+
+**Langkah berikutnya:** build `go build -o bin/mapper-server.exe ./cmd/bpmn-impact-mapper-server` dari commit bersih, run regresi Switch dan NFC L3 dengan `--agent-seed 42`, cek `provenance.mapper_dirty == "false"` di ekspor, hitung `CONTEXT_LIMIT` Reviewer, `eval-plan`, lalu skor rubrik. Setelah itu Hari 2 (grounding skema DDL, konsolidasi per file).
+
+### 2 Desember 2026 · Implementasi Hari 1 selesai (Gemini/Antigravity) — Siap Validasi & Audit Claude
+
+Seluruh item **Hari 1** dari rencana kolaborasi dengan Claude (ditambah patch *call-graph* `/domain/` + 3 perbaikan evaluator offline sebelumnya) telah selesai diimplementasikan di *working tree* lokal, diformat penuh dengan `gofmt`, dan lulus `go vet` + `go test` di seluruh paket terkait. Belum di-*commit* agar Claude dapat meninjau `git diff` secara langsung sebelum disepakati lanjut ke regresi atau *Hari 2*.
+
+#### Daftar perubahan yang siap divalidasi Claude:
+
+1. **Perbaikan #1 Claude — Anggaran Konteks Berbasis Token & Guard Pemotongan Input** ([internal/llm/ollama_agent.go](../internal/llm/ollama_agent.go), [internal/llm/ollama_agent_test.go](../internal/llm/ollama_agent_test.go))
+   - Menghapus perbandingan langsung `len(input)` (byte) terhadap `m.contextSize` (token) yang sebelumnya membatasi prompt 32K token di ~28 KB (~7.500 token) dan membuat Reviewer hampir selalu berakhir `CONTEXT_LIMIT`.
+   - Menggantinya dengan estimasi token konservatif berbasis rasio `bytesPerToken` (awal `2,8` B/token, dikalibrasi dinamis secara *downward-immediate / EMA* dengan margin keamanan 10% dari `prompt_eval_count` aktual Ollama, di-*clamp* pada `[1,8, 3,6]`), serta menaikkan batas ukuran payload HTTP `request()` proporsional terhadap `m.contextSize`.
+   - Menambahkan **post-response truncation guard**: apabila `prompt_eval_count` mendekati `num_ctx` (`> contextSize - maxOutput - 64` atau `>= contextSize - 64`), respons ditolak sebagai `ErrAgentContextLimit` sehingga pemotongan input diam-diam oleh Ollama tidak pernah diterima.
+   - Menetralkan contoh harfiah pola Skip (`all-zero bypass, opposing +delta/-delta`) pada `routingPlannerInstruction` di [internal/llm/agent_instructions.go](../internal/llm/agent_instructions.go).
+
+2. **Identitas Run (`RunProvenance`), Deteksi Git HEAD Otomatis, Seed Configurable, & Hash Kontrak Planning** ([internal/planning/provenance.go](../internal/planning/provenance.go), [internal/ingest/git.go](../internal/ingest/git.go), [internal/app/analyzer.go](../internal/app/analyzer.go), [internal/planning/model.go](../internal/planning/model.go), [internal/agentjobs/service.go](../internal/agentjobs/service.go), [internal/agentjobs/timing.go](../internal/agentjobs/timing.go), [cmd/bpmn-impact-mapper-server/main.go](../cmd/bpmn-impact-mapper-server/main.go))
+   - Menambahkan `provenance` (`RunProvenance`) pada checkpoint `AgentSession` (`timedCheckpoints.Save`) dan ekspor `ChangePlan` JSON yang mencatat: `mapper_commit` & `mapper_dirty` (dari `runtime/debug.ReadBuildInfo()` + fallback `.git/HEAD`), `repository_revision` (membaca `.git/HEAD` + loose/packed refs dari repo target seperti `C:\Simple-ERP` tanpa subprocess eksternal, menggantikan `"unspecified"` bahkan pada analisis lama tanpa merusak `ContextID`), `planning_protocol`, `review_mode`, `model_digest`, `seed`, serta **`active_detectors`** (`skip_zero_bypass`, `redo_client_retry`, `switch_server_commit`, `switch_http_boundary`, `nfc_stored_route`, atau `[]`). Hash `PlanID` (`ComputePlanID` & `ArchivedPlanID`) terverifikasi 100% konsisten saat penyimpanan ke `filestore.PlanStore` maupun saat *reload* pasca *server restart* (dan tetap kompatibel mundur untuk arsip lama dengan `provenance == nil`).
+   - Menambahkan `PlanningContractDigest()` ke dalam perhitungan `PromptVersion` (`OllamaAgent.Identity()`), sehingga perubahan kontrak kode `internal/planning` otomatis mengubah `prompt_version`.
+   - Menambahkan dukungan `Seed *int` pada `OllamaAgentConfig`, `agentjobs.Settings`, dan flag `--agent-seed` di server (`-1` default profil; `>= 0` override eksplisit mis. `42`, `43`, `44` yang menghasilkan `PromptVersion` berbeda).
+
+3. **Evaluator Offline Dual-Unit (`Whole-Plan` + `Per-Change`) & Perbaikan Metrik** ([internal/evaluation/plan_selection.go](../internal/evaluation/plan_selection.go), [internal/evaluation/evaluation.go](../internal/evaluation/evaluation.go), [internal/evaluation/io.go](../internal/evaluation/io.go), [cmd/eval-plan/main.go](../cmd/eval-plan/main.go))
+   - `cmd/eval-plan` dan `FormatPlanSelectionMarkdown` kini menampilkan **kedua unit metrik berdampingan**: **Whole-plan unique file selection** (gabungan unik per skenario sesuai Bab III, lengkap dengan daftar file TP/FP/FN/Excluded) **dan** **Per-change file selection** (tabel diagnostik per elemen berlabel sesuai `docs/METHODOLOGY.md`).
+   - Elemen kontrol negatif yang hilang dari hasil diff (`!exists`) kini dipisahkan ke `MissingNegativeControls` / `DetectedInDiff: false` tanpa mendapat kredit `CorrectAbstentions`.
+   - `ModuleAccuracy` dan `LayerAccuracy` kini hanya dihitung pada pasangan berlabel (`ModuleEvaluated`, `LayerEvaluated`, menampilkan `N/A (0)` di Markdown bila kosong).
+
+4. **Seleksi `/domain/` Berbasis Relasi Pemanggilan AST + Paritas Reload + Fix UTF-8 Checkpoint** ([internal/planning/plan_scope.go](../internal/planning/plan_scope.go), [internal/planning/focused_light.go](../internal/planning/focused_light.go), [internal/agenttools/source.go](../internal/agenttools/source.go), [internal/planning/agents.go](../internal/planning/agents.go))
+   - Kandidat `/domain/` pada Switch/NFC dievaluasi melalui `ProductionCallerCatalog` (`Snapshot.HasProductionCaller`), menyimpan pasangan eksak `(file, symbol)` di `ProductionCalledTargets` untuk paritas validasi sebelum/sesudah reload, memisahkan bukti lemah (`IMPLEMENTS_INTERFACE` / `CALLED_BY` tanpa lokasi) ke `reserve`, melakukan *pre-scan* domain pada Switch sebelum memilih tes, dan memotong `modelOutputFeedback` berbasis `[]rune` agar tidak merusak checksum SHA-256 checkpoint.
+   - Dokumentasi embedder di [TEAMWORK.md](TEAMWORK.md) diselaraskan ke default `sentence-transformers/all-MiniLM-L6-v2` (dengan catatan override opsional `intfloat/multilingual-e5-small`).
+
+#### Hasil verifikasi teknis lokal:
+- `gofmt -l internal cmd` → **0 file** (`GOFMT_CLEAN_OK`).
+- `go vet` & `go test -p 1` pada `internal/ingest`, `internal/app`, `internal/planning`, `internal/llm`, `internal/agenttools`, `internal/agentjobs`, `internal/evaluation`, `internal/filestore`, `internal/api`, `cmd/bpmn-impact-mapper-server`, `cmd/eval-plan` → **seluruhnya PASS**.
+- **Langkah selanjutnya untuk validasi Claude:** periksa `git diff` atas perubahan Hari 1 di atas → putuskan apakah langsung uji regresi Switch & NFC (melihat rasio Reviewer `COMPLETE` dan hilangnya `CONTEXT_LIMIT` 7.500 token) atau lanjut ke **Hari 2** (*Grounding Skema DDL #2a–2b* & *Konsolidasi Per File #3*) sebelum regresi.
+
+### 2 Desember 2026 · Ringkasan chat untuk pindah ke Claude
+
+Baca [TEAMWORK.md](TEAMWORK.md) untuk tujuan TA dan peta kode. Alur utama membandingkan BPMN Before/After, mencari kandidat file lewat BM25, Semantic, dan Hybrid RRF, lalu menghasilkan proposal edit dengan Qwen lewat Analyst, Planner, dan Reviewer. `C:\Simple-ERP` adalah objek studi kasus yang dibaca. Naskah Typst ada di `C:\Buku-TA-Haqi`.
+
+**Posisi saat ini.** Kita sedang memeriksa regresi sebelum membekukan versi untuk Fase 3. `771f72f` adalah commit beku historis. Working tree saat handoff berisi perubahan Gemini pada seleksi kandidat berbasis relasi pemanggilan, evaluator offline, dan tes. Periksa `git status`, `git log`, serta diff sebelum mengaitkan hasil dengan sebuah build atau mengedit file yang sedang dikerjakan.
+
+| Regresi | Analisis | Plan terbaru | Pembanding | F1 seluruh plan terbaru | Skor Markdown awal |
+|---|---|---|---|---:|---|
+| Switch Review PR | `b02d7f26` | `2a4839c5` | `07cc64c5` | 100% (2/2) | Codex 72,5 / Claude 87,5 |
+| NFC L3 | `a4556fc7` | `fce36fd1` | `65aba8cf` | 100% (2/2) | Codex 70 / Claude 72,5 |
+
+Ekspor terbaru ada di `C:\Users\dawan\Downloads`. Kedua run berstatus `NEEDS_REVIEW`. Metadata analisis tersimpan mencatat `all-MiniLM-L6-v2` dan revisi source `unspecified`. Build backend yang menghasilkan masing-masing plan belum terverifikasi. Simpan skor kedua penilai sebagai penilaian awal. Untuk Switch, rekonsiliasi predikat SQL produk, kontrak HTTP 403/409, dan tes reject manual. Untuk NFC, cek status setelah review gagal, pengecualian self-review, serta konfigurasi ambang. Detail NFC ada di bagian berikutnya.
+
+**Ground truth dan rubrik.** Buka `reference.json` dan `reference-notes.md` untuk [Switch](../experiments/simple-erp/poc-patterns/switch/) dan [NFC L3](../experiments/simple-erp/poc-patterns/non-free-choice/). Keduanya menunjuk `Store.TransitionRequest` dan `operations_test.go`. Gunakan acuan di luar input retrieval dan agent. Lihat [metodologi](../docs/METHODOLOGY.md#change-plan-markdown-rubric) untuk penilaian isi. Gunakan gabungan file edit unik sebagai metrik plan utama dan hasil per elemen BPMN untuk memeriksa keterlacakan. Untuk plan dengan prasyarat file baru, ikuti aturan metodologi yang menilainya pada rubrik.
+
+**Prioritas sebelum Fase 3.**
+
+1. Catat identitas run dalam manifest atau ekspor. Simpan commit Mapper, status working tree, revisi Simple-ERP, hash BPMN dan acuan, model, embedding, mode, dan parameter. Selaraskan tampilan evaluator, metodologi, serta Bab III–V.
+2. Pertimbangkan bukti skema yang ringkas dan relevan untuk Planner. Periksa apakah source untuk nama kolom, tipe, dan kontrak operasi sampai ke batch yang membuat usulan. Gunakan regresi pengembangan untuk menguji perubahan. Catatan batas konteks menjelaskan validasi yang belum tuntas. Penyebab selisih skor antar-run masih perlu diuji.
+3. Sebelum membuka kasus baru, bekukan build dan protokol. Arsipkan run pertama apa adanya. Redo Goods Receipt Create, Redo Adjustment Submit, dan Switch AP Payment sudah pernah dibuka dan dievaluasi. NFC L2 menguji granularitas karena berbagi aturan dan acuan dengan L3. Kandidat kasus baru yang dibahas mencakup Skip status master data, Redo koreksi baris faktur, Switch pemilihan master yang sudah ada, dan NFC pembatalan PO. Perlakukan daftar ini sebagai ide skenario sampai pasangan BPMN dan acuannya tersedia serta riwayat pemakaiannya sudah diperiksa.
+
+### 2 Desember 2026 · Review independen Claude untuk regresi NFC Level 3
+
+Pakai analisis `a4556fc7c9430eaa9089dbecc1ec7e7c`, plan `fce36fd1ae45060f2492a9accca824b9`, dan konteks agent `32976906d955f5b31181bad9cb07afc5`. Ini percobaan regresi pada skenario pengembangan dengan Qwen lokal `qwen3.5:35b-a3b-q4_K_M`. Periksa revisi dan konfigurasi run dari catatan eksekusi sebelum mengaitkan selisih hasil dengan patch. Build `771f72f` merupakan baseline historis.
+
+**Bahan review**
+
+- Ekspor lokal di `C:\Users\dawan\Downloads\`: `change-plan-fce36fd1ae45060f2492a9accca824b9.md`, `change-plan-fce36fd1ae45060f2492a9accca824b9.json`, dan `agent-context-e669877f708c3f8e63b0751d70abdfdc.json`.
+- BPMN [Before](../experiments/simple-erp/poc-patterns/non-free-choice/before.bpmn), [After](../experiments/simple-erp/poc-patterns/non-free-choice/after.bpmn), [ground truth JSON](../experiments/simple-erp/poc-patterns/non-free-choice/reference.json), dan [alasan ground truth berdasarkan source](../experiments/simple-erp/poc-patterns/non-free-choice/reference-notes.md). Hash dua BPMN dan dua file acuan lokal cocok dengan catatan referensi. Acuan masih perlu validasi penilai kedua.
+- Dua lokasi wajib ialah `backend/internal/purchasing/adapter/postgres/store.go` pada `Store.TransitionRequest` dan `backend/test/integration/operations_test.go` pada tingkat file. Baca handler, service, dan skema PostgreSQL di `C:\Simple-ERP` untuk memeriksa kontrak dan prasyarat. Nilai migrasi/konfigurasi yang diusulkan pada rubrik dan catat jika proposal akhirnya meminta edit file tambahan di luar acuan.
+
+**Cara penilaian**
+
+1. Kerjakan review tanpa melihat skor Codex di bagian terlipat. Trace BPMN Before/After, aturan bisnis pada catatan acuan, dan source terkait. Acuan dibuka saat evaluasi offline, di luar input Mapper dan Qwen.
+2. Dari root Mapper, jalankan perintah berikut. Evaluator membandingkan gabungan path unik untuk tindakan edit `ADD`, `MODIFY`, dan `REMOVE` pada seluruh dokumen. Laporkan TP, FP, FN, precision, recall, dan F1. `VERIFY` dan `NO_ACTION` merupakan asesmen source yang dikecualikan dari usulan edit. Periksa apakah daftar file edit yang tampil dalam Markdown juga sama.
+
+   ```powershell
+   go run ./cmd/eval-plan -plan 'C:\Users\dawan\Downloads\change-plan-fce36fd1ae45060f2492a9accca824b9.json' -truth 'experiments/simple-erp/poc-patterns/non-free-choice/reference.json'
+   ```
+
+3. Baca [rubrik Markdown](../docs/METHODOLOGY.md#change-plan-markdown-rubric). Nilai setiap kriteria dengan poin penuh, setengah, atau nol sesuai bukti. Cantumkan poin, baris Markdown dan rujukan source/acuan untuk setiap pengurangan yang penting. Catat kesalahan kritis secara eksplisit. Ambang internal 80/100 mensyaratkan bebas kesalahan kritis.
+4. Periksa apakah kondisi submit, review yang sah, dan review yang ditolak tetap konsisten di langkah dan tes. Cek juga ambang persis, rumus total dari kuantitas dan harga estimasi, perubahan ambang setelah submit, audit, pembatalan transaksi, data legacy, serta pengecualian self-review Super Admin yang tunduk pada rute. Setelah memberi skor sendiri, buka skor Codex dan rekonsiliasi per kriteria. Status `NEEDS_REVIEW` tetap dicatat sebagai status aplikasi.
+
+<details>
+<summary>Penilaian Codex untuk rekonsiliasi</summary>
+
+`eval-plan` memberi **P/R/F1 100%**, **TP 2, FP 0, FN 0**. Markdown menampilkan dua file yang sama. Skor isi **70/100**, dibanding **77,5/100** pada `65aba8cf`. Plan berstatus `NEEDS_REVIEW` dengan tujuh catatan batas konteks pada log JSON. Ekspor ini memberi bukti penilaian plan, tanpa eksekusi perubahan pada Simple-ERP.
+
+| Kriteria | Poin | Bukti pada Markdown |
+|---|---:|---|
+| Kondisi bisnis | 10/10 | Baris 69 dan 98–100 membandingkan jumlah kuantitas kali harga per baris dengan ambang dan memasukkan nilai persis pada ambang ke ESCALATED. Gunakan nama kolom `estimated_price` saat implementasi. |
+| Hasil cabang | 10/10 | Baris 49–53 dan 138–145 menjelaskan hasil submit dan review, termasuk reject sah dengan alasan tersimpan. |
+| Penegakan | 5/10 | Baris 68–71 dan 97–103 menempatkan operasi dalam transaksi yang tepat. Langkah tulis belum merinci keberhasilan audit submit bersama penyimpanan rute, status, dan versi. |
+| Perilaku lama | 5/10 | Baris 78 memblokir semua review oleh creator. Acuan mempertahankan pengecualian self-review Super Admin ketika rute mengizinkan. |
+| Perilaku saat ini | 5/10 | Baris 60 dan 88 menjelaskan bahwa rute belum dihitung atau disimpan. Baris 31 dan 120 menyederhanakan maker-checker serta melewatkan pengecualian yang ada di store. |
+| Pemilik implementasi | 10/10 | Baris 27–39 dan 116–128 menunjuk `Store.TransitionRequest` dan tes integrasi yang relevan. |
+| Prasyarat | 5/5 | Baris 20–23 dan 68–69 mencakup migrasi maju, rollback, kolom nullable untuk legacy, dan konfigurasi ambang. |
+| Pengujian keberhasilan | 10/10 | Baris 138–145 dan 171–173 menguji kedua rute, approve yang sah, reject dengan alasan, dan rute tetap setelah perubahan ambang. |
+| Pengujian kegagalan/regresi | 5/10 | Baris 129 memberi state awal salah dalam tes gagal review. Belum ada simulasi kegagalan baca/simpan, atau tes bahwa PR baru memakai ambang baru. |
+| Langkah implementasi | 5/10 | Baris 68–70 dan 96–103 sudah mengurutkan migrasi hingga penerapan guard. Sumber konfigurasi, nilai bawaan, serta nama migrasi masih perlu satu keputusan yang konsisten. |
+| Konsistensi | 0/5 | Baris 69 dan 99 mengusulkan default berbeda (10.000 dan 0). Baris 129 mengharapkan DRAFT setelah submit sukses, sedangkan baris 141 mengharapkan status tetap. State yang benar saat review gagal adalah SUBMITTED. |
+
+Temuan yang menghalangi pemakaian plan ialah ekspektasi SUBMITTED/DRAFT yang bertentangan dan larangan self-review yang ditulis terlalu luas. Catat bahwa kontradiksi state ada pada langkah tes. Plan tidak secara eksplisit memerintahkan store mengembalikan status ke DRAFT. Tidak ditemukan bukti bahwa patch seleksi domain menyebabkan selisih skor.
+
+</details>
+
+### 2 Desember 2026 · Mulai di sini untuk Claude
+
+Build Mapper yang dibekukan adalah `771f72f`. Tabel Fase 1/Fase 2B di bawah menyimpan hasil per run. Ketiga kasus sudah pernah diperiksa. Gunakan kasus baru untuk uji tertahan berikutnya. Pertahankan build ini sampai hasil percobaan pertama tersimpan.
+
+1. Baca [TEAMWORK.md](TEAMWORK.md) untuk batas penelitian dan peta paket, lalu [metodologi](../docs/METHODOLOGY.md) untuk unit evaluasi dan rubrik. Ikuti satu pasangan Before/After melalui parser, diff, ranking per perubahan, pembacaan source oleh agent, dan ekspor Markdown. Simple-ERP adalah objek baca. Acuan hanya dibuka saat evaluasi di luar aplikasi.
+2. Cocokkan ID analisis dan isi plan sebelum memilih acuan di `experiments/simple-erp/poc-patterns/`. Contoh nyata: ekspor `85bfca3c` tersimpan di folder `Redo-goods receipt`, tetapi isinya Switch AP Payment. Simpan ID analisis, ID plan, revisi Mapper dan revisi objek bersama hasil.
+3. Laporkan apakah file wajib masuk Top-K **per perubahan**, apakah agent benar-benar membacanya (log lookup), lalu hitung P/R/F1 **gabungan file MODIFY unik** dan nilai isi Markdown dengan rubrik. Tulis TP, FP, FN. File yang hanya diverifikasi tetap dapat berguna sebagai bukti. Untuk penilaian kedua, Claude membaca ekspor, acuan dan source sebelum melihat skor sebelumnya.
+4. Prioritas audit teknis berikutnya adalah memeriksa kapan pemilik implementasi hilang. Pada jalur NFC di `internal/planning/focused_light.go`, satu backend pilihan cukup untuk mengembalikan daftar tanpa cadangan. Uji pada kasus pengembangan yang pemilik aturannya berada di domain tetapi juga memiliki adapter persistence. Catat kandidat sebelum seleksi, kandidat terpilih dan lookup aktual sebelum mengusulkan perubahan.
+5. Untuk naskah, baca Bab III–V di repo buku. Hybrid pada `internal/wiring/wiring.go` mengaktifkan konteks proses dan penggabungan tingkat file. Perbandingan empat konfigurasi belum mengisolasi kontribusi masing-masing fitur. Penurunan satu skor antar-build belum mengukur variasi model; untuk itu perlu pengulangan pada build dan input tetap.
+
+Audit ini meninjau kode, catatan eksperimen, dan naskah. Tidak ada inference atau penilaian ulang. Tabel di bawah adalah riwayat, termasuk interpretasi pada saat percobaan.
+
 **1 Desember 2026 · Fase 2C — Pembekuan Sistem (*Frozen Build*) selesai pasca Fase 2A (Perbaikan Generik) & Fase 2B (Regression Testing 3/3) — Siap masuk Fase 3 (*New Held-out Testing* independen oleh GPT)!**
 - **Konfigurasi eksperimen dibekukan:**
   - Target repo: `C:\Simple-ERP` (HEAD `c934497`, *read-only*)

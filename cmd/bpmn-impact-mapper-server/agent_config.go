@@ -31,7 +31,7 @@ func agentRoleOverrides(models, profiles, thinking map[planning.AgentRole]string
 
 // The HTTP layer can change generation options but never the server-owned URL.
 func webAgentConfiguration(base llm.OllamaAgentConfig, overrides map[planning.AgentRole]llm.OllamaRoleOverride) *agentjobs.Configuration {
-	settings := agentjobs.Settings{Context: base.ContextSize, Output: base.MaxOutput}
+	settings := agentjobs.Settings{Context: base.ContextSize, Output: base.MaxOutput, Seed: base.Seed}
 	slots := []*agentjobs.RoleSettings{&settings.Analyst, &settings.Planner, &settings.Reviewer}
 	for i, role := range []planning.AgentRole{planning.Analyst, planning.Planner, planning.Reviewer} {
 		v := agentjobs.RoleSettings{Model: base.Model, Thinking: base.Think, Profile: base.Profile}
@@ -60,6 +60,7 @@ func webAgentConfiguration(base llm.OllamaAgentConfig, overrides map[planning.Ag
 		config := base
 		config.ContextSize = v.Context
 		config.MaxOutput = v.Output
+		config.Seed = v.Seed
 		routes := map[planning.AgentRole]llm.OllamaRoleOverride{}
 		for role, option := range map[planning.AgentRole]agentjobs.RoleSettings{planning.Analyst: v.Analyst, planning.Planner: v.Planner, planning.Reviewer: v.Reviewer} {
 			think := option.Thinking

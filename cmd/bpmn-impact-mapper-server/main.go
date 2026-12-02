@@ -48,6 +48,7 @@ func run(arguments []string) error {
 	agentReviewComparisons := flags.Bool("agent-review-comparisons", false, "experimental evidence/implementation comparison audit; not validated for automatic sign-off")
 	agentReviewJSON := flags.Bool("agent-review-json", false, "experimental explicit-schema JSON Reviewer with file reviews plus final contract check")
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
+	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
 	plannerProfile := flags.String("planner-profile", "", "optional Planner profile; falls back to --agent-profile")
@@ -88,7 +89,15 @@ func run(arguments []string) error {
 	defer stop()
 	var agents *agentjobs.Service
 	if *agentModel != "" {
-		config := llm.OllamaAgentConfig{BaseURL: *agentURL, Model: *agentModel, ContextSize: *agentContext, Think: *agentThink, ReviewComparisons: *agentReviewComparisons, ReviewJSONMode: *agentReviewJSON, MaxOutput: *agentOutput, Profile: *agentProfile}
+		if *agentSeed < -1 {
+			return errors.New("--agent-seed must be -1 (profile default) or >= 0")
+		}
+		var explicitSeed *int
+		if *agentSeed >= 0 {
+			seedVal := *agentSeed
+			explicitSeed = &seedVal
+		}
+		config := llm.OllamaAgentConfig{BaseURL: *agentURL, Model: *agentModel, ContextSize: *agentContext, Think: *agentThink, ReviewComparisons: *agentReviewComparisons, ReviewJSONMode: *agentReviewJSON, MaxOutput: *agentOutput, Profile: *agentProfile, Seed: explicitSeed}
 		config.OnInference = func(m llm.InferenceMetric) {
 			log.Printf("agent inference role=%s model=%q profile=%s thinking=%t outcome=%s duration_ms=%d load_ms=%d input_tokens=%d generated_tokens=%d", m.Role, m.Model, m.Profile, m.Think, m.Outcome, m.Milliseconds, m.LoadMilliseconds, m.PromptTokens, m.GeneratedTokens)
 		}
@@ -108,6 +117,9 @@ func run(arguments []string) error {
 			return agenttools.New(ctx, repo, ingest.Options{})
 		}}
 		agents.LogError = func(err error) { log.Printf("agent session error: %v", err) }
+		agents.MapperBuild = mapperBuild()
+		agents.DetectRevision = ingest.DetectGitRevision
+		log.Printf("mapper build commit=%q dirty=%s source=%s", agents.MapperBuild.Commit, agents.MapperBuild.Dirty, agents.MapperBuild.Source)
 	}
 	var semanticProbe struct {
 		sync.Mutex
@@ -177,4 +189,19 @@ func withTimeout(next http.Handler, timeout time.Duration) http.Handler {
 		defer cancel()
 		next.ServeHTTP(writer, request.WithContext(ctx))
 	})
+}
+
+// mapperBuild prefers the `go build` vcs stamp. A `go run` binary has none, so
+// the commit falls back to .git/HEAD while dirty stays "unknown": use a
+// `go build` binary for evaluation runs.
+func mapperBuild() planning.MapperBuild {
+	build := planning.StampedMapperBuild()
+	if build.Commit == "" {
+		if commit := ingest.DetectGitRevision("."); commit != "" {
+			build.Commit = commit
+			build.Source = planning.MapperBuildHeadFallback
+			build.Dirty = planning.MapperDirtyUnknown
+		}
+	}
+	return build
 }

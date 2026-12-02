@@ -220,6 +220,14 @@ func TestReviewGroupsOnlyExplicitSupportingFlowsWithoutSourceLeads(t *testing.T)
 	if done.Status != "COMPLETE" || done.Plan == nil || len(done.Plan.ChangeCoverage) != 1 || done.FocusedReview.BatchesTotal != 1 {
 		t.Fatalf("supporting flow received a separate session: %+v", done)
 	}
+	if done.Plan.Provenance == nil || done.Plan.Provenance.ReviewMode != "focused" || done.Plan.Provenance.PlanningProtocol == "" {
+		t.Fatalf("expected persisted run provenance on exported plan, got %+v", done.Plan.Provenance)
+	}
+	restarted := &agentjobs.Service{Model: s.Model, Sessions: s.Sessions, Plans: s.Plans, Source: s.Source}
+	reloaded, err := restarted.Get(context.Background(), v.SessionID)
+	if err != nil || reloaded.Status != "COMPLETE" || reloaded.Plan == nil || reloaded.Plan.PlanID != done.Plan.PlanID || reloaded.Plan.Provenance == nil {
+		t.Fatalf("server restart reload failed to match archived plan provenance: err=%v reloaded=%+v", err, reloaded)
+	}
 }
 
 func TestWorkerConnectionFailureResumeAndShutdown(t *testing.T) {

@@ -56,20 +56,20 @@ func fixtureServerSwitchProcessContext() *domain.ProcessContext {
 				"end":       {ID: "end", ProcessID: "Process_review_order", Type: "endEvent", Name: "Done"},
 			},
 			Flows: map[string]*domain.Flow{
-				"f0":    {ID: "f0", SourceRef: "start", TargetRef: "input"},
-				"f1":    {ID: "f1", SourceRef: "input", TargetRef: "check"},
-				"f2":    {ID: "f2", SourceRef: "check", TargetRef: "gw"},
-				"f3":    {ID: "f3", SourceRef: "gw", TargetRef: "checkProd", Name: "Approve"},
-				"f3a":   {ID: "f3a", SourceRef: "checkProd", TargetRef: "prodGw"},
-				"f3b":   {ID: "f3b", SourceRef: "prodGw", TargetRef: "pos", Condition: "all active"},
-				"f3c":   {ID: "f3c", SourceRef: "prodGw", TargetRef: "autoRej", Condition: "inactive product"},
-				"f3d":   {ID: "f3d", SourceRef: "autoRej", TargetRef: "rejJoin"},
-				"f4":    {ID: "f4", SourceRef: "gw", TargetRef: "rejJoin", Name: "Reject"},
-				"f4a":   {ID: "f4a", SourceRef: "rejJoin", TargetRef: "neg"},
-				"f5":    {ID: "f5", SourceRef: "pos", TargetRef: "audit"},
-				"f6":    {ID: "f6", SourceRef: "neg", TargetRef: "audit"},
-				"f7":    {ID: "f7", SourceRef: "audit", TargetRef: "result"},
-				"f8":    {ID: "f8", SourceRef: "result", TargetRef: "end"},
+				"f0":  {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1":  {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2":  {ID: "f2", SourceRef: "check", TargetRef: "gw"},
+				"f3":  {ID: "f3", SourceRef: "gw", TargetRef: "checkProd", Name: "Approve"},
+				"f3a": {ID: "f3a", SourceRef: "checkProd", TargetRef: "prodGw"},
+				"f3b": {ID: "f3b", SourceRef: "prodGw", TargetRef: "pos", Condition: "all active"},
+				"f3c": {ID: "f3c", SourceRef: "prodGw", TargetRef: "autoRej", Condition: "inactive product"},
+				"f3d": {ID: "f3d", SourceRef: "autoRej", TargetRef: "rejJoin"},
+				"f4":  {ID: "f4", SourceRef: "gw", TargetRef: "rejJoin", Name: "Reject"},
+				"f4a": {ID: "f4a", SourceRef: "rejJoin", TargetRef: "neg"},
+				"f5":  {ID: "f5", SourceRef: "pos", TargetRef: "audit"},
+				"f6":  {ID: "f6", SourceRef: "neg", TargetRef: "audit"},
+				"f7":  {ID: "f7", SourceRef: "audit", TargetRef: "result"},
+				"f8":  {ID: "f8", SourceRef: "result", TargetRef: "end"},
 			},
 		},
 	}
@@ -343,16 +343,16 @@ func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
 		Before: &domain.Graph{
 			ProcessNames: map[string]string{"Process_create_sales_order": "Create Sales Order"},
 			Elements: map[string]*domain.Element{
-				"start":  {ID: "start", ProcessID: "Process_create_sales_order", Type: "startEvent", Name: "Start"},
-				"input":  {ID: "input", ProcessID: "Process_create_sales_order", Type: "userTask", Name: "Fill sales order form"},
-				"check":  {ID: "check", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Verify customer and lines"},
-				"valid":  {ID: "valid", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Valid?"},
-				"save":   {ID: "save", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Save sales order DRAFT"},
-				"audit":  {ID: "audit", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Audit and commit"},
-				"prep":   {ID: "prep", ProcessID: "Process_create_sales_order", Type: "task", Name: "Prepare error response"},
-				"merge":  {ID: "merge", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway"},
-				"send":   {ID: "send", ProcessID: "Process_create_sales_order", Type: "sendTask", Name: "Send HTTP response"},
-				"end":    {ID: "end", ProcessID: "Process_create_sales_order", Type: "endEvent", Name: "Done"},
+				"start": {ID: "start", ProcessID: "Process_create_sales_order", Type: "startEvent", Name: "Start"},
+				"input": {ID: "input", ProcessID: "Process_create_sales_order", Type: "userTask", Name: "Fill sales order form"},
+				"check": {ID: "check", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Verify customer and lines"},
+				"valid": {ID: "valid", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway", Name: "Valid?"},
+				"save":  {ID: "save", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Save sales order DRAFT"},
+				"audit": {ID: "audit", ProcessID: "Process_create_sales_order", Type: "serviceTask", Name: "Audit and commit"},
+				"prep":  {ID: "prep", ProcessID: "Process_create_sales_order", Type: "task", Name: "Prepare error response"},
+				"merge": {ID: "merge", ProcessID: "Process_create_sales_order", Type: "exclusiveGateway"},
+				"send":  {ID: "send", ProcessID: "Process_create_sales_order", Type: "sendTask", Name: "Send HTTP response"},
+				"end":   {ID: "end", ProcessID: "Process_create_sales_order", Type: "endEvent", Name: "Done"},
 			},
 			Flows: map[string]*domain.Flow{
 				"f0": {ID: "f0", SourceRef: "start", TargetRef: "input"},
@@ -387,22 +387,22 @@ func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
 				"end":          {ID: "end", ProcessID: "Process_create_sales_order", Type: "endEvent", Name: "Done"},
 			},
 			Flows: map[string]*domain.Flow{
-				"f0":   {ID: "f0", SourceRef: "start", TargetRef: "input"},
-				"f1":   {ID: "f1", SourceRef: "input", TargetRef: "check"},
-				"f2":   {ID: "f2", SourceRef: "check", TargetRef: "valid"},
-				"f3":   {ID: "f3", SourceRef: "valid", TargetRef: "checkMemo", Name: "Yes"},
-				"f3a":  {ID: "f3a", SourceRef: "checkMemo", TargetRef: "memoGw"},
-				"f3b":  {ID: "f3b", SourceRef: "memoGw", TargetRef: "save", Condition: "empty or <= 50 characters"},
-				"f3c":  {ID: "f3c", SourceRef: "memoGw", TargetRef: "prepMemoErr", Condition: "trimmed memo exceeds 50 characters"},
-				"f3d":  {ID: "f3d", SourceRef: "prepMemoErr", TargetRef: "joinRej"},
-				"f6":   {ID: "f6", SourceRef: "valid", TargetRef: "preserveFail", Name: "No"},
-				"f6a":  {ID: "f6a", SourceRef: "preserveFail", TargetRef: "joinRej"},
-				"f6b":  {ID: "f6b", SourceRef: "joinRej", TargetRef: "prep"},
-				"f4":   {ID: "f4", SourceRef: "save", TargetRef: "audit"},
-				"f5":   {ID: "f5", SourceRef: "audit", TargetRef: "merge"},
-				"f7":   {ID: "f7", SourceRef: "prep", TargetRef: "merge"},
-				"f8":   {ID: "f8", SourceRef: "merge", TargetRef: "send"},
-				"f9":   {ID: "f9", SourceRef: "send", TargetRef: "end"},
+				"f0":  {ID: "f0", SourceRef: "start", TargetRef: "input"},
+				"f1":  {ID: "f1", SourceRef: "input", TargetRef: "check"},
+				"f2":  {ID: "f2", SourceRef: "check", TargetRef: "valid"},
+				"f3":  {ID: "f3", SourceRef: "valid", TargetRef: "checkMemo", Name: "Yes"},
+				"f3a": {ID: "f3a", SourceRef: "checkMemo", TargetRef: "memoGw"},
+				"f3b": {ID: "f3b", SourceRef: "memoGw", TargetRef: "save", Condition: "empty or <= 50 characters"},
+				"f3c": {ID: "f3c", SourceRef: "memoGw", TargetRef: "prepMemoErr", Condition: "trimmed memo exceeds 50 characters"},
+				"f3d": {ID: "f3d", SourceRef: "prepMemoErr", TargetRef: "joinRej"},
+				"f6":  {ID: "f6", SourceRef: "valid", TargetRef: "preserveFail", Name: "No"},
+				"f6a": {ID: "f6a", SourceRef: "preserveFail", TargetRef: "joinRej"},
+				"f6b": {ID: "f6b", SourceRef: "joinRej", TargetRef: "prep"},
+				"f4":  {ID: "f4", SourceRef: "save", TargetRef: "audit"},
+				"f5":  {ID: "f5", SourceRef: "audit", TargetRef: "merge"},
+				"f7":  {ID: "f7", SourceRef: "prep", TargetRef: "merge"},
+				"f8":  {ID: "f8", SourceRef: "merge", TargetRef: "send"},
+				"f9":  {ID: "f9", SourceRef: "send", TargetRef: "end"},
 			},
 		},
 	}
@@ -447,20 +447,20 @@ func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
 
 	// Go byte len() bug is caught by polish check; utf8.RuneCountInString passes.
 	byteLenHandler := FilePlan{
-		File:    "backend/internal/sales/adapter/http/handler.go",
-		Layer:   "adapter",
-		Action:  domain.ActionModify,
-		Steps:   []string{"Trim input.Memo; if len(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 before calling service; empty memo remains optional."},
+		File:   "backend/internal/sales/adapter/http/handler.go",
+		Layer:  "adapter",
+		Action: domain.ActionModify,
+		Steps:  []string{"Trim input.Memo; if len(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 before calling service; empty memo remains optional."},
 	}
 	issues := httpBoundarySwitchPolishIssues(httpPC, byteLenHandler)
 	if len(issues) == 0 || !strings.Contains(strings.Join(issues, " "), "utf8.RuneCountInString") {
 		t.Fatalf("expected Go Unicode byte-len polish issue, got %#v", issues)
 	}
 	runeHandler := FilePlan{
-		File:    "backend/internal/sales/adapter/http/handler.go",
-		Layer:   "adapter",
-		Action:  domain.ActionModify,
-		Steps:   []string{"Trim whitespace on input.Memo; allow empty values as optional; if utf8.RuneCountInString(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 (http.StatusBadRequest) before calling the service so no record is persisted."},
+		File:   "backend/internal/sales/adapter/http/handler.go",
+		Layer:  "adapter",
+		Action: domain.ActionModify,
+		Steps:  []string{"Trim whitespace on input.Memo; allow empty values as optional; if utf8.RuneCountInString(strings.TrimSpace(input.Memo)) > 50, return HTTP 400 (http.StatusBadRequest) before calling the service so no record is persisted."},
 	}
 	if issues := httpBoundarySwitchPolishIssues(httpPC, runeHandler); len(issues) != 0 {
 		t.Fatalf("expected 0 polish issues on utf8.RuneCountInString handler plan, got %#v", issues)
@@ -483,9 +483,9 @@ func TestHTTPBoundaryRejectionSwitchGenericAndIsolation(t *testing.T) {
 	// 2) Verify 7-way real BPMN isolation on disk when poc-patterns are present.
 	pocRoot := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns")
 	cases := []struct {
-		dir            string
-		wantHTTP       bool
-		wantServerSw   bool
+		dir          string
+		wantHTTP     bool
+		wantServerSw bool
 	}{
 		{"skip", false, false},
 		{"redo-pr-submit", false, false},

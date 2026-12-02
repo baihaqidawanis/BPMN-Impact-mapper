@@ -22,10 +22,14 @@ type Settings struct {
 	Reviewer RoleSettings `json:"reviewer"`
 	Context  int          `json:"context"`
 	Output   int          `json:"output"`
+	Seed     *int         `json:"seed,omitempty"`
 }
 
 func (v Settings) Validate() error {
 	if v.Context < 4096 || v.Context > 32768 || v.Output < 32 || v.Output > 8192 || v.Output >= v.Context {
+		return ErrConfiguration
+	}
+	if v.Seed != nil && *v.Seed < 0 {
 		return ErrConfiguration
 	}
 	for _, role := range []RoleSettings{v.Analyst, v.Planner, v.Reviewer} {

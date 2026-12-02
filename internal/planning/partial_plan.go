@@ -14,7 +14,7 @@ func (s AgentSession) PartialPlan() (ChangePlan, error) {
 	var firstInvalid error
 	for _, plan := range s.Draft {
 		one := []FilePlan{plan}
-		err := validatePlans(s.Bundle, consistencyDecisions(s.Decisions, one), "", one)
+		err := validatePlansWithTools(s.Bundle, consistencyDecisions(s.Decisions, one), "", one, sessionCallerCatalog{targets: s.ProductionCalledTargets, observations: s.Observations})
 		if err == nil && hasFocusedPlan(preview.Draft, plan) {
 			err = fmt.Errorf("duplicate file proposal")
 		}

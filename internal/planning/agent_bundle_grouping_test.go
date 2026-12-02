@@ -76,9 +76,9 @@ func TestSkipBundlePreservesBaselineJoinAndDoesNotPolluteGatewayLeads(t *testing
 
 func TestAgentBundleGroupingFoldsNewTaskToTaskWiringAcrossPatterns(t *testing.T) {
 	for _, tc := range []struct {
-		dir       string
-		mustFold  []string
-		mustKeep  []string
+		dir      string
+		mustFold []string
+		mustKeep []string
 	}{
 		{
 			dir:      "redo",

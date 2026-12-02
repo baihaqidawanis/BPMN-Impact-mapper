@@ -195,6 +195,7 @@ type ChangeCoverage struct {
 	Status      string            `json:"status"`
 }
 type ChangePlan struct {
+	Provenance       *RunProvenance      `json:"provenance,omitempty"`
 	ReviewFindings   []FileReviewFinding `json:"review_findings,omitempty"`
 	ChangeCoverage   []ChangeCoverage    `json:"change_coverage,omitempty"`
 	FullReview       *FullReviewProgress `json:"full_review,omitempty"`
