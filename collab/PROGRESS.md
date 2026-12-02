@@ -4,6 +4,16 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 2 Desember 2026 · Claude · Upload repository ZIP untuk deploy web lab (`5974d68`)
+
+Sumber repository di server bersama: repo di-upload sebagai ZIP, dan `repo_path` lokal tetap bisa dipakai. Store [repoupload](../internal/repoupload/store.go) menyimpan setiap upload di `<data-dir>/repositories/<sha16>/src` dengan ID berbasis isi (upload ulang = dedup). Pengamanannya: zip-slip, path absolut/drive, symlink/file khusus dilewati, batas ukuran arsip/hasil ekstrak/per file/jumlah entri, ekstraksi atomik. Folder teratas tunggal dibuang. Revisi dibaca dari komentar ZIP `git archive`; unduhan "Download ZIP" GitHub/GitLab juga memuatnya.
+
+- API `POST/GET /api/v1/repositories` (multipart field `archive`). Hasil upload mengisi `repo_path`, nama, dan revisi, sehingga alur analisis/agent tidak berubah.
+- Flag server: `--allow-local-repos=false` (untuk web lab: hanya upload dan `--repository-roots` yang diterima; dicek sebelum analisis, analisis versi, dan start agent), `--upload-dir`, `--max-archive-mb` (200; 0 = upload mati), `--max-extracted-mb` (1024). Default tetap mode lokal.
+- UI: tombol "Upload repository ZIP" dan pemilih upload sebelumnya di [AnalysisForm.tsx](../web/src/components/AnalysisForm.tsx). Field path menjadi read-only bila path lokal dimatikan.
+- Verifikasi: `go test ./...` PASS, `tsc --noEmit` lolos. Smoke test server port 8091 dengan ZIP `git archive` Simple-ERP (read-only): 443 file, revisi `c934497…` cocok dengan HEAD, path lokal ditolak 422, path upload dianalisis 201.
+- Belum: clone dari URL Git (opsional, butuh kredensial/jaringan lab), pembersihan upload lama, autentikasi multi-user. Bila web lab memakai reverse proxy (nginx), naikkan `client_max_body_size` ≥ 200m.
+
 ### 2 Desember 2026 · Claude · Perbaikan Planner kualitas + efisiensi (dev set), langsung di `main`
 
 Atas instruksi Haqi: perbaiki dulu di development set (Switch/NFC). Test set baru disusun Haqi setelah dev membaik. Ada empat commit, masing-masing bisa di-`git revert` sendiri. Protokol Ultra Light naik ke `focused-ultra-light-v8-schema-catalog`, jadi checkpoint lama tidak di-resume dengan kode baru. Tidak ada literal Simple-ERP atau skenario di kode produksi. Semua aturan diturunkan dari migrasi, source snapshot, atau graf BPMN.
