@@ -95,7 +95,7 @@ func TestConsolidateSameFilePlansMergesAndKeepsCoverage(t *testing.T) {
 	if len(s.Draft[0].AcceptanceChecks) != 3 || isConsolidatedPointer(s.Draft[0]) {
 		t.Fatalf("canonical draft not merged: %+v", s.Draft[0])
 	}
-	if !isConsolidatedPointer(s.Draft[1]) || s.Draft[1].Action != domain.ActionModify || s.Draft[1].ElementID != "ProductsActive" || len(s.Draft[1].Steps) != 0 {
+	if !isConsolidatedPointer(s.Draft[1]) || s.Draft[1].Action != domain.ActionModify || s.Draft[1].ElementID != "ProductsActive" || len(s.Draft[1].Steps) != 1 || len(s.Draft[1].EvidenceIDs) == 0 || s.Draft[1].CurrentBehavior == "" {
 		t.Fatalf("second draft should become a pointer that keeps change and action: %+v", s.Draft[1])
 	}
 	if s.Draft[2].Summary != draft[2].Summary {
@@ -105,6 +105,18 @@ func TestConsolidateSameFilePlansMergesAndKeepsCoverage(t *testing.T) {
 	for i := range before {
 		if before[i].Plans != after[i].Plans || before[i].Status != after[i].Status {
 			t.Fatalf("coverage changed: before=%+v after=%+v", before[i], after[i])
+		}
+	}
+	// The consolidated draft, pointers included, must still pass the host
+	// validators used for the combined review and for partial exports; a
+	// pointer to a VERIFY candidate keeps MODIFY only via SupportsVerifiedEdit.
+	if err := validatePlansWithTools(bundle, decisions, "", s.Draft[:2], nil); err != nil {
+		t.Fatalf("consolidated draft rejected by host validation: %v", err)
+	}
+	for _, p := range s.Draft[:2] {
+		one := []FilePlan{p}
+		if err := validatePlansWithTools(bundle, consistencyDecisions(decisions, one), "", one, nil); err != nil {
+			t.Fatalf("partial export would withhold %s: %v", p.ElementID, err)
 		}
 	}
 }

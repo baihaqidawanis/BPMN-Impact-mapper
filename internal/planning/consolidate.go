@@ -81,15 +81,16 @@ func consolidationExcerpt(p FilePlan, title string) string {
 	return text
 }
 
+// consolidatedPointer keeps the draft's own current/target behaviour,
+// rationale and evidence, so the item still passes the host validators that
+// allow a VERIFY candidate to become MODIFY (SupportsVerifiedEdit), and only
+// replaces the edit itself with a reference to the consolidated plan.
 func consolidatedPointer(p FilePlan, canonical FilePlan, canonicalTitle string) FilePlan {
 	q := p
 	q.Summary = fmt.Sprintf("%s (`%s`, listed under %s %s); no separate edit.", consolidatedPointerPrefix, canonical.File, canonical.ChangeType, canonicalTitle)
-	q.CurrentBehavior = ""
-	q.DesignRationale = ""
-	q.Assumptions = nil
-	q.Steps = nil
+	q.Steps = []string{fmt.Sprintf("No separate edit: apply the consolidated plan for `%s`.", canonical.File)}
 	q.ProposedChanges = []string{fmt.Sprintf("Implemented by the consolidated %s plan for `%s` (%s %s).", canonical.Action, canonical.File, canonical.ChangeType, canonicalTitle)}
-	q.AcceptanceChecks = nil
+	q.AcceptanceChecks = []string{fmt.Sprintf("Covered by the acceptance checks of the consolidated plan for `%s` (%s %s).", canonical.File, canonical.ChangeType, canonicalTitle)}
 	return q
 }
 

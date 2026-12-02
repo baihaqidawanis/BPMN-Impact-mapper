@@ -102,7 +102,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	budget := DefaultAgentBudget()
 	if e.UltraLight {
-		protocol = "focused-ultra-light-v8-schema-catalog"
+		protocol = "focused-ultra-light-v9-pointer-evidence"
 		budget.MaxTools = 4
 		budget.MaxDiscoveries = 2
 		budget.MaxRevisions = 0
