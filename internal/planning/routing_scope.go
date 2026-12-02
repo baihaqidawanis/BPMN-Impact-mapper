@@ -53,7 +53,7 @@ func validateRoutingPlan(change ChangeInput, plan FilePlan) error {
 }
 
 func validateRoutingPlanWithContext(pc *domain.ProcessContext, change ChangeInput, plan FilePlan) error {
-	if plan.Action == domain.ActionNoAction || plan.Layer == "documentation" {
+	if plan.Action == domain.ActionNoAction || plan.Layer == "documentation" || patternRulesDisabled(pc) {
 		return nil
 	}
 	if err := validateClientRetryLoopRouting(pc, plan); err != nil {
@@ -132,6 +132,9 @@ func validateRoutingPlanWithContext(pc *domain.ProcessContext, change ChangeInpu
 }
 
 func hasEveryZeroDifference(pc *domain.ProcessContext, change ChangeInput) bool {
+	if patternRulesDisabled(pc) {
+		return false
+	}
 	var ruleText []string
 	if change.After != nil {
 		ruleText = append(ruleText, change.After.Name, change.After.Documentation)
@@ -274,6 +277,12 @@ func zeroDeltaOutcomes(plan FilePlan) []string {
 	return out
 }
 
+// patternRulesDisabled reports an ablation run in which the Skip/Redo/Switch/
+// NFC detectors and their guards are switched off; generic checks remain.
+func patternRulesDisabled(pc *domain.ProcessContext) bool {
+	return pc != nil && pc.DisablePatternRules
+}
+
 var planSentenceBoundary = regexp.MustCompile(`[.;!?]\s+|\n+`)
 
 // planSentences splits one plan field into sentences for precise feedback.
@@ -318,7 +327,7 @@ func compactSnippet(text string, maxRunes int) string {
 // and dynamically extracts status tokens and element IDs for both the bypass
 // and normal continuation targets.
 func zeroBypassTargetContract(pc *domain.ProcessContext) (bool, map[string]bool, []string, map[string]bool) {
-	if pc == nil || pc.After == nil {
+	if pc == nil || pc.After == nil || pc.DisablePatternRules {
 		return false, nil, nil, nil
 	}
 	introduced := introducedProcessUpperTokens(pc)

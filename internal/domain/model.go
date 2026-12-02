@@ -220,6 +220,10 @@ type Warning struct {
 type ProcessContext struct {
 	Before *Graph `json:"before"`
 	After  *Graph `json:"after"`
+	// DisablePatternRules turns off the pattern-specific detectors and
+	// guards (Skip/Redo/Switch/NFC) for ablation runs. Model prompts never
+	// carry it: the LLM adapter re-creates the context from both graphs.
+	DisablePatternRules bool `json:"disable_pattern_rules,omitempty"`
 }
 type BPMNPair struct {
 	AnalysisID       string `json:"analysis_id"`

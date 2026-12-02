@@ -233,6 +233,9 @@ func clientRetryReviewerInstructionFor(pc *domain.ProcessContext) string {
 //     reload / correction cue lying on a directed cycle back to an existing
 //     userTask.
 func hasClientOnlyRetryLoop(pc *domain.ProcessContext) bool {
+	if patternRulesDisabled(pc) {
+		return false
+	}
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}

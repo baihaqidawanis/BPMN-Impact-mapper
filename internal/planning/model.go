@@ -33,6 +33,9 @@ type Limits struct {
 	ExcerptRunes         int
 	GroupGatewayChanges  bool
 	GroupGatewayBranches bool
+	// DisablePatternRules marks the bundle's process context for an
+	// ablation run without pattern-specific detectors and guards.
+	DisablePatternRules bool
 }
 
 func DefaultLimits() Limits {

@@ -550,3 +550,34 @@ func TestOffendingSentenceErrorKeepsFieldErrorAcrossSentences(t *testing.T) {
 		t.Fatalf("expected the sentence error, got %v", got)
 	}
 }
+
+func TestPatternRulesOffDisablesDetectorsAndGuards(t *testing.T) {
+	on := fixtureServerSwitchProcessContext()
+	if len(ActivePatternDetectors(on)) == 0 {
+		t.Fatal("fixture must activate a pattern detector")
+	}
+	off := *on
+	off.DisablePatternRules = true
+	if got := ActivePatternDetectors(&off); len(got) != 0 {
+		t.Fatalf("detectors must be off, got %v", got)
+	}
+	plan := FilePlan{File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify,
+		DesignRationale: "When any inactive product is found the store returns a conflict error and rolls back."}
+	if validateRoutingPlanWithContext(on, ChangeInput{}, plan) == nil {
+		t.Fatal("guard must fire with pattern rules on")
+	}
+	if err := validateRoutingPlanWithContext(&off, ChangeInput{}, plan); err != nil {
+		t.Fatalf("guard must be off for ablation: %v", err)
+	}
+	report := domain.Report{AnalysisID: "a", InputFingerprint: "f", ProcessContext: on}
+	b := BuildEvidenceBundle(report, Limits{DisablePatternRules: true})
+	if !b.ProcessContext.DisablePatternRules || on.DisablePatternRules {
+		t.Fatal("ablation marks the bundle copy, never the stored report")
+	}
+	if BuildEvidenceBundle(report, Limits{}).ContextID == b.ContextID {
+		t.Fatal("ablation runs must not share a context binding with normal runs")
+	}
+	if patternRulesLabel(b.ProcessContext) != "off" {
+		t.Fatal("provenance must record pattern_rules=off")
+	}
+}

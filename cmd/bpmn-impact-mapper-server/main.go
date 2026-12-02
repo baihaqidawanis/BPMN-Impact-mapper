@@ -49,6 +49,7 @@ func run(arguments []string) error {
 	agentReviewJSON := flags.Bool("agent-review-json", false, "experimental explicit-schema JSON Reviewer with file reviews plus final contract check")
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
+	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
 	plannerProfile := flags.String("planner-profile", "", "optional Planner profile; falls back to --agent-profile")
@@ -118,6 +119,14 @@ func run(arguments []string) error {
 		}}
 		agents.LogError = func(err error) { log.Printf("agent session error: %v", err) }
 		agents.MapperBuild = mapperBuild()
+		switch *patternRules {
+		case "on":
+		case "off":
+			agents.DisablePatternRules = true
+			log.Printf("pattern rules disabled (ablation run)")
+		default:
+			return errors.New("--pattern-rules must be on or off")
+		}
 		agents.DetectRevision = ingest.DetectGitRevision
 		log.Printf("mapper build commit=%q dirty=%s source=%s", agents.MapperBuild.Commit, agents.MapperBuild.Dirty, agents.MapperBuild.Source)
 	}

@@ -498,6 +498,9 @@ func nfcRoleCheckAtSubmitRe(c nfcContract, submitAct string) *regexp.Regexp {
 // Strictly false on Skip (0 added sendTask/userTask), Redo (0 added
 // sendTask/serviceTask), and Switch (0 added sendTask/userTask).
 func hasCrossRequestStoredRouteNFC(pc *domain.ProcessContext) bool {
+	if patternRulesDisabled(pc) {
+		return false
+	}
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}

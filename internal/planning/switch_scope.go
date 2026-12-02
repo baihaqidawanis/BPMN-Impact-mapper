@@ -415,6 +415,9 @@ func serverSwitchReviewerInstructionFor(pc *domain.ProcessContext) string {
 // on Skip (merges into a sendTask, not an existing serviceTask) and Redo
 // (adds a userTask cycle with zero added serviceTasks).
 func hasServerOnlyCrossBranchSwitch(pc *domain.ProcessContext) bool {
+	if patternRulesDisabled(pc) {
+		return false
+	}
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}
@@ -708,6 +711,9 @@ var (
 // persistence serviceTask, and its rejected branch merges into a converging
 // gateway feeding a non-committing HTTP 400/422 rejection response task.
 func hasHTTPBoundaryRejectionSwitch(pc *domain.ProcessContext) bool {
+	if patternRulesDisabled(pc) {
+		return false
+	}
 	if pc == nil || pc.Before == nil || pc.After == nil || hasChangedUserTask(pc) {
 		return false
 	}

@@ -21,6 +21,8 @@ type RunProvenance struct {
 	ModelDigest        string   `json:"model_digest,omitempty"`
 	Seed               *int     `json:"seed,omitempty"`
 	ActiveDetectors    []string `json:"active_detectors"`
+	// PatternRules is "off" for ablation runs without pattern detectors.
+	PatternRules string `json:"pattern_rules,omitempty"`
 }
 
 // ModelProvenanceProvider is optionally implemented by AgentModel adapters to
@@ -165,5 +167,13 @@ func BuildRunProvenance(build MapperBuild, detectedRevision string, bundle Evide
 		ModelDigest:        digest,
 		Seed:               seed,
 		ActiveDetectors:    ActivePatternDetectors(bundle.ProcessContext),
+		PatternRules:       patternRulesLabel(bundle.ProcessContext),
 	}
+}
+
+func patternRulesLabel(pc *domain.ProcessContext) string {
+	if patternRulesDisabled(pc) {
+		return "off"
+	}
+	return ""
 }

@@ -65,14 +65,17 @@ type Service struct {
 	LogError      func(error)
 	// MapperBuild and DetectRevision are injected by the server entry point so
 	// this core package stays free of filesystem/VCS I/O.
-	MapperBuild    planning.MapperBuild
-	DetectRevision func(repo string) string
-	mu             sync.Mutex
-	active         bool
-	activeID       string
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
-	views          map[string]View
+	MapperBuild planning.MapperBuild
+	// DisablePatternRules runs ablation sessions without the pattern-specific
+	// (Skip/Redo/Switch/NFC) detectors and guards.
+	DisablePatternRules bool
+	DetectRevision      func(repo string) string
+	mu                  sync.Mutex
+	active              bool
+	activeID            string
+	cancel              context.CancelFunc
+	wg                  sync.WaitGroup
+	views               map[string]View
 }
 
 func (s *Service) Check(ctx context.Context) error {
@@ -123,6 +126,7 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 	limits := planning.Limits{CandidatesPerChange: limit, RelatedPerChange: related, EvidencePerCandidate: 2, ExcerptRunes: 320}
 	limits.GroupGatewayChanges = mode != "full"
 	limits.GroupGatewayBranches = mode != "full"
+	limits.DisablePatternRules = s.DisablePatternRules
 	bundle := planning.BuildAgentBundle(selected, limits)
 	var resumeIdentity *planning.ProviderIdentity
 	var elapsedAtStart int64

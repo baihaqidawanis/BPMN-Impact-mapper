@@ -152,6 +152,11 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 		}
 		bundle.Changes = append(bundle.Changes, input)
 	}
+	if limits.DisablePatternRules && bundle.ProcessContext != nil {
+		pc := *bundle.ProcessContext // never mutate the stored report
+		pc.DisablePatternRules = true
+		bundle.ProcessContext = &pc
+	}
 	attachBranchOutcomes(&bundle)
 	bundle.ContextID, _ = ComputeContextID(bundle)
 	return bundle
