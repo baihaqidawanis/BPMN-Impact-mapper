@@ -59,7 +59,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 		part.Decisions = consistencyDecisions(s.Decisions, part.Draft)
 		contracts := BuildProposalContracts(s.Draft, part.Draft)
 		contracts = append(contracts, BuildProposalContracts(SchemaContextPlans(part.Bundle, e.Schema), nil)...)
-		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
+		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. A proposal whose summary starts with \"" + consolidatedPointerPrefix + "\" carries no separate edit: judge its BPMN change through the consolidated proposal for this file. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
 		r, n, partErr := e.reviewConsistencyPart(ctx, fmt.Sprintf("%s-cf-%d", id, i), part, fileInstruction, contracts)
 		turns += n
 		if errors.Is(partErr, ErrAgentContextLimit) && len(part.Draft) == 1 && len(s.Bundle.Changes) > 1 {
@@ -79,6 +79,9 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 			partErr = nil
 			targetInstruction := "FINAL TARGET SOURCE REVIEW: inspect this complete proposal against its source and all BPMN requirements. Cross-file coordination is checked separately afterward. Do not require this file to implement another file's responsibility. Verify function owner, exact operation, existing types and schema constraints. A missing excerpt is NEED_EVIDENCE, never proof of existing behavior. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. Check current behavior, proposed edits and acceptance checks for contradictions. Return review only."
 			for j, proposal := range part.Draft {
+				if isConsolidatedPointer(proposal) {
+					continue // reviewed through the consolidated proposal of this file
+				}
 				one := part
 				one.Draft = []FilePlan{proposal}
 				one.Bundle = consistencyBundle(s.Bundle, one.Draft, false)

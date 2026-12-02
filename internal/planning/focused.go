@@ -361,6 +361,11 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	s.Bundle.ContextID, _ = ComputeContextID(s.Bundle)
 	s.Role = Planner
 	s.ActiveChildID = ""
+	s.ProgressMessage = "Consolidating plans that edit the same file."
+	if err := e.Store.Save(ctx, s); err != nil {
+		return s, err
+	}
+	e.consolidateSameFilePlans(ctx, id, &s)
 	s.ProgressMessage = "Polishing schema and table references on assembled draft."
 	if err := e.Store.Save(ctx, s); err != nil {
 		return s, err

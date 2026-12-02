@@ -193,7 +193,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		if ctx.Err() != nil {
 			return
 		}
-		if (p.Action != domain.ActionModify && p.Action != domain.ActionAdd) || p.Layer == "documentation" {
+		if (p.Action != domain.ActionModify && p.Action != domain.ActionAdd) || p.Layer == "documentation" || isConsolidatedPointer(p) {
 			continue
 		}
 		oldIssues := evalIssues(p)
