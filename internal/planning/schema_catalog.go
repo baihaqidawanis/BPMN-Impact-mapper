@@ -2,6 +2,7 @@ package planning
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -60,21 +61,131 @@ var (
 	sqlIdentifierRun = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// ParseSchemaTables replays CREATE/ALTER/DROP TABLE statements from migration
-// files in lexical file order (numbered migrations sort chronologically). Only
-// files ending in .up.sql are read. The parser is deliberately conservative:
-// statements it cannot interpret are ignored rather than guessed.
-func ParseSchemaTables(files map[string]string) []SchemaTable {
-	names := make([]string, 0, len(files))
+var (
+	flywayVersioned = regexp.MustCompile(`^v(\d+(?:[._]\d+)*)__.+\.sql$`)
+	flywayRepeat    = regexp.MustCompile(`^r__.+\.sql$`)
+	flywayUndo      = regexp.MustCompile(`^u\d`)
+	numberedSQL     = regexp.MustCompile(`^(\d+)[^/]*\.sql$`)
+	versionNumber   = regexp.MustCompile(`\d+`)
+	sqlDownSection  = regexp.MustCompile(`(?im)^\s*--\s*(?:\+goose\s+down|migrate:down)\b`)
+	schemaDirNames  = map[string]bool{"migrations": true, "migration": true, "migrate": true, "schema": true, "sql": true, "db": true, "database": true, "ddl": true}
+)
+
+type schemaSource struct {
+	file    string
+	order   int // 0 full dump, 1 versioned migration, 2 repeatable
+	dir     string
+	version []int64
+}
+
+// schemaSourceFiles selects the SQL files that define the forward schema and
+// orders them: a full dump (schema.sql, structure.sql) first, then versioned
+// migrations per directory by numeric version (golang-migrate *.up.sql,
+// Flyway V1__x.sql, numbered goose/dbmate/sqlx files in a migration
+// directory), then Flyway repeatables. Down, undo, rollback, seed, fixture and
+// test files are skipped, as are ad-hoc .sql files outside schema folders.
+func schemaSourceFiles(files map[string]string) []string {
+	var sources []schemaSource
 	for file := range files {
-		if strings.HasSuffix(strings.ToLower(file), ".up.sql") {
-			names = append(names, file)
+		lower := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
+		base := path.Base(lower)
+		dir := path.Dir(lower)
+		if !strings.HasSuffix(base, ".sql") || isNonForwardSQL(lower, base) {
+			continue
+		}
+		src := schemaSource{file: file, dir: dir}
+		switch {
+		case base == "schema.sql" || base == "structure.sql":
+			src.order = 0
+		case strings.HasSuffix(base, ".up.sql"):
+			src.order, src.version = 1, leadingVersion(base)
+		case flywayVersioned.MatchString(base):
+			src.order, src.version = 1, leadingVersion(flywayVersioned.FindStringSubmatch(base)[1])
+		case flywayRepeat.MatchString(base):
+			src.order = 2
+		case numberedSQL.MatchString(base) && schemaDirNames[path.Base(dir)]:
+			src.order, src.version = 1, leadingVersion(base)
+		default:
+			continue
+		}
+		sources = append(sources, src)
+	}
+	sort.Slice(sources, func(i, j int) bool {
+		a, b := sources[i], sources[j]
+		if a.order != b.order {
+			return a.order < b.order
+		}
+		if a.dir != b.dir {
+			return a.dir < b.dir
+		}
+		for k := 0; k < len(a.version) && k < len(b.version); k++ {
+			if a.version[k] != b.version[k] {
+				return a.version[k] < b.version[k]
+			}
+		}
+		if len(a.version) != len(b.version) {
+			return len(a.version) < len(b.version)
+		}
+		return a.file < b.file
+	})
+	out := make([]string, len(sources))
+	for i, src := range sources {
+		out[i] = src.file
+	}
+	return out
+}
+
+func isNonForwardSQL(lower, base string) bool {
+	if strings.HasSuffix(base, ".down.sql") || strings.Contains(base, "_down.") || strings.Contains(base, "-down.") || flywayUndo.MatchString(base) || strings.HasPrefix(base, "seed") || strings.Contains(base, "rollback") {
+		return true
+	}
+	for _, part := range []string{"/down/", "/rollback/", "/seeds/", "/seed/", "/fixtures/", "/testdata/", "/test/", "/tests/"} {
+		if strings.Contains("/"+lower, part) {
+			return true
 		}
 	}
-	sort.Strings(names)
+	return false
+}
+
+// leadingVersion parses the leading version of a migration name: 000005,
+// 20240101120000 or Flyway 1_2 / 1.2 become integer sequences.
+func leadingVersion(name string) []int64 {
+	end := 0
+	for end < len(name) && (name[end] >= '0' && name[end] <= '9' || ((name[end] == '_' || name[end] == '.') && end+1 < len(name) && name[end+1] >= '0' && name[end+1] <= '9')) {
+		end++
+	}
+	var out []int64
+	for _, digits := range versionNumber.FindAllString(name[:end], -1) {
+		var n int64
+		for _, d := range digits {
+			if n > (1<<62)/10 {
+				break
+			}
+			n = n*10 + int64(d-'0')
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// forwardSQL drops the down section of single-file goose or dbmate
+// migrations so a rollback never removes the columns the up section adds.
+func forwardSQL(text string) string {
+	if loc := sqlDownSection.FindStringIndex(text); loc != nil {
+		return text[:loc[0]]
+	}
+	return text
+}
+
+// ParseSchemaTables replays CREATE/ALTER/DROP TABLE statements from the
+// forward-schema SQL files chosen by schemaSourceFiles, in schema order. The
+// parser is deliberately conservative: statements it cannot interpret are
+// ignored rather than guessed.
+func ParseSchemaTables(files map[string]string) []SchemaTable {
+	names := schemaSourceFiles(files)
 	tables := map[string]*SchemaTable{}
 	for _, file := range names {
-		text := sqlBlockComment.ReplaceAllString(files[file], " ")
+		text := sqlBlockComment.ReplaceAllString(forwardSQL(files[file]), " ")
 		text = sqlLineComment.ReplaceAllString(text, " ")
 		text = sqlDollarQuoted.ReplaceAllString(text, " ")
 		for _, raw := range strings.Split(text, ";") {

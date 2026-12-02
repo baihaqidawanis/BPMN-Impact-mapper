@@ -205,3 +205,42 @@ func TestValidatePlanSchemaAcceptsRealReferences(t *testing.T) {
 		t.Fatalf("tools without a catalog skip the check: %v", err)
 	}
 }
+
+func TestSchemaSourceFilesCoversCommonMigrationLayouts(t *testing.T) {
+	files := map[string]string{
+		"db/schema.sql":                             "CREATE TABLE accounts (id bigint PRIMARY KEY, name text);",
+		"db/migration/V2__add_email.sql":            "ALTER TABLE accounts ADD COLUMN email text;",
+		"db/migration/V10__drop_name.sql":           "ALTER TABLE accounts DROP COLUMN name;",
+		"db/migration/V1__init.sql":                 "CREATE TABLE accounts (id bigint PRIMARY KEY, name text);",
+		"db/migration/U10__undo_drop_name.sql":      "ALTER TABLE accounts ADD COLUMN name text;",
+		"db/migration/R__views.sql":                 "CREATE OR REPLACE VIEW v AS SELECT 1;",
+		"sql/migrations/20240102_orders.sql":        "-- +goose Up\nCREATE TABLE orders (id bigint PRIMARY KEY, total numeric);\n-- +goose Down\nDROP TABLE orders;",
+		"sql/migrations/20240103_orders_status.sql": "-- migrate:up\nALTER TABLE orders ADD COLUMN status text;\n-- migrate:down\nALTER TABLE orders DROP COLUMN status;",
+		"internal/store/queries.sql":                "CREATE TEMP TABLE scratch (x int);",
+		"db/seeds/001_demo.sql":                     "CREATE TABLE demo (id int);",
+		"backend/test/fixtures/001_fixture.sql":     "CREATE TABLE fixture (id int);",
+		"backend/migrations/000003_x.down.sql":      "DROP TABLE accounts;",
+	}
+	order := schemaSourceFiles(files)
+	want := []string{"db/schema.sql", "db/migration/V1__init.sql", "db/migration/V2__add_email.sql", "db/migration/V10__drop_name.sql", "sql/migrations/20240102_orders.sql", "sql/migrations/20240103_orders_status.sql", "db/migration/R__views.sql"}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("schema source order\n got %v\nwant %v", order, want)
+	}
+	tables := ParseSchemaTables(files)
+	accounts := schemaTestTable(t, tables, "accounts")
+	if _, ok := accounts.column("name"); ok {
+		t.Fatalf("Flyway V10 runs after V2 and the undo script is ignored: %+v", accounts.Columns)
+	}
+	if _, ok := accounts.column("email"); !ok {
+		t.Fatalf("V2 column missing: %+v", accounts.Columns)
+	}
+	orders := schemaTestTable(t, tables, "orders")
+	if _, ok := orders.column("status"); !ok {
+		t.Fatalf("goose/dbmate down sections must not undo the up section: %+v", orders.Columns)
+	}
+	for _, table := range tables {
+		if table.Name == "scratch" || table.Name == "demo" || table.Name == "fixture" {
+			t.Fatalf("non-schema SQL parsed: %s", table.Name)
+		}
+	}
+}
