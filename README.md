@@ -16,16 +16,19 @@ cd C:\BPMN-Impact-Mapper; $env:GOCACHE='C:\BPMN-Impact-Mapper\.gocache'; go run 
 cd C:\BPMN-Impact-Mapper\web; npm run dev
 ```
 
-Buka http://localhost:3000. Panduan yang dipakai sekarang:
+Buka http://localhost:3000. Untuk server bersama atau web lab, pakai Docker: lihat [Deploy di lab](docs/DEPLOY.md).
 
-- [Skenario Staff terbaru dan isian web](experiments/simple-erp/current-staff-v2/README.md)
-- [Tabel mapping baseline Staff P2P L3](experiments/simple-erp/baseline-traceability/README.md)
+Panduan:
+
+- [Deploy di lab (Docker, upload ZIP, integrasi web induk)](docs/DEPLOY.md)
 - [Peta dokumentasi](docs/README.md)
 - [Alur Workspace: Mapping dan Planning](docs/WORKSPACE-UX-2026-11-02.md)
 - [Kesiapan sebelum model lab dan source connections](docs/PRE-LLM-READINESS.md)
-- [Eksperimen dan baseline historis](experiments/README.md)
-- [Arah TA](TA-DIRECTION-CONCLUSION.md) dan [metode](docs/METHODOLOGY.md)
-- [Pegangan kerja TA](collab/TEAMWORK.md), [progres dan handoff](collab/PROGRESS.md), dan [alur review aktif](docs/FOCUSED-COMBINED-REVIEW.md)
+- [Metode](docs/METHODOLOGY.md) dan [alur review aktif](docs/FOCUSED-COMBINED-REVIEW.md)
+
+Catatan eksperimen TA (`experiments/`), catatan kolaborasi (`collab/`), dan
+arah TA hanya ada di repositori pengembangan lengkap, bukan di salinan deploy
+lab.
 
 Panduan struktur: [architecture](docs/ARCHITECTURE.md). Tes diagnostik model memakai build tag `labdiagnostics` dan opt-in eksplisit; tes normal tidak menghubungi model lab.
 
@@ -70,7 +73,7 @@ The indexing registry supports ordered `SourceAdapter` and `RelationExtractor` e
 ## Requirements
 
 - Go 1.26.0 (pinned in `go.mod`)
-- no database, container, network call, or API key
+- no database or API key; Docker is optional and only used for shared deployments ([docs/DEPLOY.md](docs/DEPLOY.md))
 - Semantic, Fusion, and Hybrid methods: Python 3, `sentence-transformers`, and a locally cached
   `all-MiniLM-L6-v2` model; the analyzer forces offline model loading
 
@@ -212,7 +215,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. The browser uploads only the two BPMN documents; the repository is currently a server-local read-only path. The backend writes canonical reports below `.data/analyses/<analysis-id>/` and deletes temporary BPMN uploads after every request.
+Open `http://127.0.0.1:3000`. The repository is either a server-local read-only path or a ZIP snapshot uploaded in the form ("Upload repository ZIP"); shared deployments accept uploads only (`--allow-local-repos=false`, see [docs/DEPLOY.md](docs/DEPLOY.md)). The backend writes canonical reports below `.data/analyses/<analysis-id>/` and deletes temporary BPMN uploads after every request.
 
 The **Saved analyses** panel lists deterministic summaries from local immutable reports and can reopen a report after browser refresh without rerunning inference. It intentionally shows no unreliable creation timestamp.
 

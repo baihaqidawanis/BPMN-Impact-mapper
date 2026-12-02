@@ -1,0 +1,37 @@
+# BPMN Impact Mapper as one feature behind the lab's main web application.
+#   cp .env.example .env   # then edit AGENT_URL / AGENT_MODEL / WEB_PORT
+#   docker compose up -d --build
+# Only the web service is published. The Go API stays on the internal network
+# and is reached through the web's /backend proxy. There is no login here: put
+# the published port behind the lab's main web / reverse proxy, not the internet.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - mapper-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    # Embedding and repository indexing are memory hungry on large repos.
+    mem_limit: ${BACKEND_MEM_LIMIT:-6g}
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args:
+        BPMN_MAPPER_BACKEND_URL: http://backend:8080
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  mapper-data:

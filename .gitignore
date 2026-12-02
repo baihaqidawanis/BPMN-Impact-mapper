@@ -32,6 +32,7 @@
 *.test
 *.out
 .env*
+!.env.example
 
 # Python tools
 __pycache__/

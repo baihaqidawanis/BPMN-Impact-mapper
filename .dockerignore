@@ -1,0 +1,20 @@
+# Keep .git: the backend build stamps the commit for run provenance.
+# Everything listed here is already git-ignored, so the stamped tree stays clean.
+.data
+.gocache
+bin
+tmp
+outputs/*
+!outputs/go.mod
+coverage
+test-results
+web/node_modules
+web/.next
+web/.next-test
+web/coverage
+web/test-results
+web/playwright-report
+**/__pycache__
+*.exe
+*.test
+.env

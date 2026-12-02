@@ -6,6 +6,7 @@ Panduan agent aktif: [Focused combined review](FOCUSED-COMBINED-REVIEW.md). Cata
 
 | Keperluan | Dokumen |
 |---|---|
+| Deploy di web lab (Docker, upload ZIP, integrasi web induk) | [deploy](DEPLOY.md) |
 | Input demo Staff terbaru | [current-staff](../experiments/simple-erp/current-staff-v2/README.md) |
 | Mapping before task ke file/function | [Staff P2P L3](../experiments/simple-erp/baseline-traceability/README.md) |
 | Status perapian BPMN Staff | [normalisasi Staff](STAFF-BPMN-NORMALIZATION.md) |
