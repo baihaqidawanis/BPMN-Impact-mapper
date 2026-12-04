@@ -54,6 +54,8 @@ func sourceEvidenceType(t string) bool {
 
 // rememberSourceEvidence keeps the source an earlier analysis read for a
 // target, so a later change that seeds the same file/function starts with it.
+// The host still inspects each change with its own query: the earlier read is
+// extra context, never a reason to skip inspection.
 // Only evidence a source tool added counts; retrieval seeds already carry
 // their own excerpts.
 func rememberSourceEvidence(seen map[string][]EvidenceItem, c Candidate, seeded map[string]bool) {
@@ -70,21 +72,6 @@ func rememberSourceEvidence(seen map[string][]EvidenceItem, c Candidate, seeded 
 			seen[key] = append(seen[key], e)
 		}
 	}
-}
-
-// sourceAlreadyRead reports whether every seed's file/function was read for
-// an earlier change; the Analyst then decides from that source in one turn
-// instead of the host inspecting the same code again.
-func sourceAlreadyRead(seeds []Candidate, seen map[string][]EvidenceItem) bool {
-	if len(seeds) == 0 {
-		return false
-	}
-	for _, c := range seeds {
-		if len(seen[candidateKey(c.File, c.Symbol)]) == 0 {
-			return false
-		}
-	}
-	return true
 }
 
 func prepackSourceEvidence(seeds []Candidate, seen map[string][]EvidenceItem) []Candidate {
@@ -286,7 +273,7 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 		if p.Symbol != "" {
 			symbol = " symbol=" + p.Symbol
 		}
-		lines = append(lines, fmt.Sprintf("FILE-LEVEL PLAN: %s is the source owner for %d BPMN changes of ONE process revision: %s. Return exactly ONE plan, for change_type=%s element_id=%s file=%s%s, that implements every listed change together in this file; the host links the other changes to that plan, so return no separate item for them. Use one consistent set of names, error values, status values and audit codes across all edits, follow the cited source and the schema facts in related_proposals, keep unchanged sibling branches unchanged, and stay within 8 proposed_changes, 8 acceptance_checks and 20 steps.", p.File, len(decisions), strings.Join(items, "; "), p.ChangeType, p.ElementID, p.File, symbol))
+		lines = append(lines, fmt.Sprintf("FILE-LEVEL PLAN: %s is the source owner for %d BPMN changes of ONE process revision: %s. Return exactly ONE plan, for change_type=%s element_id=%s file=%s%s, that implements every listed change together in this file; the host links the other changes to that plan, so return no separate item for them. Use one consistent set of names, error values, status values and audit codes across all edits, follow the cited source and the schema facts in related_proposals, keep unchanged sibling branches unchanged, name every listed change (by its BPMN name) in at least one proposed change and one acceptance check (combine related ones rather than dropping any), and stay within 8 proposed_changes, 8 acceptance_checks and 20 steps.", p.File, len(decisions), strings.Join(items, "; "), p.ChangeType, p.ElementID, p.File, symbol))
 	}
 	seen := map[string]bool{}
 	for _, d := range decisions {
@@ -471,7 +458,6 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 		batches := focusedSeedBatches(initial)
 		supplemented := false
 		for position := 0; position < len(batches); position++ {
-			alreadyRead := sourceAlreadyRead(batches[position], sourceSeen)
 			seeds := prepackSourceEvidence(batches[position], sourceSeen)
 			if cause := ctx.Err(); cause != nil {
 				out, err = pause("Focused review interrupted; completed candidate batches are preserved.", cause)
@@ -487,7 +473,7 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 			input.Changes = []ChangeInput{change}
 			input.Changes[0].Candidates = append([]Candidate(nil), seeds...)
 			input.ContextID, _ = ComputeContextID(input)
-			child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0 && !alreadyRead, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, s.ActiveChildID, input)
+			child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, s.ActiveChildID, input)
 			s.Turns += child.Turns
 			s.Tools += child.Tools
 			for _, o := range child.Observations {

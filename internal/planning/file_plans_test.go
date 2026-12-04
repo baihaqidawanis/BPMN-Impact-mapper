@@ -93,7 +93,7 @@ func TestFileGroupedPlanningPlansEachFileOnce(t *testing.T) {
 		t.Fatalf("expected one Planner call per file (store, test), got %d", len(feedback))
 	}
 	store := feedback[0]
-	for _, want := range []string{"FILE-LEVEL PLAN", "CHECKLIST ADD_GATEWAY", "CHECKLIST ADD_TASK", "SOURCE WRITE FACTS", "purchase_requests: status, reviewed_by"} {
+	for _, want := range []string{"FILE-LEVEL PLAN", "name every listed change", "CHECKLIST ADD_GATEWAY", "CHECKLIST ADD_TASK", "SOURCE WRITE FACTS", "purchase_requests: status, reviewed_by"} {
 		if !strings.Contains(store, want) {
 			t.Fatalf("store.go planner feedback lacks %q:\n%s", want, store)
 		}
@@ -125,17 +125,17 @@ func TestFileGroupedPlanningPlansEachFileOnce(t *testing.T) {
 		t.Fatalf("assembled draft rejected by host validation: %v", err)
 	}
 	// The second change's analysis starts with the source read for the
-	// first, so it decides in one turn without a repeated inspection.
+	// first, and the host still inspects it with its own query.
 	readID := "read-" + agentDigest("backend/internal/purchasing/adapter/postgres/store.go")[:8]
 	second := seeds["ProductsActive"]
 	prepacked := false
-	if len(second) == 1 {
+	if len(second) > 0 {
 		for _, ev := range second[0][0].Evidence {
 			prepacked = prepacked || ev.ID == readID
 		}
 	}
-	if len(seeds["CheckProducts"]) != 2 || len(second) != 1 || !prepacked {
-		t.Fatalf("first change inspects then reassesses; the second starts with that source in one turn: first=%d second=%d prepacked=%v", len(seeds["CheckProducts"]), len(second), prepacked)
+	if len(seeds["CheckProducts"]) != 2 || len(second) != 2 || !prepacked {
+		t.Fatalf("each change is inspected and reassessed; the second starts with the earlier source: first=%d second=%d prepacked=%v", len(seeds["CheckProducts"]), len(second), prepacked)
 	}
 	again, err := e.Run(context.Background(), "file-grouped", fileGroupedFixture())
 	if err != nil || len(again.Draft) != len(s.Draft) || len(feedback) != 2 {
