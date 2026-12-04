@@ -47,6 +47,12 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 	}
 	lanes := map[string]string{}
 	var currentFlow *domain.Flow
+	// Text annotations are modeller notes (often business rules); each is
+	// attached to the documentation of the element it is associated with.
+	annotations := map[string]string{}
+	var annotationOrder []string
+	var associations [][2]string
+	currentAnnotation := ""
 	var currentLane string
 	var currentProcess string
 	var elementStack []*domain.Element
@@ -114,6 +120,28 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 				}
 				graph.Flows[flow.ID] = flow
 				currentFlow = flow
+			case "textAnnotation":
+				currentAnnotation = attr(value, "id")
+				if currentAnnotation != "" {
+					if _, ok := annotations[currentAnnotation]; !ok {
+						annotationOrder = append(annotationOrder, currentAnnotation)
+					}
+					annotations[currentAnnotation] = ""
+				}
+			case "text":
+				if currentAnnotation == "" {
+					break
+				}
+				text, err := decodeText(decoder, value)
+				if err != nil {
+					return nil, err
+				}
+				annotations[currentAnnotation] = strings.Join(strings.Fields(text), " ")
+				depth--
+			case "association":
+				if source, target := attr(value, "sourceRef"), attr(value, "targetRef"); source != "" && target != "" {
+					associations = append(associations, [2]string{source, target})
+				}
 			case "conditionExpression":
 				condition, err := decodeText(decoder, value)
 				if err != nil {
@@ -184,6 +212,9 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 			if value.Name.Local == "sequenceFlow" {
 				currentFlow = nil
 			}
+			if value.Name.Local == "textAnnotation" {
+				currentAnnotation = ""
+			}
 			if value.Name.Local == "lane" {
 				currentLane = ""
 			}
@@ -205,6 +236,7 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 			element.Actor = actor
 		}
 	}
+	attachAnnotations(graph, annotations, annotationOrder, associations)
 	for id, flow := range graph.Flows {
 		if graph.Elements[flow.SourceRef] == nil || graph.Elements[flow.TargetRef] == nil {
 			return nil, fmt.Errorf("flow %q references missing endpoint", id)
@@ -221,6 +253,41 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 		element.EventDefinitions = textutil.UniqueSorted(element.EventDefinitions)
 	}
 	return graph, nil
+}
+
+// attachAnnotations appends "Note: <text>" to the documentation of every
+// element associated with a text annotation, in annotation order. Notes on
+// flows or unknown references are ignored.
+func attachAnnotations(graph *domain.Graph, annotations map[string]string, order []string, associations [][2]string) {
+	notes := map[string][]string{}
+	for _, id := range order {
+		text := annotations[id]
+		if text == "" {
+			continue
+		}
+		for _, a := range associations {
+			target := ""
+			switch id {
+			case a[0]:
+				target = a[1]
+			case a[1]:
+				target = a[0]
+			default:
+				continue
+			}
+			if graph.Elements[target] != nil {
+				notes[target] = append(notes[target], "Note: "+text)
+			}
+		}
+	}
+	for id, list := range notes {
+		element := graph.Elements[id]
+		parts := []string{}
+		if element.Documentation != "" {
+			parts = append(parts, element.Documentation)
+		}
+		element.Documentation = strings.Join(append(parts, textutil.UniqueSorted(list)...), "\n")
+	}
 }
 
 func topElement(stack []*domain.Element) *domain.Element {
