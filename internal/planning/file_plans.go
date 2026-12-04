@@ -1,0 +1,607 @@
+package planning
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+)
+
+// Ultra Light planning strategies. "change" plans every BPMN change in its own
+// batch and merges same-file drafts afterwards (protocol v9). "file" decides
+// targets per change, then plans every source file once for all the changes it
+// serves (protocol v10): fewer model turns and one consistent edit per file.
+const (
+	PlanGroupingChange = "change"
+	PlanGroupingFile   = "file"
+
+	UltraLightChangeProtocol = "focused-ultra-light-v9-pointer-evidence"
+	UltraLightFileProtocol   = "focused-ultra-light-v10-file-plans"
+)
+
+// UltraLightProtocol is the planning protocol recorded for an Ultra Light run.
+func UltraLightProtocol(grouping string) string {
+	if grouping == PlanGroupingFile {
+		return UltraLightFileProtocol
+	}
+	return UltraLightChangeProtocol
+}
+
+func (e FocusedEngine) fileGrouped() bool {
+	return e.UltraLight && e.PlanGrouping == PlanGroupingFile
+}
+
+type focusedPause func(message string, cause error, details ...string) (AgentSession, error)
+
+// fileGroup is one source file and the RELEVANT decisions of every BPMN change
+// that targets it, in BPMN change order.
+type fileGroup struct {
+	File      string
+	Decisions []CandidateDecision
+}
+
+func sourceEvidenceType(t string) bool {
+	switch t {
+	case "SOURCE_TOOL", "FULL_SOURCE_CHUNK", "AST_SOURCE_SCOPE", "AST_CALL_LITERALS", "AST_TEST_CALL", "SOURCE_DECLARATION", "AST_DECLARATION_FACT":
+		return true
+	}
+	return false
+}
+
+// rememberSourceEvidence keeps the source an earlier analysis read for a
+// target, so a later change that seeds the same file/function starts with it.
+// Only evidence a source tool added counts; retrieval seeds already carry
+// their own excerpts.
+func rememberSourceEvidence(seen map[string][]EvidenceItem, c Candidate, seeded map[string]bool) {
+	key := candidateKey(c.File, c.Symbol)
+	for _, e := range c.Evidence {
+		if seeded[e.ID] || !sourceEvidenceType(e.Type) || strings.TrimSpace(e.Excerpt) == "" || len(seen[key]) >= 6 {
+			continue
+		}
+		dup := false
+		for _, old := range seen[key] {
+			dup = dup || old.ID == e.ID
+		}
+		if !dup {
+			seen[key] = append(seen[key], e)
+		}
+	}
+}
+
+// sourceAlreadyRead reports whether every seed's file/function was read for
+// an earlier change; the Analyst then decides from that source in one turn
+// instead of the host inspecting the same code again.
+func sourceAlreadyRead(seeds []Candidate, seen map[string][]EvidenceItem) bool {
+	if len(seeds) == 0 {
+		return false
+	}
+	for _, c := range seeds {
+		if len(seen[candidateKey(c.File, c.Symbol)]) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func prepackSourceEvidence(seeds []Candidate, seen map[string][]EvidenceItem) []Candidate {
+	out := make([]Candidate, len(seeds))
+	for i, c := range seeds {
+		if items := seen[candidateKey(c.File, c.Symbol)]; len(items) > 0 {
+			c.Evidence = MergeAgentEvidence(append([]EvidenceItem(nil), c.Evidence...), items, false)
+		}
+		out[i] = c
+	}
+	return out
+}
+
+// planningContextPlans are the read-only facts every planning call receives:
+// the highest migration per directory and the exact columns of touched tables.
+func (e FocusedEngine) planningContextPlans(input EvidenceBundle) []FilePlan {
+	var plans []FilePlan
+	if catalog, ok := e.Tools.(MigrationHeadCatalog); ok {
+		for _, headFile := range catalog.MigrationHeads() {
+			plans = append(plans, FilePlan{File: headFile, Action: domain.ActionNoAction, TargetBehavior: "Highest existing numbered migration in this directory; any new forward migration must use a higher number."})
+		}
+	}
+	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
+		plans = append(plans, SchemaContextPlans(input, catalog.SchemaTables())...)
+	}
+	return plans
+}
+
+// relevantPseudoPlans stands in for drafts when deciding whether a change
+// still lacks an implementation or test role after analysis.
+func relevantPseudoPlans(change ChangeInput, decisions []CandidateDecision) []FilePlan {
+	var plans []FilePlan
+	for _, d := range decisions {
+		if d.Verdict != VerdictRelevant || d.ChangeType != change.ChangeType || d.ElementID != change.ElementID {
+			continue
+		}
+		for _, c := range change.Candidates {
+			if c.File == d.File && c.Symbol == d.Symbol {
+				plans = append(plans, FilePlan{ChangeType: d.ChangeType, ElementID: d.ElementID, File: c.File, Symbol: c.Symbol, Module: c.Module, Layer: c.Layer, Action: domain.ActionModify})
+				break
+			}
+		}
+	}
+	return plans
+}
+
+func fileGroupRank(c Candidate) int {
+	if c.Layer == "documentation" {
+		return 3
+	}
+	switch lightFileRole(c.File, c.Module, c.Layer) {
+	case "migration":
+		return 1
+	case "test", "frontend_test":
+		return 2
+	}
+	return 0
+}
+
+// fileGroups orders implementation files first, then schema evidence, tests
+// and documentation, so later plans see the contracts of earlier ones.
+func fileGroups(b EvidenceBundle, decisions []CandidateDecision) []fileGroup {
+	allowed := allowedPlanningTargets(b, decisions)
+	index := map[string]int{}
+	var groups []fileGroup
+	rank := map[string]int{}
+	for _, ch := range b.Changes {
+		for _, d := range decisions {
+			if d.Verdict != VerdictRelevant || d.ChangeType != ch.ChangeType || d.ElementID != ch.ElementID {
+				continue
+			}
+			c, ok := allowed[planKey(d.ChangeType, d.ElementID, d.File, d.Symbol)]
+			if !ok {
+				continue
+			}
+			i, ok := index[d.File]
+			if !ok {
+				i = len(groups)
+				index[d.File] = i
+				groups = append(groups, fileGroup{File: d.File})
+				rank[d.File] = fileGroupRank(c)
+			}
+			groups[i].Decisions = append(groups[i].Decisions, d)
+		}
+	}
+	sort.SliceStable(groups, func(i, j int) bool { return rank[groups[i].File] < rank[groups[j].File] })
+	return groups
+}
+
+func findDecisionCandidate(b EvidenceBundle, d CandidateDecision) (int, int, bool) {
+	for ci, ch := range b.Changes {
+		if ch.ChangeType != d.ChangeType || ch.ElementID != d.ElementID {
+			continue
+		}
+		for k, c := range ch.Candidates {
+			if c.File == d.File && c.Symbol == d.Symbol {
+				return ci, k, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func changeTitle(b EvidenceBundle, changeType domain.ChangeType, elementID string) string {
+	for _, ch := range b.Changes {
+		if ch.ChangeType == changeType && ch.ElementID == elementID && ch.ElementName != "" {
+			return fmt.Sprintf("%q (%s)", ch.ElementName, elementID)
+		}
+	}
+	return elementID
+}
+
+// changeTypeChecklist lists what a plan for each change type must settle.
+// It names obligations of the BPMN change type, never project-specific code.
+var changeTypeChecklist = map[domain.ChangeType]string{
+	domain.AddTask:                "say what the new step reads and writes, where it runs inside the existing operation (same transaction and order), its result on success, and what happens when it fails (return the error, commit nothing); give an acceptance check for success and for failure.",
+	domain.RemoveTask:             "remove the step's code path and its side effects (writes, audit entries, notifications) without breaking callers, and update the tests that assert it; give an acceptance check that the step no longer happens.",
+	domain.ModifyTaskLabel:        "change user-visible text or codes only where the cited source exposes the label; otherwise plan NO_ACTION with evidence.",
+	domain.ModifyTaskType:         "say who now triggers the step (user action through UI/API, or the system automatically) and which endpoint, permission or background call appears or disappears.",
+	domain.ModifyActorRole:        "change the authorization check for the new role and remove access for the old one; give acceptance checks for an allowed and a denied role.",
+	domain.AddGateway:             "state the condition and the data it reads; for every outgoing branch state the resulting status or outcome and every field the source writes on that path (status, reason, reviewer or actor, timestamps, audit entry); cover the case where evaluating the condition fails (read or query error: return the error, commit nothing); keep the existing branches' behaviour; give one acceptance check per branch plus the failure case.",
+	domain.RemoveGateway:          "say which path becomes unconditional, remove the branch-specific outcome and its writes, and update the tests of the removed branch.",
+	domain.ModifyGatewayCondition: "state the old and new condition and the data it reads, the outcome of each branch under the new condition, and the failure case of evaluating it; give an acceptance check per branch.",
+	domain.ModifyGatewaySemantics: "say which branches must now run (exclusive, parallel or inclusive) and how completion of the required branches is checked before continuing.",
+	domain.ModifySequenceFlow:     "state the new order of operations, the guard that enforces it (status precondition), and an acceptance check that the old order is rejected or no longer happens.",
+	domain.AddDataRequirement:     "cover the field in request validation, persistence and response, with acceptance checks for missing and invalid input.",
+	domain.RemoveDataRequirement:  "stop requiring the field in validation and processing while existing stored data stays readable; give an acceptance check that requests without it succeed.",
+	domain.AddState:               "add the status value where statuses are defined and constrained (a new forward migration, never an edit of a historical one), and state the transitions into and out of it.",
+	domain.ModifyTerminalOutcome:  "state the final status written, what is recorded with it (reason, actor, audit entry), and the tests that assert the new end state.",
+}
+
+var (
+	sqlUpdateRe   = regexp.MustCompile(`(?is)\bUPDATE\s+([a-z_][a-z0-9_.]*)\s+SET\s+(.+?)(?:\bWHERE\b|\bRETURNING\b|$)`)
+	sqlInsertRe   = regexp.MustCompile(`(?is)\bINSERT\s+INTO\s+([a-z_][a-z0-9_.]*)\s*\(([^)]*)\)`)
+	setColumnRe   = regexp.MustCompile(`(?i)(?:^|,)\s*([a-z_][a-z0-9_]*)\s*=`)
+	lineNumberRe  = regexp.MustCompile(`(?m)^\s*\d+\s*[:|]\s?`)
+	identColumnRe = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
+)
+
+// sourceWriteFacts lists the table columns that cited SQL writes, so a plan
+// does not claim a field "is not recorded" on a path the source covers.
+func sourceWriteFacts(evidence []EvidenceItem) []string {
+	cols := map[string][]string{}
+	var tables []string
+	add := func(table, col string) {
+		table, col = strings.ToLower(table), strings.ToLower(strings.TrimSpace(col))
+		if !identColumnRe.MatchString(col) {
+			return
+		}
+		if _, ok := cols[table]; !ok {
+			tables = append(tables, table)
+		}
+		for _, c := range cols[table] {
+			if c == col {
+				return
+			}
+		}
+		cols[table] = append(cols[table], col)
+	}
+	for _, e := range evidence {
+		text := lineNumberRe.ReplaceAllString(e.Excerpt, "")
+		for _, m := range sqlUpdateRe.FindAllStringSubmatch(text, -1) {
+			for _, c := range setColumnRe.FindAllStringSubmatch(m[2], -1) {
+				add(m[1], c[1])
+			}
+		}
+		for _, m := range sqlInsertRe.FindAllStringSubmatch(text, -1) {
+			for _, c := range strings.Split(m[2], ",") {
+				add(m[1], c)
+			}
+		}
+	}
+	var facts []string
+	for _, t := range tables {
+		if len(cols[t]) > 0 {
+			facts = append(facts, fmt.Sprintf("%s: %s", t, strings.Join(cols[t], ", ")))
+		}
+	}
+	return facts
+}
+
+func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary Candidate) []string {
+	p := decisions[0]
+	var lines []string
+	if len(decisions) > 1 {
+		var items []string
+		for n, d := range decisions {
+			target := ""
+			if d.Symbol != "" {
+				target = " at " + d.Symbol
+			}
+			rationale := singleLine(d.Rationale)
+			if r := []rune(rationale); len(r) > 300 {
+				rationale = string(r[:300]) + " ..."
+			}
+			items = append(items, fmt.Sprintf("(%d) %s %s%s: %s", n+1, d.ChangeType, changeTitle(b, d.ChangeType, d.ElementID), target, rationale))
+		}
+		symbol := ""
+		if p.Symbol != "" {
+			symbol = " symbol=" + p.Symbol
+		}
+		lines = append(lines, fmt.Sprintf("FILE-LEVEL PLAN: %s is the source owner for %d BPMN changes of ONE process revision: %s. Return exactly ONE plan, for change_type=%s element_id=%s file=%s%s, that implements every listed change together in this file; the host links the other changes to that plan, so return no separate item for them. Use one consistent set of names, error values, status values and audit codes across all edits, follow the cited source and the schema facts in related_proposals, keep unchanged sibling branches unchanged, and stay within 8 proposed_changes, 8 acceptance_checks and 20 steps.", p.File, len(decisions), strings.Join(items, "; "), p.ChangeType, p.ElementID, p.File, symbol))
+	}
+	seen := map[string]bool{}
+	for _, d := range decisions {
+		check, ok := changeTypeChecklist[d.ChangeType]
+		key := string(d.ChangeType) + "\x00" + d.ElementID
+		if !ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		lines = append(lines, fmt.Sprintf("CHECKLIST %s %s: %s", d.ChangeType, changeTitle(b, d.ChangeType, d.ElementID), check))
+	}
+	if facts := sourceWriteFacts(primary.Evidence); len(facts) > 0 {
+		lines = append(lines, fmt.Sprintf("SOURCE WRITE FACTS: the cited SQL in %s writes %s. Do not state that one of these columns is not written or not recorded on a path that runs this statement; say what each changed path writes.", primary.File, strings.Join(facts, "; ")))
+	}
+	return lines
+}
+
+func pointerEvidenceIDs(c Candidate, d CandidateDecision) []string {
+	have := map[string]bool{}
+	for _, e := range c.Evidence {
+		have[e.ID] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(id string) {
+		if have[id] && !seen[id] && len(out) < 6 {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, e := range c.Evidence {
+		if sourceEvidenceType(e.Type) && strings.TrimSpace(e.Excerpt) != "" {
+			add(e.ID)
+			break
+		}
+	}
+	for _, id := range d.EvidenceIDs {
+		add(id)
+	}
+	if len(out) == 0 && len(c.Evidence) > 0 {
+		add(c.Evidence[0].ID)
+	}
+	return out
+}
+
+// derivedFilePlan links another change's decision on the same file to the
+// file's plan: a pointer for an edit, the same no-change finding otherwise.
+func (e FocusedEngine) derivedFilePlan(s *AgentSession, canonical FilePlan, d CandidateDecision) (FilePlan, bool) {
+	ci, k, ok := findDecisionCandidate(s.Bundle, d)
+	if !ok {
+		return FilePlan{}, false
+	}
+	cand := s.Bundle.Changes[ci].Candidates[k]
+	base := canonical
+	base.ChangeType, base.ElementID, base.Symbol = d.ChangeType, d.ElementID, d.Symbol
+	base.Module, base.Layer = cand.Module, cand.Layer
+	if strings.TrimSpace(d.Rationale) != "" {
+		base.DesignRationale = d.Rationale
+	}
+	base.EvidenceIDs = pointerEvidenceIDs(cand, d)
+	p := base
+	switch canonical.Action {
+	case domain.ActionModify, domain.ActionAdd, domain.ActionRemove:
+		p = consolidatedPointer(base, canonical, changeTitle(s.Bundle, canonical.ChangeType, canonical.ElementID))
+	}
+	one := []FilePlan{p}
+	if err := validatePlansWithTools(s.Bundle, consistencyDecisions(s.Decisions, one), "", one, e.Tools); err != nil {
+		return p, false
+	}
+	return p, true
+}
+
+// planFileTarget runs one Planner session for decisions[0]'s target. The
+// other decisions are changes served by the same file; their BPMN changes are
+// in the bundle as context and their source evidence joins the primary target.
+// A non-nil error is an interruption that must pause the whole run.
+func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSession, decisions []CandidateDecision) (*FilePlan, error) {
+	primary := decisions[0]
+	ci, k, ok := findDecisionCandidate(s.Bundle, primary)
+	if !ok {
+		return nil, nil
+	}
+	cand := s.Bundle.Changes[ci].Candidates[k]
+	for _, d := range decisions[1:] {
+		if oci, ok2, found := findDecisionCandidate(s.Bundle, d); found {
+			cand.Evidence = MergeAgentEvidence(cand.Evidence, s.Bundle.Changes[oci].Candidates[ok2].Evidence, false)
+		}
+	}
+	s.Bundle.Changes[ci].Candidates[k] = cand
+	inGroup := map[string]bool{}
+	for _, d := range decisions {
+		inGroup[string(d.ChangeType)+"\x00"+d.ElementID] = true
+	}
+	input := s.Bundle
+	input.Changes = nil
+	for i, ch := range s.Bundle.Changes {
+		if !inGroup[string(ch.ChangeType)+"\x00"+ch.ElementID] {
+			continue
+		}
+		c := ch
+		c.Candidates = nil
+		if i == ci {
+			c.Candidates = []Candidate{cand}
+		}
+		input.Changes = append(input.Changes, c)
+	}
+	input.ContextID, _ = ComputeContextID(input)
+	feedback := fileGroupFeedback(s.Bundle, decisions, cand)
+	var others []FilePlan
+	for _, p := range s.Draft {
+		if p.File != primary.File {
+			others = append(others, p)
+		}
+	}
+	related := BuildProposalContracts(append(others, e.planningContextPlans(input)...), nil)
+	budget := AgentBudget{MaxTurns: 4, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0}
+	run := func(in EvidenceBundle, childID string) (AgentSession, error) {
+		var child AgentSession
+		var err error
+		for attempt := 0; ; attempt++ {
+			child, err = (AgentEngine{
+				Model:            e.Model,
+				Tools:            e.Tools,
+				Store:            e.Store,
+				InitialDecisions: []CandidateDecision{primary},
+				InitialFeedback:  feedback,
+				RelatedProposals: related,
+				DeferReview:      true,
+				Budget:           budget,
+			}).Run(ctx, childID, in)
+			if !errors.Is(err, ErrAgentModelOutput) || child.Status != "PAUSED" || attempt >= 2 || child.Turns >= budget.MaxTurns || ctx.Err() != nil {
+				return child, err
+			}
+		}
+	}
+	// id (at most 40) + "-fp-" + 12 + "c" (compact) + "-replan" stays within 64.
+	childID := fmt.Sprintf("%s-fp-%s", id, agentDigest([]any{"file-plan-v1", input.ContextID, decisions, feedback, related})[:12])
+	s.ActiveChildID = childID
+	child, err := run(input, childID)
+	s.Turns += child.Turns
+	if (err != nil || !child.AwaitingCombinedReview) && capacityLimitedChild(child, err) && input.ProcessContext != nil && ctx.Err() == nil {
+		compact := input
+		compact.ProcessContext = nil
+		compact.ContextID, _ = ComputeContextID(compact)
+		childID += "c"
+		child, err = run(compact, childID)
+		s.Turns += child.Turns
+	}
+	if err != nil && child.Status == "PAUSED" && !errors.Is(err, ErrAgentModelOutput) && !errors.Is(err, ErrAgentContextLimit) && !errors.Is(err, ErrAgentOutputLimit) {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if !child.AwaitingCombinedReview {
+		replanned, ok := e.replanRejectedBatch(ctx, childID, child, related)
+		s.Turns += replanned.Turns
+		if !ok {
+			return nil, nil
+		}
+		child = replanned
+	}
+	for _, p := range child.Draft {
+		if p.ChangeType == primary.ChangeType && p.ElementID == primary.ElementID && p.File == primary.File && p.Symbol == primary.Symbol {
+			plan := p
+			return &plan, nil
+		}
+	}
+	return nil, nil
+}
+
+// runFilePlans is the "file" strategy: Analyst sessions per change (seeded
+// with source read for earlier changes), then one Planner session per file.
+// It returns the issues to report; stop means the run paused and out/err are
+// the values Run must return.
+func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original EvidenceBundle, s *AgentSession, budget AgentBudget, pause focusedPause) (issues []string, stop bool, out AgentSession, err error) {
+	pc := s.Bundle.ProcessContext
+	sourceSeen := map[string][]EvidenceItem{}
+	batchIndex := 0
+	for i, change := range original.Changes {
+		initial, reserve := e.seedCandidatesWithContext(pc, change.Candidates)
+		batches := focusedSeedBatches(initial)
+		supplemented := false
+		for position := 0; position < len(batches); position++ {
+			alreadyRead := sourceAlreadyRead(batches[position], sourceSeen)
+			seeds := prepackSourceEvidence(batches[position], sourceSeen)
+			if cause := ctx.Err(); cause != nil {
+				out, err = pause("Focused review interrupted; completed candidate batches are preserved.", cause)
+				return nil, true, out, err
+			}
+			s.Role = Analyst
+			s.ProgressMessage = fmt.Sprintf("Analysis batch %d/%d, BPMN change %d/%d: inspect source and decide targets.", batchIndex+1, s.FocusedReview.BatchesTotal, i+1, len(original.Changes))
+			s.ActiveChildID = fmt.Sprintf("%s-fa-%d-%s", id, i, agentDigest(seeds)[:8])
+			if saveErr := e.Store.Save(ctx, *s); saveErr != nil {
+				return nil, true, *s, saveErr
+			}
+			input := original
+			input.Changes = []ChangeInput{change}
+			input.Changes[0].Candidates = append([]Candidate(nil), seeds...)
+			input.ContextID, _ = ComputeContextID(input)
+			child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0 && !alreadyRead, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, s.ActiveChildID, input)
+			s.Turns += child.Turns
+			s.Tools += child.Tools
+			for _, o := range child.Observations {
+				o.Request.ChangeIndex = i
+				s.Observations = append(s.Observations, o)
+			}
+			if capacityLimitedChild(child, runErr) && len(seeds) > 1 {
+				middle := len(seeds) / 2
+				next := [][]Candidate{batches[position][:middle], batches[position][middle:]}
+				batches = append(append(batches[:position:position], next...), batches[position+1:]...)
+				s.FocusedReview.BatchesTotal++
+				position--
+				continue
+			}
+			if runErr != nil && child.Status != "NEEDS_REVIEW" && child.Status != "COMPLETE" {
+				s.Role = child.Role
+				out, err = pause(fmt.Sprintf("Focused analysis batch %d interrupted; resume to continue.", batchIndex+1), runErr, child.Feedback...)
+				return nil, true, out, err
+			}
+			if child.Status == "COMPLETE" && len(child.Bundle.Changes) == 1 {
+				seeded := map[string]bool{}
+				for _, c := range change.Candidates {
+					for _, ev := range c.Evidence {
+						seeded[ev.ID] = true
+					}
+				}
+				for _, candidate := range child.Bundle.Changes[0].Candidates {
+					mergeFocusedCandidate(&s.Bundle.Changes[i], candidate)
+					rememberSourceEvidence(sourceSeen, candidate, seeded)
+				}
+				for _, d := range child.Decisions {
+					if !hasFocusedDecision(s.Decisions, d) {
+						s.Decisions = append(s.Decisions, d)
+					}
+				}
+				s.FocusedReview.BatchesPrepared++
+			} else {
+				issues = append(issues, fmt.Sprintf("Focused analysis batch %d for %s/%s produced no candidate decisions.", batchIndex+1, change.ChangeType, change.ElementID))
+				issues = append(issues, child.Feedback...)
+				s.FocusedReview.BatchesNeedingReview++
+			}
+			batchIndex++
+			s.FocusedReview.BatchesReviewed = batchIndex
+			s.FocusedReview.CandidatesProcessed += len(seeds)
+			if position == len(batches)-1 && !supplemented && len(reserve) > 0 {
+				pseudo := relevantPseudoPlans(s.Bundle.Changes[i], s.Decisions)
+				if lightNeedsMoreSourceWithContext(pc, change.Candidates, pseudo) {
+					if extra := ultraLightReserve(initial, reserve, pseudo); len(extra) > 0 {
+						batches = append(batches, focusedSeedBatches(extra)[0])
+						s.FocusedReview.BatchesTotal++
+					}
+				}
+				supplemented = true
+			}
+		}
+	}
+
+	groups := fileGroups(s.Bundle, s.Decisions)
+	s.FocusedReview.BatchesTotal += len(groups)
+	for gi, g := range groups {
+		if cause := ctx.Err(); cause != nil {
+			out, err = pause("Focused file planning interrupted; completed analyses and file plans are preserved.", cause)
+			return nil, true, out, err
+		}
+		s.Role = Planner
+		s.ProgressMessage = fmt.Sprintf("File plan %d/%d: %s for %d BPMN change(s).", gi+1, len(groups), g.File, len(g.Decisions))
+		if saveErr := e.Store.Save(ctx, *s); saveErr != nil {
+			return nil, true, *s, saveErr
+		}
+		var plans []FilePlan
+		pending := g.Decisions
+		if len(g.Decisions) > 1 {
+			canonical, planErr := e.planFileTarget(ctx, id, s, g.Decisions)
+			if planErr != nil {
+				out, err = pause(fmt.Sprintf("Focused file plan %d interrupted; resume to continue.", gi+1), planErr)
+				return nil, true, out, err
+			}
+			if canonical != nil {
+				plans = append(plans, *canonical)
+				pending = nil
+				for _, d := range g.Decisions[1:] {
+					if derived, ok := e.derivedFilePlan(s, *canonical, d); ok {
+						plans = append(plans, derived)
+					} else {
+						pending = append(pending, d)
+					}
+				}
+			}
+		}
+		for _, d := range pending {
+			plan, planErr := e.planFileTarget(ctx, id, s, []CandidateDecision{d})
+			if planErr != nil {
+				out, err = pause(fmt.Sprintf("Focused file plan %d interrupted; resume to continue.", gi+1), planErr)
+				return nil, true, out, err
+			}
+			if plan == nil {
+				issues = append(issues, fmt.Sprintf("No valid file plan for %s/%s in %s; inspect its checkpoint.", d.ChangeType, d.ElementID, d.File))
+				continue
+			}
+			plans = append(plans, *plan)
+		}
+		for _, p := range plans {
+			if !hasFocusedPlan(s.Draft, p) {
+				s.Draft = append(s.Draft, p)
+			}
+		}
+		batchIndex++
+		s.FocusedReview.BatchesReviewed = batchIndex
+		if len(plans) > 0 {
+			s.FocusedReview.BatchesPrepared++
+		} else {
+			s.FocusedReview.BatchesNeedingReview++
+		}
+	}
+	s.ActiveChildID = ""
+	return issues, false, AgentSession{}, nil
+}

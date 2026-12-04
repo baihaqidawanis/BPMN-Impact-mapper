@@ -18,19 +18,34 @@ func withLocalRoutes(input []byte, turn planning.AgentTurn, byteBudget int) []by
 	if pc == nil || pc.After == nil || (turn.Role != planning.Analyst && turn.Role != planning.Planner && turn.Role != planning.Reviewer) {
 		return input
 	}
-	elementID := ""
+	var elementIDs []string
 	switch {
 	case len(turn.Bundle.Changes) == 1:
-		elementID = turn.Bundle.Changes[0].ElementID
+		elementIDs = []string{turn.Bundle.Changes[0].ElementID}
 	case turn.Role == planning.Reviewer && len(turn.Draft) == 1:
-		elementID = turn.Draft[0].ElementID
+		elementIDs = []string{turn.Draft[0].ElementID}
+	case turn.Role == planning.Planner && len(turn.Bundle.Changes) <= 12:
+		// A file-level plan serves several changes of one revision; it
+		// needs the alternatives around each of them.
+		for _, change := range turn.Bundle.Changes {
+			elementIDs = append(elementIDs, change.ElementID)
+		}
 	default:
 		return input
 	}
-	if elementID == "" {
-		return input
+	var routes []gatewayRoute
+	seen := map[gatewayRoute]bool{}
+	for _, elementID := range elementIDs {
+		if elementID == "" {
+			continue
+		}
+		for _, r := range localGatewayRoutes(pc.After, elementID) {
+			if !seen[r] {
+				seen[r] = true
+				routes = append(routes, r)
+			}
+		}
 	}
-	routes := localGatewayRoutes(pc.After, elementID)
 	if len(routes) == 0 {
 		return input
 	}

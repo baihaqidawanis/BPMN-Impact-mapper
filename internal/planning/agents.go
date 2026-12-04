@@ -223,7 +223,11 @@ type AgentSessionLister interface {
 }
 
 type AgentEngine struct {
-	InspectWeak      bool
+	InspectWeak bool
+	// AnalysisOnly ends the session after the Analyst's final candidate
+	// decisions (status COMPLETE, role Planner, no draft). File-level planning
+	// then plans every source file once across the BPMN changes it serves.
+	AnalysisOnly     bool
 	RelatedProposals []ProposalContract
 	DeferReview      bool
 	InitialFeedback  []string
@@ -296,6 +300,9 @@ func (engine AgentEngine) Run(ctx context.Context, id string, original EvidenceB
 		Draft       []FilePlan
 		Related     []ProposalContract
 	}{AgentProtocolVersion, original.ContextID, identity, engine.Tools.Identity(), b, engine.InitialDecisions, engine.DeferReview, engine.InitialFeedback, engine.InitialDraft, engine.RelatedProposals})
+	if engine.AnalysisOnly {
+		binding = agentDigest([]any{"analysis-only-v1", binding})
+	}
 	s, err := engine.Store.Load(ctx, id)
 	if errors.Is(err, ErrAgentSessionMissing) {
 		// Detach slices from the caller; discoveries must never mutate its report.
@@ -679,6 +686,9 @@ func (engine AgentEngine) apply(ctx context.Context, s *AgentSession, r AgentRep
 		s.LastReview = nil
 		s.Feedback = nil
 		s.Role = Planner
+		if engine.AnalysisOnly {
+			s.Status = "COMPLETE"
+		}
 	case Planner:
 		if r.Plan == nil {
 			return errors.New("planner must return plans")

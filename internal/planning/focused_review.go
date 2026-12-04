@@ -326,7 +326,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 // the Analyst decisions and the last guard feedback. The batch keeps its
 // original outcome when the replan errors or is still invalid.
 func (e FocusedEngine) replanRejectedBatch(ctx context.Context, childID string, child AgentSession, related []ProposalContract) (AgentSession, bool) {
-	if ctx.Err() != nil || child.Status != "NEEDS_REVIEW" || child.AwaitingCombinedReview || len(child.Decisions) == 0 || len(child.Bundle.Changes) != 1 {
+	if ctx.Err() != nil || child.Status != "NEEDS_REVIEW" || child.AwaitingCombinedReview || len(child.Decisions) == 0 || changesWithCandidates(child.Bundle) != 1 {
 		return AgentSession{}, false
 	}
 	if _, err := child.ChangePlan(); err == nil {
@@ -367,4 +367,16 @@ func (e FocusedEngine) replanRejectedBatch(ctx context.Context, childID string, 
 		return replan, false
 	}
 	return replan, true
+}
+
+// changesWithCandidates counts the bundle changes that carry planning targets;
+// file-level planning adds the other changes of a file as context only.
+func changesWithCandidates(b EvidenceBundle) int {
+	n := 0
+	for _, c := range b.Changes {
+		if len(c.Candidates) > 0 {
+			n++
+		}
+	}
+	return n
 }

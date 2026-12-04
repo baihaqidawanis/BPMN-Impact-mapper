@@ -39,6 +39,8 @@ func PlanningContractDigest() string {
 		"planning-contract-v1",
 		AgentProtocolVersion,
 		FocusedProtocolVersion,
+		UltraLightChangeProtocol,
+		UltraLightFileProtocol,
 		AgentInstructions(Analyst),
 		AgentInstructions(Planner),
 		AgentInstructions(Reviewer),
@@ -151,7 +153,7 @@ func BuildRunProvenance(build MapperBuild, detectedRevision string, bundle Evide
 	protocol := AgentProtocolVersion
 	switch mode {
 	case "ultra-light":
-		protocol = "focused-ultra-light-v9-pointer-evidence"
+		protocol = UltraLightChangeProtocol
 	case "light":
 		protocol = "focused-light-v2-source-roles"
 	case "focused":

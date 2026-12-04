@@ -1,0 +1,213 @@
+package planning
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+)
+
+// readingSourceTools answers every inspection with one source window of the
+// requested file.
+type readingSourceTools struct{ id string }
+
+func (t readingSourceTools) Identity() string { return t.id }
+func (t readingSourceTools) Execute(_ context.Context, q ToolRequest) (ToolResult, error) {
+	excerpt := "func body of " + q.File
+	if strings.HasSuffix(q.File, "store.go") {
+		excerpt = "case \"approve\": UPDATE purchase_requests SET status = 'APPROVED', reviewed_by = $2 WHERE id = $1"
+	}
+	return ToolResult{Candidates: []Candidate{{File: q.File, Module: "backend", Layer: "adapter", SuggestedAction: domain.ActionVerify, Origin: "agent-source-tool",
+		Evidence: []EvidenceItem{{ID: "read-" + agentDigest(q.File)[:8], Type: "SOURCE_TOOL", Location: q.File + ":140", Excerpt: excerpt}}}}}, nil
+}
+
+// fileGroupedFixture: two BPMN changes target store.go; the first also
+// targets an integration test file.
+func fileGroupedFixture() EvidenceBundle {
+	bundle, _, _ := consolidationFixture()
+	bundle.Changes[0].Candidates[0].Evidence[0].Excerpt = "UPDATE purchase_requests SET status = $2,\n131:  reviewed_by = $3 WHERE id = $1"
+	bundle.Changes[0].Candidates = append(bundle.Changes[0].Candidates, Candidate{
+		File: "backend/test/integration/operations_test.go", Module: "backend", Layer: "test", SuggestedAction: domain.ActionVerify,
+		Evidence: []EvidenceItem{{ID: "ev-t", Type: "SOURCE_TOOL", Location: "backend/test/integration/operations_test.go:40", Excerpt: "func TestPurchaseApproval(t *testing.T) {"}},
+	})
+	bundle.ContextID, _ = ComputeContextID(bundle)
+	return bundle
+}
+
+func fullPlanFor(change ChangeInput, c Candidate) FilePlan {
+	evidence := c.Evidence[0].ID
+	for _, e := range c.Evidence {
+		if sourceEvidenceType(e.Type) {
+			evidence = e.ID
+			break
+		}
+	}
+	return FilePlan{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Module: c.Module, Layer: c.Layer, Action: domain.ActionModify,
+		Summary: "Check product activity on approve and reject when inactive.", CurrentBehavior: "Approve sets APPROVED directly.", TargetBehavior: "Approve checks every product; inactive products reject the request.",
+		DesignRationale: "The approval transaction owns the status change.", Steps: []string{"Read product activity inside the approve case."},
+		ProposedChanges: []string{"Query products.active for the request lines inside the approve transaction."}, AcceptanceChecks: []string{"All active -> APPROVED.", "Any inactive -> REJECTED."},
+		EvidenceIDs: []string{evidence}}
+}
+
+func fileGroupedModel(plannerFeedback *[]string, analystSeeds map[string][][]Candidate, failGroup bool) scriptedAgent {
+	return scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+		switch turn.Role {
+		case Analyst:
+			out := VerificationResponse{}
+			for _, change := range turn.Bundle.Changes {
+				analystSeeds[change.ElementID] = append(analystSeeds[change.ElementID], change.Candidates)
+				for _, c := range change.Candidates {
+					out.Decisions = append(out.Decisions, CandidateDecision{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Verdict: VerdictRelevant, Rationale: "Owns the approval path.", EvidenceIDs: []string{c.Evidence[0].ID}})
+				}
+			}
+			return AgentReply{Verification: &out}, nil
+		case Planner:
+			fb := strings.Join(turn.Feedback, "\n")
+			*plannerFeedback = append(*plannerFeedback, fb)
+			out := LayerPlanningResponse{Plans: []FilePlan{}}
+			if failGroup && strings.Contains(fb, "FILE-LEVEL PLAN") {
+				return AgentReply{Plan: &out}, nil
+			}
+			for _, change := range turn.Bundle.Changes {
+				for _, c := range change.Candidates {
+					out.Plans = append(out.Plans, fullPlanFor(change, c))
+				}
+			}
+			return AgentReply{Plan: &out}, nil
+		default:
+			return AgentReply{Review: &AgentReview{Approved: true}}, nil
+		}
+	}}
+}
+
+func TestFileGroupedPlanningPlansEachFileOnce(t *testing.T) {
+	var feedback []string
+	seeds := map[string][][]Candidate{}
+	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans"}, Store: memorySessions{}}
+	s, err := e.Run(context.Background(), "file-grouped", fileGroupedFixture())
+	if err != nil {
+		t.Fatalf("run failed: %v (%v)", err, s.Feedback)
+	}
+	if len(feedback) != 2 {
+		t.Fatalf("expected one Planner call per file (store, test), got %d", len(feedback))
+	}
+	store := feedback[0]
+	for _, want := range []string{"FILE-LEVEL PLAN", "CHECKLIST ADD_GATEWAY", "CHECKLIST ADD_TASK", "SOURCE WRITE FACTS", "purchase_requests: status, reviewed_by"} {
+		if !strings.Contains(store, want) {
+			t.Fatalf("store.go planner feedback lacks %q:\n%s", want, store)
+		}
+	}
+	if strings.Contains(feedback[1], "FILE-LEVEL PLAN") {
+		t.Fatal("a file served by one change needs no file-level instruction")
+	}
+	if len(s.Draft) != 3 {
+		t.Fatalf("expected store plan, store pointer and test plan, got %+v", s.Draft)
+	}
+	pointers := 0
+	for _, p := range s.Draft {
+		if isConsolidatedPointer(p) {
+			pointers++
+			if p.ElementID != "ProductsActive" || p.Action != domain.ActionModify || p.CurrentBehavior == "" || len(p.EvidenceIDs) == 0 {
+				t.Fatalf("pointer must keep its change, action and evidence: %+v", p)
+			}
+		}
+	}
+	if pointers != 1 {
+		t.Fatalf("expected one pointer, got %d", pointers)
+	}
+	for _, c := range summarizeChangeCoverage(s.Bundle, s.Decisions, s.Draft) {
+		if c.Plans == 0 {
+			t.Fatalf("change %s/%s lost coverage", c.ChangeType, c.ElementID)
+		}
+	}
+	if err := validatePlansWithTools(s.Bundle, s.Decisions, "", s.Draft, nil); err != nil {
+		t.Fatalf("assembled draft rejected by host validation: %v", err)
+	}
+	// The second change's analysis starts with the source read for the
+	// first, so it decides in one turn without a repeated inspection.
+	readID := "read-" + agentDigest("backend/internal/purchasing/adapter/postgres/store.go")[:8]
+	second := seeds["ProductsActive"]
+	prepacked := false
+	if len(second) == 1 {
+		for _, ev := range second[0][0].Evidence {
+			prepacked = prepacked || ev.ID == readID
+		}
+	}
+	if len(seeds["CheckProducts"]) != 2 || len(second) != 1 || !prepacked {
+		t.Fatalf("first change inspects then reassesses; the second starts with that source in one turn: first=%d second=%d prepacked=%v", len(seeds["CheckProducts"]), len(second), prepacked)
+	}
+	again, err := e.Run(context.Background(), "file-grouped", fileGroupedFixture())
+	if err != nil || len(again.Draft) != len(s.Draft) || len(feedback) != 2 {
+		t.Fatalf("completed session must resume without model calls: err=%v calls=%d", err, len(feedback))
+	}
+}
+
+func TestFileGroupedPlanningFallsBackToOnePlanPerChange(t *testing.T) {
+	var feedback []string
+	seeds := map[string][][]Candidate{}
+	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, true), Tools: readingSourceTools{"file-plans-fallback"}, Store: memorySessions{}}
+	s, err := e.Run(context.Background(), "file-fallback", fileGroupedFixture())
+	if err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+	if len(s.Draft) != 3 {
+		t.Fatalf("fallback must still plan every change and file, got %+v", s.Draft)
+	}
+	merged := false
+	for _, fb := range feedback {
+		merged = merged || strings.Contains(fb, "SAME-FILE CONSOLIDATION")
+	}
+	if !merged {
+		t.Fatal("per-change fallback drafts of one file must still go through same-file consolidation")
+	}
+	for _, c := range summarizeChangeCoverage(s.Bundle, s.Decisions, s.Draft) {
+		if c.Plans == 0 {
+			t.Fatalf("change %s/%s lost coverage", c.ChangeType, c.ElementID)
+		}
+	}
+}
+
+func TestUltraLightProtocolNamesStrategy(t *testing.T) {
+	if UltraLightProtocol(PlanGroupingFile) == UltraLightProtocol(PlanGroupingChange) || UltraLightProtocol("") != UltraLightChangeProtocol {
+		t.Fatal("each planning strategy needs its own protocol; empty keeps per-change")
+	}
+}
+
+func TestSourceWriteFactsReadsUpdateAndInsertColumns(t *testing.T) {
+	facts := sourceWriteFacts([]EvidenceItem{
+		{Excerpt: "120: _, err = tx.Exec(ctx, `UPDATE purchase_requests SET status = $2,\n121:   reviewed_by = CASE WHEN $3 IN ('approve','reject') THEN $4 ELSE reviewed_by END, reviewed_at = now() WHERE id = $1`"},
+		{Excerpt: "INSERT INTO audit_log (entity, action, actor_id) VALUES ($1, $2, $3)"},
+		{Excerpt: "return nil"},
+	})
+	got := strings.Join(facts, " | ")
+	if got != "purchase_requests: status, reviewed_by, reviewed_at | audit_log: entity, action, actor_id" {
+		t.Fatalf("unexpected write facts: %q", got)
+	}
+}
+
+func TestFileGroupedChildIDsFitLongestSessionID(t *testing.T) {
+	var feedback []string
+	seeds := map[string][][]Candidate{}
+	store := memorySessions{}
+	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans-ids"}, Store: store}
+	id := strings.Repeat("a", 40)
+	if _, err := e.Run(context.Background(), id, fileGroupedFixture()); err != nil {
+		t.Fatal(err)
+	}
+	planned := 0
+	for key := range store {
+		if !validAgentID(key) {
+			t.Fatalf("child session ID %q breaks the ID rules", key)
+		}
+		if strings.Contains(key, "-fp-") {
+			planned++
+			if longest := strings.TrimSuffix(key, "c") + "c-replan"; !validAgentID(longest) {
+				t.Fatalf("compact replan of %q would exceed the ID limit", key)
+			}
+		}
+	}
+	if planned == 0 {
+		t.Fatal("expected file-plan child sessions")
+	}
+}

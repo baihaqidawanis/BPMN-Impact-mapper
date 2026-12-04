@@ -45,6 +45,9 @@ type FocusedEngine struct {
 	Store      AgentSessionStore
 	Light      bool
 	UltraLight bool
+	// PlanGrouping selects the Ultra Light strategy: PlanGroupingFile plans
+	// each source file once; empty or PlanGroupingChange plans per change.
+	PlanGrouping string
 }
 
 // Group by payload size as well as count; never discard a seed. The model's
@@ -102,7 +105,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	budget := DefaultAgentBudget()
 	if e.UltraLight {
-		protocol = "focused-ultra-light-v9-pointer-evidence"
+		protocol = UltraLightProtocol(e.PlanGrouping)
 		budget.MaxTools = 4
 		budget.MaxDiscoveries = 2
 		budget.MaxRevisions = 0
@@ -140,8 +143,18 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 		seeds, _ := e.seedCandidatesWithContext(s.Bundle.ProcessContext, c.Candidates)
 		s.FocusedReview.BatchesTotal += len(focusedSeedBatches(seeds))
 	}
+	if e.fileGrouped() {
+		fileIssues, stop, out, err := e.runFilePlans(ctx, id, original, &s, budget, pause)
+		if stop {
+			return out, err
+		}
+		issues = append(issues, fileIssues...)
+	}
 	batchIndex := 0
 	for i, change := range original.Changes {
+		if e.fileGrouped() {
+			break
+		}
 		initial, reserve := e.seedCandidatesWithContext(s.Bundle.ProcessContext, change.Candidates)
 		batches := focusedSeedBatches(initial)
 		draftStart := len(s.Draft)
