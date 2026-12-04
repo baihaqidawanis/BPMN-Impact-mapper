@@ -51,6 +51,7 @@ func run(arguments []string) error {
 	agentReviewJSON := flags.Bool("agent-review-json", false, "experimental explicit-schema JSON Reviewer with file reviews plus final contract check")
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
+	planGrouping := flags.String("plan-grouping", "file", "Ultra Light planning: file (plan each source file once for all BPMN changes) or change (one batch per BPMN change, for ablation runs)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
@@ -151,6 +152,13 @@ func run(arguments []string) error {
 		}}
 		agents.LogError = func(err error) { log.Printf("agent session error: %v", err) }
 		agents.MapperBuild = mapperBuild()
+		switch *planGrouping {
+		case planning.PlanGroupingFile, planning.PlanGroupingChange:
+			agents.PlanGrouping = *planGrouping
+			log.Printf("ultra light plan grouping=%s protocol=%s", *planGrouping, planning.UltraLightProtocol(*planGrouping))
+		default:
+			return errors.New("--plan-grouping must be file or change")
+		}
 		switch *patternRules {
 		case "on":
 		case "off":

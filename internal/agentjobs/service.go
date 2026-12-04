@@ -69,13 +69,16 @@ type Service struct {
 	// DisablePatternRules runs ablation sessions without the pattern-specific
 	// (Skip/Redo/Switch/NFC) detectors and guards.
 	DisablePatternRules bool
-	DetectRevision      func(repo string) string
-	mu                  sync.Mutex
-	active              bool
-	activeID            string
-	cancel              context.CancelFunc
-	wg                  sync.WaitGroup
-	views               map[string]View
+	// PlanGrouping is the Ultra Light planning strategy (planning.PlanGroupingFile
+	// or planning.PlanGroupingChange); empty keeps the per-change strategy.
+	PlanGrouping   string
+	DetectRevision func(repo string) string
+	mu             sync.Mutex
+	active         bool
+	activeID       string
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
+	views          map[string]View
 }
 
 func (s *Service) Check(ctx context.Context) error {
@@ -256,6 +259,9 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		detected = s.DetectRevision(repo)
 	}
 	clock.provenance = planning.BuildRunProvenance(s.MapperBuild, detected, bundle, v.Mode, s.Model)
+	if v.Mode == "ultra-light" {
+		clock.provenance.PlanningProtocol = planning.UltraLightProtocol(s.PlanGrouping)
+	}
 	v.Status = "RUNNING"
 	v.Message = "Agent session running."
 	s.put(v)
@@ -269,7 +275,7 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		}
 		session, runErr = (planning.FullRepositoryEngine{Model: s.Model, Source: fullSource, Store: clock}).Run(ctx, v.SessionID, bundle)
 	} else {
-		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light"}).Run(ctx, v.SessionID, bundle)
+		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light", PlanGrouping: s.PlanGrouping}).Run(ctx, v.SessionID, bundle)
 	}
 	if session.ID != "" {
 		if session.Provenance == nil {

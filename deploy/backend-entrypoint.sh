@@ -26,7 +26,8 @@ if [ -n "${AGENT_MODEL:-}" ]; then
     --agent-output "${AGENT_OUTPUT:-6144}" \
     --agent-profile "${AGENT_PROFILE:-coding}" \
     --agent-seed "${AGENT_SEED:--1}" \
-    --pattern-rules "${PATTERN_RULES:-on}"
+    --pattern-rules "${PATTERN_RULES:-on}" \
+    --plan-grouping "${AGENT_PLAN_GROUPING:-file}"
   if [ "${AGENT_REVIEW_JSON:-true}" = "true" ]; then
     set -- "$@" --agent-review-json
   fi

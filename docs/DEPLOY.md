@@ -122,6 +122,7 @@ server {
 | `AGENT_PROFILE`, `AGENT_SEED` | `coding`, `-1` | Sampling profile; `-1` uses the profile seed. |
 | `AGENT_REVIEW_JSON` | `true` | Schema-guided Reviewer. |
 | `PATTERN_RULES` | `on` | `off` only for ablation runs. |
+| `AGENT_PLAN_GROUPING` | `file` | Ultra Light planning: `file` plans each source file once for all BPMN changes; `change` keeps per-change batches (ablation). |
 | `BACKEND_MEM_LIMIT` | `6g` | Memory cap of the backend container. |
 
 Any other server flag can be appended in `compose.yaml` under
