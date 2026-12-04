@@ -71,14 +71,17 @@ type Service struct {
 	DisablePatternRules bool
 	// PlanGrouping is the Ultra Light planning strategy (planning.PlanGroupingFile
 	// or planning.PlanGroupingChange); empty keeps the per-change strategy.
-	PlanGrouping   string
-	DetectRevision func(repo string) string
-	mu             sync.Mutex
-	active         bool
-	activeID       string
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
-	views          map[string]View
+	PlanGrouping string
+	// AnalystParallel analyses up to this many BPMN changes at once (file
+	// strategy only); 0 or 1 is sequential.
+	AnalystParallel int
+	DetectRevision  func(repo string) string
+	mu              sync.Mutex
+	active          bool
+	activeID        string
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
+	views           map[string]View
 }
 
 func (s *Service) Check(ctx context.Context) error {
@@ -261,6 +264,9 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 	clock.provenance = planning.BuildRunProvenance(s.MapperBuild, detected, bundle, v.Mode, s.Model)
 	if v.Mode == "ultra-light" {
 		clock.provenance.PlanningProtocol = planning.UltraLightProtocol(s.PlanGrouping)
+		if s.PlanGrouping == planning.PlanGroupingFile && s.AnalystParallel > 1 {
+			clock.provenance.AnalystParallel = s.AnalystParallel
+		}
 	}
 	v.Status = "RUNNING"
 	v.Message = "Agent session running."
@@ -275,7 +281,7 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		}
 		session, runErr = (planning.FullRepositoryEngine{Model: s.Model, Source: fullSource, Store: clock}).Run(ctx, v.SessionID, bundle)
 	} else {
-		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light", PlanGrouping: s.PlanGrouping}).Run(ctx, v.SessionID, bundle)
+		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light", PlanGrouping: s.PlanGrouping, AnalystParallel: s.AnalystParallel}).Run(ctx, v.SessionID, bundle)
 	}
 	if session.ID != "" {
 		if session.Provenance == nil {

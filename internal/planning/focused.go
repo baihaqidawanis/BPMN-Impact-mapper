@@ -48,7 +48,14 @@ type FocusedEngine struct {
 	// PlanGrouping selects the Ultra Light strategy: PlanGroupingFile plans
 	// each source file once; empty or PlanGroupingChange plans per change.
 	PlanGrouping string
+	// AnalystParallel analyses up to this many BPMN changes at once in the
+	// "file" strategy (1 = sequential). Only useful when the model server
+	// runs requests in parallel (Ollama OLLAMA_NUM_PARALLEL > 1).
+	AnalystParallel int
 }
+
+// MaxAnalystParallel bounds concurrent Analyst sessions.
+const MaxAnalystParallel = 4
 
 // Group by payload size as well as count; never discard a seed. The model's
 // actual context guard still applies to graphs, observations and output reserve.

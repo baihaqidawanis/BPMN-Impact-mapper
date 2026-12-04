@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 )
@@ -445,91 +446,209 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	return nil, nil
 }
 
-// runFilePlans is the "file" strategy: Analyst sessions per change (seeded
-// with source read for earlier changes), then one Planner session per file.
-// It returns the issues to report; stop means the run paused and out/err are
-// the values Run must return.
-func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original EvidenceBundle, s *AgentSession, budget AgentBudget, pause focusedPause) (issues []string, stop bool, out AgentSession, err error) {
-	pc := s.Bundle.ProcessContext
-	sourceSeen := map[string][]EvidenceItem{}
-	batchIndex := 0
-	for i, change := range original.Changes {
-		initial, reserve := e.seedCandidatesWithContext(pc, change.Candidates)
-		batches := focusedSeedBatches(initial)
-		supplemented := false
-		for position := 0; position < len(batches); position++ {
-			seeds := prepackSourceEvidence(batches[position], sourceSeen)
-			if cause := ctx.Err(); cause != nil {
-				out, err = pause("Focused review interrupted; completed candidate batches are preserved.", cause)
-				return nil, true, out, err
-			}
-			s.Role = Analyst
-			s.ProgressMessage = fmt.Sprintf("Analysis batch %d/%d, BPMN change %d/%d: inspect source and decide targets.", batchIndex+1, s.FocusedReview.BatchesTotal, i+1, len(original.Changes))
-			s.ActiveChildID = fmt.Sprintf("%s-fa-%d-%s", id, i, agentDigest(seeds)[:8])
-			if saveErr := e.Store.Save(ctx, *s); saveErr != nil {
-				return nil, true, *s, saveErr
-			}
-			input := original
-			input.Changes = []ChangeInput{change}
-			input.Changes[0].Candidates = append([]Candidate(nil), seeds...)
-			input.ContextID, _ = ComputeContextID(input)
-			child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, s.ActiveChildID, input)
-			s.Turns += child.Turns
-			s.Tools += child.Tools
-			for _, o := range child.Observations {
-				o.Request.ChangeIndex = i
-				s.Observations = append(s.Observations, o)
-			}
-			if capacityLimitedChild(child, runErr) && len(seeds) > 1 {
-				middle := len(seeds) / 2
-				next := [][]Candidate{batches[position][:middle], batches[position][middle:]}
-				batches = append(append(batches[:position:position], next...), batches[position+1:]...)
-				s.FocusedReview.BatchesTotal++
-				position--
-				continue
-			}
-			if runErr != nil && child.Status != "NEEDS_REVIEW" && child.Status != "COMPLETE" {
-				s.Role = child.Role
-				out, err = pause(fmt.Sprintf("Focused analysis batch %d interrupted; resume to continue.", batchIndex+1), runErr, child.Feedback...)
-				return nil, true, out, err
-			}
-			if child.Status == "COMPLETE" && len(child.Bundle.Changes) == 1 {
-				seeded := map[string]bool{}
-				for _, c := range change.Candidates {
-					for _, ev := range c.Evidence {
-						seeded[ev.ID] = true
-					}
-				}
-				for _, candidate := range child.Bundle.Changes[0].Candidates {
-					mergeFocusedCandidate(&s.Bundle.Changes[i], candidate)
-					rememberSourceEvidence(sourceSeen, candidate, seeded)
-				}
-				for _, d := range child.Decisions {
-					if !hasFocusedDecision(s.Decisions, d) {
-						s.Decisions = append(s.Decisions, d)
-					}
-				}
-				s.FocusedReview.BatchesPrepared++
-			} else {
-				issues = append(issues, fmt.Sprintf("Focused analysis batch %d for %s/%s produced no candidate decisions.", batchIndex+1, change.ChangeType, change.ElementID))
-				issues = append(issues, child.Feedback...)
-				s.FocusedReview.BatchesNeedingReview++
-			}
-			batchIndex++
-			s.FocusedReview.BatchesReviewed = batchIndex
-			s.FocusedReview.CandidatesProcessed += len(seeds)
-			if position == len(batches)-1 && !supplemented && len(reserve) > 0 {
-				pseudo := relevantPseudoPlans(s.Bundle.Changes[i], s.Decisions)
-				if lightNeedsMoreSourceWithContext(pc, change.Candidates, pseudo) {
-					if extra := ultraLightReserve(initial, reserve, pseudo); len(extra) > 0 {
-						batches = append(batches, focusedSeedBatches(extra)[0])
-						s.FocusedReview.BatchesTotal++
-					}
-				}
-				supplemented = true
-			}
+// changeAnalysis is what the Analyst sessions of one BPMN change produced.
+// It is merged into the run in change order, so parallel analysis gives the
+// same assembled session as sequential analysis with the same waves.
+type changeAnalysis struct {
+	candidates    []Candidate
+	decisions     []CandidateDecision
+	observations  []ToolObservation
+	issues        []string
+	seeded        map[string]bool
+	turns, tools  int
+	batches       int
+	prepared      int
+	needingReview int
+	processed     int
+	extraBatches  int
+	pauseMessage  string
+	pauseErr      error
+	pauseFeedback []string
+	pauseRole     AgentRole
+}
+
+func cloneSourceSeen(seen map[string][]EvidenceItem) map[string][]EvidenceItem {
+	out := make(map[string][]EvidenceItem, len(seen))
+	for k, v := range seen {
+		out[k] = append([]EvidenceItem(nil), v...)
+	}
+	return out
+}
+
+// analyzeChange runs the Analyst batches of one change (with a capacity split
+// and one reserve supplement). seen is private to this call. onBatch, when
+// set, is told about each batch before it runs (sequential progress only).
+func (e FocusedEngine) analyzeChange(ctx context.Context, id string, i int, original EvidenceBundle, budget AgentBudget, seen map[string][]EvidenceItem, onBatch func(childID string) error) changeAnalysis {
+	change := original.Changes[i]
+	pc := original.ProcessContext
+	r := changeAnalysis{seeded: map[string]bool{}}
+	for _, c := range change.Candidates {
+		for _, ev := range c.Evidence {
+			r.seeded[ev.ID] = true
 		}
 	}
+	local := change
+	local.Candidates = append([]Candidate(nil), change.Candidates...)
+	for k := range local.Candidates {
+		// mergeFocusedCandidate appends evidence; never into the shared bundle.
+		local.Candidates[k].Evidence = append([]EvidenceItem(nil), local.Candidates[k].Evidence...)
+	}
+	initial, reserve := e.seedCandidatesWithContext(pc, change.Candidates)
+	batches := focusedSeedBatches(initial)
+	supplemented := false
+	for position := 0; position < len(batches); position++ {
+		if cause := ctx.Err(); cause != nil {
+			r.pauseMessage, r.pauseErr = "Focused review interrupted; completed candidate batches are preserved.", cause
+			return r
+		}
+		seeds := prepackSourceEvidence(batches[position], seen)
+		childID := fmt.Sprintf("%s-fa-%d-%s", id, i, agentDigest(seeds)[:8])
+		if onBatch != nil {
+			if err := onBatch(childID); err != nil {
+				r.pauseMessage, r.pauseErr = "Focused review checkpoint failed.", err
+				return r
+			}
+		}
+		input := original
+		input.Changes = []ChangeInput{change}
+		input.Changes[0].Candidates = append([]Candidate(nil), seeds...)
+		input.ContextID, _ = ComputeContextID(input)
+		child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, childID, input)
+		r.turns += child.Turns
+		r.tools += child.Tools
+		for _, o := range child.Observations {
+			o.Request.ChangeIndex = i
+			r.observations = append(r.observations, o)
+		}
+		if capacityLimitedChild(child, runErr) && len(seeds) > 1 {
+			middle := len(seeds) / 2
+			next := [][]Candidate{batches[position][:middle], batches[position][middle:]}
+			batches = append(append(batches[:position:position], next...), batches[position+1:]...)
+			r.extraBatches++
+			position--
+			continue
+		}
+		if runErr != nil && child.Status != "NEEDS_REVIEW" && child.Status != "COMPLETE" {
+			r.pauseMessage, r.pauseErr, r.pauseFeedback, r.pauseRole = fmt.Sprintf("Focused analysis of BPMN change %d interrupted; resume to continue.", i+1), runErr, child.Feedback, child.Role
+			return r
+		}
+		r.batches++
+		r.processed += len(seeds)
+		if child.Status == "COMPLETE" && len(child.Bundle.Changes) == 1 {
+			for _, candidate := range child.Bundle.Changes[0].Candidates {
+				mergeFocusedCandidate(&local, candidate)
+				r.candidates = append(r.candidates, candidate)
+				rememberSourceEvidence(seen, candidate, r.seeded)
+			}
+			for _, d := range child.Decisions {
+				if !hasFocusedDecision(r.decisions, d) {
+					r.decisions = append(r.decisions, d)
+				}
+			}
+			r.prepared++
+		} else {
+			r.issues = append(r.issues, fmt.Sprintf("Focused analysis of %s/%s produced no candidate decisions.", change.ChangeType, change.ElementID))
+			r.issues = append(r.issues, child.Feedback...)
+			r.needingReview++
+		}
+		if position == len(batches)-1 && !supplemented && len(reserve) > 0 {
+			pseudo := relevantPseudoPlans(local, r.decisions)
+			if lightNeedsMoreSourceWithContext(pc, change.Candidates, pseudo) {
+				if extra := ultraLightReserve(initial, reserve, pseudo); len(extra) > 0 {
+					batches = append(batches, focusedSeedBatches(extra)[0])
+					r.extraBatches++
+				}
+			}
+			supplemented = true
+		}
+	}
+	return r
+}
+
+// runFilePlans is the "file" strategy: Analyst sessions per change (seeded
+// with source read for earlier changes), then one Planner session per file.
+// With AnalystParallel > 1, changes are analysed in waves of that size; a
+// wave sees the source read by earlier waves. It returns the issues to
+// report; stop means the run paused and out/err are what Run must return.
+func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original EvidenceBundle, s *AgentSession, budget AgentBudget, pause focusedPause) (issues []string, stop bool, out AgentSession, err error) {
+	sourceSeen := map[string][]EvidenceItem{}
+	wave := e.AnalystParallel
+	if wave < 1 {
+		wave = 1
+	}
+	if wave > MaxAnalystParallel {
+		wave = MaxAnalystParallel
+	}
+	analysis := original
+	analysis.ProcessContext = s.Bundle.ProcessContext
+	for start := 0; start < len(original.Changes); start += wave {
+		stopAt := min(start+wave, len(original.Changes))
+		if cause := ctx.Err(); cause != nil {
+			out, err = pause("Focused review interrupted; completed candidate batches are preserved.", cause)
+			return nil, true, out, err
+		}
+		s.Role = Analyst
+		if stopAt-start == 1 {
+			s.ProgressMessage = fmt.Sprintf("Analysis of BPMN change %d/%d: inspect source and decide targets.", start+1, len(original.Changes))
+		} else {
+			s.ProgressMessage = fmt.Sprintf("Analysis of BPMN changes %d-%d/%d in parallel: inspect source and decide targets.", start+1, stopAt, len(original.Changes))
+		}
+		s.ActiveChildID = ""
+		if saveErr := e.Store.Save(ctx, *s); saveErr != nil {
+			return nil, true, *s, saveErr
+		}
+		results := make([]changeAnalysis, stopAt-start)
+		if stopAt-start == 1 {
+			onBatch := func(childID string) error {
+				s.ActiveChildID = childID
+				return e.Store.Save(ctx, *s)
+			}
+			results[0] = e.analyzeChange(ctx, id, start, analysis, budget, cloneSourceSeen(sourceSeen), onBatch)
+		} else {
+			var wg sync.WaitGroup
+			for k := range results {
+				wg.Add(1)
+				go func(k int, seen map[string][]EvidenceItem) {
+					defer wg.Done()
+					results[k] = e.analyzeChange(ctx, id, start+k, analysis, budget, seen, nil)
+				}(k, cloneSourceSeen(sourceSeen))
+			}
+			wg.Wait()
+		}
+		var paused *changeAnalysis
+		for k, r := range results {
+			i := start + k
+			s.Turns += r.turns
+			s.Tools += r.tools
+			s.Observations = append(s.Observations, r.observations...)
+			for _, candidate := range r.candidates {
+				mergeFocusedCandidate(&s.Bundle.Changes[i], candidate)
+				rememberSourceEvidence(sourceSeen, candidate, r.seeded)
+			}
+			for _, d := range r.decisions {
+				if !hasFocusedDecision(s.Decisions, d) {
+					s.Decisions = append(s.Decisions, d)
+				}
+			}
+			issues = append(issues, r.issues...)
+			s.FocusedReview.BatchesTotal += r.extraBatches
+			s.FocusedReview.BatchesReviewed += r.batches
+			s.FocusedReview.BatchesPrepared += r.prepared
+			s.FocusedReview.BatchesNeedingReview += r.needingReview
+			s.FocusedReview.CandidatesProcessed += r.processed
+			if r.pauseErr != nil && paused == nil {
+				paused = &results[k]
+			}
+		}
+		if paused != nil {
+			if paused.pauseRole != "" {
+				s.Role = paused.pauseRole
+			}
+			out, err = pause(paused.pauseMessage, paused.pauseErr, paused.pauseFeedback...)
+			return nil, true, out, err
+		}
+	}
+	batchIndex := s.FocusedReview.BatchesReviewed
 
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)

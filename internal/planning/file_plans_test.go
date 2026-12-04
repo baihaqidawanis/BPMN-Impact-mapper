@@ -2,8 +2,12 @@ package planning
 
 import (
 	"context"
+	"fmt"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 )
@@ -209,5 +213,75 @@ func TestFileGroupedChildIDsFitLongestSessionID(t *testing.T) {
 	}
 	if planned == 0 {
 		t.Fatal("expected file-plan child sessions")
+	}
+}
+
+// lockedSessions is a goroutine-safe memorySessions for parallel analysis.
+type lockedSessions struct {
+	mu sync.Mutex
+	m  memorySessions
+}
+
+func (l *lockedSessions) Load(ctx context.Context, id string) (AgentSession, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.m.Load(ctx, id)
+}
+func (l *lockedSessions) Save(ctx context.Context, s AgentSession) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.m.Save(ctx, s)
+}
+
+type lockedAgent struct {
+	mu    sync.Mutex
+	inner scriptedAgent
+	busy  int
+	peak  int
+}
+
+func (a *lockedAgent) Identity() ProviderIdentity { return a.inner.Identity() }
+func (a *lockedAgent) Turn(ctx context.Context, t AgentTurn) (AgentReply, error) {
+	a.mu.Lock()
+	a.busy++
+	a.peak = max(a.peak, a.busy)
+	a.mu.Unlock()
+	time.Sleep(20 * time.Millisecond) // let parallel Analyst calls overlap
+	a.mu.Lock()
+	defer func() { a.busy--; a.mu.Unlock() }()
+	return a.inner.Turn(ctx, t)
+}
+
+func planKeys(draft []FilePlan) []string {
+	var keys []string
+	for _, p := range draft {
+		keys = append(keys, fmt.Sprintf("%s|%s|%s|%s|pointer=%v", p.ChangeType, p.ElementID, p.File, p.Action, isConsolidatedPointer(p)))
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func TestFileGroupedParallelAnalysisMatchesSequential(t *testing.T) {
+	run := func(parallel int, tools string) (AgentSession, int) {
+		var feedback []string
+		seeds := map[string][][]Candidate{}
+		model := &lockedAgent{inner: fileGroupedModel(&feedback, seeds, false)}
+		e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, AnalystParallel: parallel, Model: model, Tools: readingSourceTools{tools}, Store: &lockedSessions{m: memorySessions{}}}
+		s, err := e.Run(context.Background(), "parallel-"+tools, fileGroupedFixture())
+		if err != nil {
+			t.Fatalf("parallel=%d: %v", parallel, err)
+		}
+		return s, model.peak
+	}
+	seq, seqPeak := run(1, "seq")
+	par, parPeak := run(3, "par")
+	if seqPeak != 1 || parPeak < 2 {
+		t.Fatalf("expected sequential calls for 1 and overlapping Analyst calls for 3, peaks %d/%d", seqPeak, parPeak)
+	}
+	if got, want := strings.Join(planKeys(par.Draft), "\n"), strings.Join(planKeys(seq.Draft), "\n"); got != want {
+		t.Fatalf("parallel analysis changed the plan:\n%s\nwant\n%s", got, want)
+	}
+	if len(par.Decisions) != len(seq.Decisions) || par.FocusedReview.BatchesReviewed != seq.FocusedReview.BatchesReviewed {
+		t.Fatalf("parallel analysis changed decisions or progress: %d/%d decisions, %d/%d batches", len(par.Decisions), len(seq.Decisions), par.FocusedReview.BatchesReviewed, seq.FocusedReview.BatchesReviewed)
 	}
 }

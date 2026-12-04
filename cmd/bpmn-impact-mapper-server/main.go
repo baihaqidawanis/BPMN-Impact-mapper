@@ -51,6 +51,7 @@ func run(arguments []string) error {
 	agentReviewJSON := flags.Bool("agent-review-json", false, "experimental explicit-schema JSON Reviewer with file reviews plus final contract check")
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
+	agentParallel := flags.Int("agent-parallel", 1, "Ultra Light file strategy: BPMN changes analysed at once (1-4); use >1 only when the Ollama server runs requests in parallel (OLLAMA_NUM_PARALLEL)")
 	planGrouping := flags.String("plan-grouping", "file", "Ultra Light planning: file (plan each source file once for all BPMN changes) or change (one batch per BPMN change, for ablation runs)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
@@ -158,6 +159,13 @@ func run(arguments []string) error {
 			log.Printf("ultra light plan grouping=%s protocol=%s", *planGrouping, planning.UltraLightProtocol(*planGrouping))
 		default:
 			return errors.New("--plan-grouping must be file or change")
+		}
+		if *agentParallel < 1 || *agentParallel > planning.MaxAnalystParallel {
+			return fmt.Errorf("--agent-parallel must be between 1 and %d", planning.MaxAnalystParallel)
+		}
+		agents.AnalystParallel = *agentParallel
+		if *agentParallel > 1 {
+			log.Printf("analyst parallel=%d (requires OLLAMA_NUM_PARALLEL >= %d on the model server)", *agentParallel, *agentParallel)
 		}
 		switch *patternRules {
 		case "on":

@@ -23,6 +23,9 @@ type RunProvenance struct {
 	ActiveDetectors    []string `json:"active_detectors"`
 	// PatternRules is "off" for ablation runs without pattern detectors.
 	PatternRules string `json:"pattern_rules,omitempty"`
+	// AnalystParallel is the number of BPMN changes analysed at once (file
+	// strategy); empty means sequential.
+	AnalystParallel int `json:"analyst_parallel,omitempty"`
 }
 
 // ModelProvenanceProvider is optionally implemented by AgentModel adapters to
