@@ -4,6 +4,18 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 4 Desember 2026 · Claude · Planning per file (Ultra Light v10), checklist, fakta tulis SQL, annotation BPMN
+
+Commit (belum di-push): `5b0a32e` (pointer menyimpan evidence), `ca61fb5` (planning per file), `2f93f6b` (flag `--plan-grouping`), `9f88fb3` (text annotation). Binary `bin/mapper-server.exe` sudah di-build dari `9f88fb3` (dirty=false; log start: `ultra light plan grouping=file protocol=focused-ultra-light-v10-file-plans`). `go test ./...` PASS. Belum ada run live karena tunnel Ollama mati; semua perubahan baru teruji lewat unit test dengan model skrip.
+
+- **Masalah yang dikejar:** run Switch `678b9df0` (v8) butuh 26,5 menit dan 48 turn. Kesembilan batch per perubahan merencanakan ulang `store.go` dan `operations_test.go`, lalu digabung oleh konsolidasi. 17 dari 19 proposal tertahan, dan itu sudah diperbaiki `5b0a32e`.
+- **Strategi `file` (default server):** Analyst per perubahan berhenti setelah keputusan kandidat (`AgentEngine.AnalysisOnly`). Kalau seed sudah dibaca tool untuk perubahan sebelumnya, seed itu langsung membawa sumbernya dan inspeksi host dilewati, jadi cukup satu turn. Planner dipanggil satu kali per file (urutan: implementasi, skema, tes, dokumentasi). Perubahan lain dari file yang sama ikut di bundle sebagai konteks, dan host membuat pointer yang lolos validator. Pointer yang gagal validasi direncanakan sendiri, lalu konsolidasi lama tetap menjadi jaring pengaman. Kode: [file_plans.go](../internal/planning/file_plans.go).
+- **Kualitas:** feedback Planner membawa checklist per tipe perubahan (misalnya ADD_GATEWAY: tiap cabang, semua field yang ditulis, kasus gagal baca, tes per cabang + kasus gagal) dan "SOURCE WRITE FACTS", yaitu kolom yang ditulis SQL `UPDATE`/`INSERT` di excerpt. Target: cacat "reviewer ID tidak dicatat" dan kasus gagal yang hilang di `678b9df0`. Turn Planner dengan beberapa perubahan sekarang juga menerima `local_after_routes` gabungan.
+- **Ablation:** `--plan-grouping change` = strategi lama (protokol v9). Docker: `AGENT_PLAN_GROUPING`.
+- **Annotation:** `textAnnotation` yang terhubung `association` ke elemen ditambahkan ke `documentation` elemen itu sebagai `Note: ...`. BPMN Simple-ERP tidak punya annotation, jadi analisis Switch/NFC tidak berubah.
+- **Langkah Haqi:** start server dengan flag biasa (`--agent-model qwen3.5:35b-a3b-q4_K_M --agent-context 32768 --agent-output 6144 --agent-profile coding --agent-review-json --agent-seed 42`). Jalankan Switch `264dba2b` dan NFC L3 `a4556fc7` sebagai sesi baru. Bandingkan waktu, turn, `eval-plan`, dan cacat isi dengan `678b9df0`. Untuk Bab IV, ulangi dengan `--plan-grouping change` sebagai pembanding. Setelah stabil, push ke GitHub dan `publish-lab.sh`.
+- **Risiko yang perlu dicek di run live:** apakah Qwen mematuhi "Return exactly ONE plan" ketika bundle berisi perubahan konteks tanpa kandidat; apakah output satu plan gabungan muat di 6144 token; dan jumlah item "Withheld" (harus 0).
+
 ### 2 Desember 2026 · Claude · Paket deploy lab (`9355521`) dan remote GitLab
 
 - **Remote:** GitHub (`origin`) tetap repo lengkap. GitLab (`gitlab`, `gitlab.iimlab.id/business-process-agentic-ai/bpmn-impact-mapper`) hanya menerima snapshot bersih lewat `scripts/publish-lab.sh` (tanpa `CLAUDE.md`/`AGENTS.md`/`collab/`/`experiments/`/`outputs/` dan catatan TA). Di PowerShell jalankan `& "C:\Program Files\Git\bin\bash.exe" scripts/publish-lab.sh`. History GitLab sudah diganti dengan satu commit release `3e85ac7`.
