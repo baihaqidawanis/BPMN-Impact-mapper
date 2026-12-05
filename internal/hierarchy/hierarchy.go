@@ -166,8 +166,8 @@ func (index *Index) Digest() string {
 }
 
 var (
-	levelFolder = regexp.MustCompile(`(?i)(?:^|/)level-?(\d+)(?:/|$)`)
-	levelName   = regexp.MustCompile(`(?i)(?:^|[-_])l(\d+)(?:[-_.])`)
+	levelFolder = regexp.MustCompile(`(?i)(?:^|/)level-?(\d+)(?:[/_-]|$)`)
+	levelName   = regexp.MustCompile(`(?i)(?:^|[/_-])l(\d+)(?:[-_.])`)
 )
 
 // Level reads the model level from a "level-N" folder or an "-lN-" file name;

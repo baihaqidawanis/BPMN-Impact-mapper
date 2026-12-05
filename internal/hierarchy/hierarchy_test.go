@@ -100,7 +100,7 @@ func TestDescribeReturnsNilWithoutLinks(t *testing.T) {
 }
 
 func TestLevel(t *testing.T) {
-	for file, want := range map[string]int{"a/level-3/x.bpmn": 3, "role-staff-l2-inv.bpmn": 2, "plain.bpmn": -1, "x/level-0/a.bpmn": 0} {
+	for file, want := range map[string]int{"a/level-3/x.bpmn": 3, "role-staff-l2-inv.bpmn": 2, "plain.bpmn": -1, "x/level-0/a.bpmn": 0, "docs/level-2-p2p/l2-ap.bpmn": 2, "docs/bpm/l3-adj-submit.bpmn": 3, "docs/all-tasks.bpmn": -1} {
 		if got := Level(file); got != want {
 			t.Fatalf("%s: %d", file, got)
 		}
