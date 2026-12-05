@@ -4,6 +4,22 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 5 Desember 2026 · Claude · Saran dosen: retrieval per metode, sensitivitas RRF k, multi-level BPMN
+
+- **Retrieval per metode sudah ada:** benchmark `current-staff-v2` selalu mengevaluasi BM25, Semantic, Fusion (BM25+Semantic RRF), dan Hybrid secara terpisah ([OFFLINE-EVALUATION-2026-11-04.md](../docs/OFFLINE-EVALUATION-2026-11-04.md)). Hasil 4 kasus positif: BM25 MAP 0,31 / MRR 0,25; Semantic 0,73 / 0,88; Fusion 0,93 / 1,00; Hybrid 0,80 / 0,88. Recall@5 = 1 untuk semua selain BM25 (0,58).
+- **Kenapa Hybrid < Fusion di MAP/MRR:** Hybrid menambah nama proses dan tetangga BPMN ke query (plus fusi tingkat file dan pemilihan simbol konservatif). File umum yang menyebut istilah yang sama (migrasi `000005_operations.up.sql`, `inventory-adjustment-panel.tsx`) naik ke atas. Contoh `combined`: Hybrid peringkat 1 = migrasi SQL (bukan acuan), sehingga RR = 0,5. Contoh `add-and`: `operations_test.go` turun dari 1 ke 4, sehingga AP 1,0 → 0,75. Recall tidak berubah, hanya urutannya. Dengan 4 kasus dan 2–3 file acuan, satu pergeseran peringkat menggeser MAP 0,25 per kasus, jadi selisih ini deskriptif dan belum bisa disebut signifikan. Hybrid juga mengubah beberapa komponen sekaligus, jadi penurunan ini tidak bisa dikaitkan ke konteks BPMN saja tanpa ablation per komponen.
+- **RRF k bisa diatur:** env `BPMN_IMPACT_RRF_K` (1–1000, default 60) di [wiring.go](../internal/wiring/wiring.go) untuk Fusion dan Hybrid, tercatat di identitas metode (`rrf_k`). Kalau env tidak diset, identitas tetap sama dengan sebelumnya. Sweep k = 60, 10, 20, 40, 80, 100 sedang berjalan ke `outputs/rrf-k-sweep-2026-12-05/k<k>/` (sekitar 17 menit per k; binary `mapper.exe` di folder itu). Ringkasan belum dibuat.
+- **Multi-level BPMN:** paket baru [internal/hierarchy](../internal/hierarchy/hierarchy.go). Mapper memindai `*.bpmn` di repo (read-only, max 2000 file), menautkan `callActivity calledElement` (prefix `c0:` dibuang), dan membaca level dari folder `level-N`/nama `-lN-` (-1 = tidak diketahui).
+  - Report mendapat `hierarchy`: jalur L0 → L1 → L2 → proses yang dianalisis, plus daftar proses L3 yang dipanggil.
+  - Perubahan pada callActivity mendapat `context.called_process` (nama + task proses yang dipanggil). Nilai ini masuk query BM25/Semantic dan bundle planning (`called_process`).
+  - callActivity yang target-nya berganti memunculkan warning `CALL_ACTIVITY_RETARGETED`, karena diff elemen tidak membandingkan `calledElement`.
+  - Analisis satu level yang tidak punya tautan identitasnya tetap seperti sebelumnya.
+  - `BPMN_IMPACT_HIERARCHY=off` untuk ablation.
+  - UI: disclosure "Process hierarchy" dan baris "Called process" di [ReportView.tsx](../web/src/components/ReportView.tsx). Markdown report juga menampilkan keduanya.
+- **Uji multi-level (scratch, Simple-ERP tidak disentuh):** L2 `role-staff-l2-inv-adjustment` ditambah callActivity samar "Periksa sebelum post" yang memanggil L3 adj-cancel. BM25 tanpa hierarki: README dan handler finance/purchasing/sales. Dengan hierarki: STATE-MACHINES, `inventory/.../store.go`, `inventory-adjustment-panel.tsx`. Hybrid hampir sama di kedua mode. Ini satu contoh buatan, belum benchmark berlabel.
+- **Verifikasi:** `go test ./...` PASS (termasuk aturan arsitektur: hierarchy di-inject lewat wiring), `tsc --noEmit` lolos. Playwright belum dijalankan.
+- **Langkah berikut:** buat tabel sweep k (MAP, MRR, Recall@5, P@5 per k untuk Fusion dan Hybrid) setelah sweep selesai. Kalau dosen minta multi-level dievaluasi, buat paket berlabel L2 (mis. `current-staff-v2/l2-*`) dengan acuan file, lalu bandingkan `BPMN_IMPACT_HIERARCHY=off` vs on.
+
 ### 5 Desember 2026 · Claude · Tiga mode review: Detailed / Standard / Fast
 
 - **Pemilih "Review depth" di panel Planning** ([QwenReview.tsx](../web/src/components/QwenReview.tsx)). Tiap opsi menampilkan perkiraan waktu (dihitung dari jumlah perubahan BPMN) dan satu kalimat trade-off. Mode dikirim per run sebagai `strategy`, disimpan di sesi (`focused_review.strategy`), dan dipakai lagi saat Resume. Resume dengan mode lain ditolak (409/422 binding). Sesi Ultra Light lama terbaca sebagai `detailed`. Riwayat run dan tag sesi menampilkan mode.
