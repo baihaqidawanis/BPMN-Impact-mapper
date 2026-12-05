@@ -45,9 +45,9 @@ type FocusedEngine struct {
 	Store      AgentSessionStore
 	Light      bool
 	UltraLight bool
-	// PlanGrouping selects the Ultra Light strategy: PlanGroupingFile plans
-	// each source file once; empty or PlanGroupingChange plans per change.
-	PlanGrouping string
+	// Strategy selects the Ultra Light strategy (StrategyDetailed,
+	// StrategyStandard or StrategyFast); empty is the per-change engine.
+	Strategy string
 	// AnalystParallel analyses up to this many BPMN changes at once in the
 	// "file" strategy (1 = sequential). Only useful when the model server
 	// runs requests in parallel (Ollama OLLAMA_NUM_PARALLEL > 1).
@@ -112,7 +112,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	budget := DefaultAgentBudget()
 	if e.UltraLight {
-		protocol = UltraLightProtocol(e.PlanGrouping)
+		protocol = UltraLightProtocol(e.Strategy)
 		budget.MaxTools = 4
 		budget.MaxDiscoveries = 2
 		budget.MaxRevisions = 0
@@ -145,6 +145,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	var issues []string
 	overlappingFiles := make(map[string]bool)
 	s.FocusedReview = &FocusedReviewProgress{Light: e.Light, UltraLight: e.UltraLight, OutcomeCountsAvailable: true, CombinedReviewOnly: true}
+	if e.UltraLight {
+		s.FocusedReview.Strategy = e.Strategy
+	}
 	for _, c := range original.Changes {
 		s.FocusedReview.CandidatesTotal += len(c.Candidates)
 		seeds, _ := e.seedCandidatesWithContext(s.Bundle.ProcessContext, c.Candidates)
@@ -413,7 +416,8 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	review, turns, err := auditor.reviewCombinedPlan(ctx, id, s)
 	s.Turns += turns
-	if err == nil && !review.Approved {
+	// Fast runs the combined review once; its issues are reported, not revised.
+	if err == nil && !review.Approved && !e.fast() {
 		revised, revisionErr := e.reviseFocusedPlan(ctx, id, &s, review)
 		if revisionErr != nil {
 			return pause("Focused plan correction interrupted; prepared drafts are preserved.", revisionErr)

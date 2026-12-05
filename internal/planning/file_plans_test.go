@@ -88,7 +88,7 @@ func fileGroupedModel(plannerFeedback *[]string, analystSeeds map[string][][]Can
 func TestFileGroupedPlanningPlansEachFileOnce(t *testing.T) {
 	var feedback []string
 	seeds := map[string][][]Candidate{}
-	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans"}, Store: memorySessions{}}
+	e := FocusedEngine{UltraLight: true, Strategy: StrategyStandard, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans"}, Store: memorySessions{}}
 	s, err := e.Run(context.Background(), "file-grouped", fileGroupedFixture())
 	if err != nil {
 		t.Fatalf("run failed: %v (%v)", err, s.Feedback)
@@ -150,7 +150,7 @@ func TestFileGroupedPlanningPlansEachFileOnce(t *testing.T) {
 func TestFileGroupedPlanningFallsBackToOnePlanPerChange(t *testing.T) {
 	var feedback []string
 	seeds := map[string][][]Candidate{}
-	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, true), Tools: readingSourceTools{"file-plans-fallback"}, Store: memorySessions{}}
+	e := FocusedEngine{UltraLight: true, Strategy: StrategyStandard, Model: fileGroupedModel(&feedback, seeds, true), Tools: readingSourceTools{"file-plans-fallback"}, Store: memorySessions{}}
 	s, err := e.Run(context.Background(), "file-fallback", fileGroupedFixture())
 	if err != nil {
 		t.Fatalf("run failed: %v", err)
@@ -173,7 +173,7 @@ func TestFileGroupedPlanningFallsBackToOnePlanPerChange(t *testing.T) {
 }
 
 func TestUltraLightProtocolNamesStrategy(t *testing.T) {
-	if UltraLightProtocol(PlanGroupingFile) == UltraLightProtocol(PlanGroupingChange) || UltraLightProtocol("") != UltraLightChangeProtocol {
+	if UltraLightProtocol(StrategyStandard) == UltraLightProtocol(StrategyDetailed) || UltraLightProtocol(StrategyFast) == UltraLightProtocol(StrategyStandard) || UltraLightProtocol("") != UltraLightChangeProtocol {
 		t.Fatal("each planning strategy needs its own protocol; empty keeps per-change")
 	}
 }
@@ -194,7 +194,7 @@ func TestFileGroupedChildIDsFitLongestSessionID(t *testing.T) {
 	var feedback []string
 	seeds := map[string][][]Candidate{}
 	store := memorySessions{}
-	e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans-ids"}, Store: store}
+	e := FocusedEngine{UltraLight: true, Strategy: StrategyStandard, Model: fileGroupedModel(&feedback, seeds, false), Tools: readingSourceTools{"file-plans-ids"}, Store: store}
 	id := strings.Repeat("a", 40)
 	if _, err := e.Run(context.Background(), id, fileGroupedFixture()); err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestFileGroupedParallelAnalysisMatchesSequential(t *testing.T) {
 		var feedback []string
 		seeds := map[string][][]Candidate{}
 		model := &lockedAgent{inner: fileGroupedModel(&feedback, seeds, false)}
-		e := FocusedEngine{UltraLight: true, PlanGrouping: PlanGroupingFile, AnalystParallel: parallel, Model: model, Tools: readingSourceTools{tools}, Store: &lockedSessions{m: memorySessions{}}}
+		e := FocusedEngine{UltraLight: true, Strategy: StrategyStandard, AnalystParallel: parallel, Model: model, Tools: readingSourceTools{tools}, Store: &lockedSessions{m: memorySessions{}}}
 		s, err := e.Run(context.Background(), "parallel-"+tools, fileGroupedFixture())
 		if err != nil {
 			t.Fatalf("parallel=%d: %v", parallel, err)
@@ -283,5 +283,58 @@ func TestFileGroupedParallelAnalysisMatchesSequential(t *testing.T) {
 	}
 	if len(par.Decisions) != len(seq.Decisions) || par.FocusedReview.BatchesReviewed != seq.FocusedReview.BatchesReviewed {
 		t.Fatalf("parallel analysis changed decisions or progress: %d/%d decisions, %d/%d batches", len(par.Decisions), len(seq.Decisions), par.FocusedReview.BatchesReviewed, seq.FocusedReview.BatchesReviewed)
+	}
+}
+
+func TestFastStrategyReadsSourceFirstAndSkipsCorrection(t *testing.T) {
+	run := func(strategy string) (AgentSession, map[string][][]Candidate, int, int) {
+		var feedback []string
+		seeds := map[string][][]Candidate{}
+		base := fileGroupedModel(&feedback, seeds, false)
+		reviews := 0
+		model := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+			if turn.Role == Reviewer {
+				reviews++
+				return AgentReply{Review: &AgentReview{Issues: []string{"Name the failure check for the inactive branch."}, RevisionTarget: Planner, Findings: []FileReviewFinding{{
+					ChangeType: string(domain.AddTask), ElementID: "CheckProducts", File: "backend/internal/purchasing/adapter/postgres/store.go",
+					Checks: []ReviewCriterion{{Criterion: "failure_tests", Status: "REVISE", Finding: "Name the failure check for the inactive branch."}},
+				}}}}, nil
+			}
+			return base.Turn(context.Background(), turn)
+		}}
+		e := FocusedEngine{UltraLight: true, Strategy: strategy, Model: model, Tools: readingSourceTools{"strategy-" + strategy}, Store: memorySessions{}}
+		s, err := e.Run(context.Background(), "strategy-"+strategy, fileGroupedFixture())
+		if err != nil {
+			t.Fatalf("%s: %v", strategy, err)
+		}
+		return s, seeds, len(feedback), reviews
+	}
+	fast, fastSeeds, fastPlanner, fastReviews := run(StrategyFast)
+	_, stdSeeds, stdPlanner, _ := run(StrategyStandard)
+	readID := "read-" + agentDigest("backend/internal/purchasing/adapter/postgres/store.go")[:8]
+	first := fastSeeds["CheckProducts"]
+	if len(first) != 1 || len(fastSeeds["ProductsActive"]) != 1 {
+		t.Fatalf("fast: one Analyst turn per change, got %d and %d", len(first), len(fastSeeds["ProductsActive"]))
+	}
+	if len(stdSeeds["CheckProducts"]) != 2 {
+		t.Fatalf("standard keeps inspect-then-reassess, got %d", len(stdSeeds["CheckProducts"]))
+	}
+	read := false
+	for _, c := range first[0] {
+		for _, ev := range c.Evidence {
+			read = read || ev.ID == readID
+		}
+	}
+	if !read || fast.Tools == 0 {
+		t.Fatalf("fast: the first Analyst turn must already carry host-read source (tools=%d)", fast.Tools)
+	}
+	if fastPlanner != 2 || stdPlanner <= 2 {
+		t.Fatalf("fast must not run a correction round after review: fast planner calls=%d, standard=%d", fastPlanner, stdPlanner)
+	}
+	if fastReviews == 0 || fast.Status != "NEEDS_REVIEW" || fast.FocusedReview.Strategy != StrategyFast {
+		t.Fatalf("fast reports review issues instead of revising: reviews=%d status=%s strategy=%q", fastReviews, fast.Status, fast.FocusedReview.Strategy)
+	}
+	if len(fast.Draft) != 3 {
+		t.Fatalf("fast still plans every file and change: %+v", fast.Draft)
 	}
 }

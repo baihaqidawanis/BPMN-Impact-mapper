@@ -55,6 +55,7 @@ func (h Handler) startAgents(w http.ResponseWriter, r *http.Request) {
 		ChangeIndex    int    `json:"change_index"`
 		SessionID      string `json:"session_id,omitempty"`
 		Mode           string `json:"mode,omitempty"`
+		Strategy       string `json:"strategy,omitempty"`
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
 	d.DisallowUnknownFields()
@@ -81,11 +82,16 @@ func (h Handler) startAgents(w http.ResponseWriter, r *http.Request) {
 	if input.SessionID == "" && mode == "" {
 		mode = "ultra-light"
 	}
+	strategy := strings.TrimSpace(input.Strategy)
+	if strategy != "" && !planning.ValidStrategy(strategy) {
+		writeAPIError(w, 400, "INVALID_REQUEST", "Strategy must be detailed, standard or fast.")
+		return
+	}
 	if err := h.checkRepository(strings.TrimSpace(input.RepositoryPath)); err != nil {
 		writeAPIError(w, http.StatusForbidden, "REPOSITORY_NOT_ALLOWED", err.Error())
 		return
 	}
-	v, err := h.Agents.Start(r.Context(), report, strings.TrimSpace(input.RepositoryPath), input.ChangeIndex, input.SessionID, mode)
+	v, err := h.Agents.Start(r.Context(), report, strings.TrimSpace(input.RepositoryPath), input.ChangeIndex, input.SessionID, mode, strategy)
 	if errors.Is(err, agentjobs.ErrBusy) {
 		writeAPIError(w, 409, "AGENT_BUSY", "Another Qwen session is running. Wait for it to finish.")
 		return

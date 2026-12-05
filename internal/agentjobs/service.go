@@ -35,6 +35,7 @@ type View struct {
 	runStarted     time.Time
 	SourceActivity []SourceActivity                `json:"source_activity,omitempty"`
 	Mode           string                          `json:"mode"`
+	Strategy       string                          `json:"strategy,omitempty"`
 	FocusedReview  *planning.FocusedReviewProgress `json:"focused_review,omitempty"`
 	FullReview     *planning.FullReviewProgress    `json:"full_review,omitempty"`
 	SessionID      string                          `json:"session_id"`
@@ -69,9 +70,9 @@ type Service struct {
 	// DisablePatternRules runs ablation sessions without the pattern-specific
 	// (Skip/Redo/Switch/NFC) detectors and guards.
 	DisablePatternRules bool
-	// PlanGrouping is the Ultra Light planning strategy (planning.PlanGroupingFile
-	// or planning.PlanGroupingChange); empty keeps the per-change strategy.
-	PlanGrouping string
+	// DefaultStrategy is the Ultra Light strategy for new sessions that do
+	// not choose one (planning.StrategyDetailed, Standard or Fast).
+	DefaultStrategy string
 	// AnalystParallel analyses up to this many BPMN changes at once (file
 	// strategy only); 0 or 1 is sequential.
 	AnalystParallel int
@@ -92,12 +93,21 @@ func (s *Service) Check(ctx context.Context) error {
 	return err
 }
 
+// Start begins or resumes a session. modes[0] is the review mode and
+// modes[1] the Ultra Light strategy; a resumed session keeps its own.
 func (s *Service) Start(ctx context.Context, report domain.Report, repo string, changeIndex int, id string, modes ...string) (View, error) {
 	mode := "focused"
 	if len(modes) > 0 && modes[0] != "" {
 		mode = modes[0]
 	}
 	if mode != "focused" && mode != "full" && mode != "light" && mode != "ultra-light" {
+		return View{}, ErrBinding
+	}
+	strategy := ""
+	if len(modes) > 1 {
+		strategy = modes[1]
+	}
+	if strategy != "" && !planning.ValidStrategy(strategy) {
 		return View{}, ErrBinding
 	}
 	if s.Sessions == nil || s.Plans == nil || s.Source == nil {
@@ -170,6 +180,12 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 		} else if mode != storedMode {
 			return View{}, ErrBinding
 		}
+		storedStrategy := sessionStrategy(stored)
+		if strategy == "" {
+			strategy = storedStrategy
+		} else if strategy != storedStrategy {
+			return View{}, ErrBinding
+		}
 	} else {
 		raw := make([]byte, 16)
 		if _, err := rand.Read(raw); err != nil {
@@ -200,6 +216,15 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 	}
 	v := View{SessionID: id, AnalysisID: report.AnalysisID, Status: "STARTING", Role: planning.Analyst, Provider: s.Model.Identity(), Message: "Preparing approved source and model metadata."}
 	v.Mode = mode
+	if mode == "ultra-light" {
+		if strategy == "" {
+			strategy = s.DefaultStrategy
+		}
+		if strategy == "" {
+			strategy = planning.StrategyStandard
+		}
+		v.Strategy = strategy
+	}
 	v.ChangeIndex = &changeIndex
 	v.ActiveMillis = previousMillis
 	v.runStarted = time.Now()
@@ -263,8 +288,9 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 	}
 	clock.provenance = planning.BuildRunProvenance(s.MapperBuild, detected, bundle, v.Mode, s.Model)
 	if v.Mode == "ultra-light" {
-		clock.provenance.PlanningProtocol = planning.UltraLightProtocol(s.PlanGrouping)
-		if s.PlanGrouping == planning.PlanGroupingFile && s.AnalystParallel > 1 {
+		clock.provenance.PlanningProtocol = planning.UltraLightProtocol(v.Strategy)
+		clock.provenance.Strategy = v.Strategy
+		if v.Strategy != planning.StrategyDetailed && s.AnalystParallel > 1 {
 			clock.provenance.AnalystParallel = s.AnalystParallel
 		}
 	}
@@ -281,7 +307,7 @@ func (s *Service) execute(ctx context.Context, v View, repo string, bundle plann
 		}
 		session, runErr = (planning.FullRepositoryEngine{Model: s.Model, Source: fullSource, Store: clock}).Run(ctx, v.SessionID, bundle)
 	} else {
-		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light", PlanGrouping: s.PlanGrouping, AnalystParallel: s.AnalystParallel}).Run(ctx, v.SessionID, bundle)
+		session, runErr = (planning.FocusedEngine{Model: s.Model, Tools: source, Store: clock, Light: v.Mode == "light", UltraLight: v.Mode == "ultra-light", Strategy: v.Strategy, AnalystParallel: s.AnalystParallel}).Run(ctx, v.SessionID, bundle)
 	}
 	if session.ID != "" {
 		if session.Provenance == nil {
@@ -362,7 +388,20 @@ func (s *Service) put(v View) {
 
 func viewSession(session planning.AgentSession) View {
 	b := session.Bundle
-	return View{ActiveMillis: session.ActiveMillis, ChangeIndex: session.ChangeIndex, FocusedReview: session.FocusedReview, SourceActivity: sourceActivity(session.Observations), Message: session.ProgressMessage, Mode: sessionMode(session), FullReview: session.FullReview, SessionID: session.ID, AnalysisID: b.AnalysisID, Status: session.Status, Role: session.Role, Turns: session.Turns, Tools: session.Tools, Revisions: session.Revisions, Provider: session.Identity, Context: &b, Decisions: session.Decisions, Events: session.Events, Issues: session.Feedback}
+	return View{ActiveMillis: session.ActiveMillis, ChangeIndex: session.ChangeIndex, FocusedReview: session.FocusedReview, SourceActivity: sourceActivity(session.Observations), Message: session.ProgressMessage, Mode: sessionMode(session), Strategy: sessionStrategy(session), FullReview: session.FullReview, SessionID: session.ID, AnalysisID: b.AnalysisID, Status: session.Status, Role: session.Role, Turns: session.Turns, Tools: session.Tools, Revisions: session.Revisions, Provider: session.Identity, Context: &b, Decisions: session.Decisions, Events: session.Events, Issues: session.Feedback}
+}
+
+// sessionStrategy is the Ultra Light strategy a session runs with. Ultra Light
+// sessions from before selectable strategies planned per change (detailed).
+func sessionStrategy(session planning.AgentSession) string {
+	progress := session.FocusedReview
+	if session.FullReview != nil || progress == nil || !progress.UltraLight {
+		return ""
+	}
+	if progress.Strategy != "" {
+		return progress.Strategy
+	}
+	return planning.StrategyDetailed
 }
 
 func sessionMode(session planning.AgentSession) string {
@@ -496,6 +535,7 @@ type SessionSummary struct {
 	AnalysisID   string    `json:"analysis_id"`
 	Status       string    `json:"status"`
 	Mode         string    `json:"mode"`
+	Strategy     string    `json:"strategy,omitempty"`
 	Model        string    `json:"model"`
 	Turns        int       `json:"turns"`
 	Revisions    int       `json:"revisions"`
@@ -573,6 +613,7 @@ func (s *Service) ListByAnalysis(ctx context.Context, analysisID string) ([]Sess
 			AnalysisID:   sess.Bundle.AnalysisID,
 			Status:       status,
 			Mode:         sessionMode(sess),
+			Strategy:     sessionStrategy(sess),
 			Model:        sess.Identity.Model,
 			Turns:        sess.Turns,
 			Revisions:    sess.Revisions,
@@ -590,6 +631,7 @@ func (s *Service) ListByAnalysis(ctx context.Context, analysisID string) ([]Sess
 				AnalysisID:   v.AnalysisID,
 				Status:       v.Status,
 				Mode:         v.Mode,
+				Strategy:     v.Strategy,
 				Model:        v.Provider.Model,
 				Turns:        v.Turns,
 				Revisions:    v.Revisions,

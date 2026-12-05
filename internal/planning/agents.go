@@ -152,17 +152,20 @@ type AgentEvent struct {
 // A checkpoint is saved before every external turn. Failed turns consume budget
 // and can be retried, but an exhausted session cannot reset its own counters.
 type FocusedReviewProgress struct {
-	Light                  bool `json:"light,omitempty"`
-	UltraLight             bool `json:"ultra_light,omitempty"`
-	BatchesPrepared        int  `json:"batches_prepared,omitempty"`
-	CombinedReviewOnly     bool `json:"combined_review_only,omitempty"`
-	OutcomeCountsAvailable bool `json:"outcome_counts_available,omitempty"`
-	BatchesApproved        int  `json:"batches_approved,omitempty"`
-	BatchesNeedingReview   int  `json:"batches_needing_review,omitempty"`
-	BatchesTotal           int  `json:"batches_total"`
-	BatchesReviewed        int  `json:"batches_reviewed"`
-	CandidatesTotal        int  `json:"candidates_total"`
-	CandidatesProcessed    int  `json:"candidates_processed"`
+	Light      bool `json:"light,omitempty"`
+	UltraLight bool `json:"ultra_light,omitempty"`
+	// Strategy is the Ultra Light strategy of the run (empty for sessions
+	// created before strategies were selectable, which planned per change).
+	Strategy               string `json:"strategy,omitempty"`
+	BatchesPrepared        int    `json:"batches_prepared,omitempty"`
+	CombinedReviewOnly     bool   `json:"combined_review_only,omitempty"`
+	OutcomeCountsAvailable bool   `json:"outcome_counts_available,omitempty"`
+	BatchesApproved        int    `json:"batches_approved,omitempty"`
+	BatchesNeedingReview   int    `json:"batches_needing_review,omitempty"`
+	BatchesTotal           int    `json:"batches_total"`
+	BatchesReviewed        int    `json:"batches_reviewed"`
+	CandidatesTotal        int    `json:"candidates_total"`
+	CandidatesProcessed    int    `json:"candidates_processed"`
 }
 
 type AgentSession struct {

@@ -26,6 +26,8 @@ type RunProvenance struct {
 	// AnalystParallel is the number of BPMN changes analysed at once (file
 	// strategy); empty means sequential.
 	AnalystParallel int `json:"analyst_parallel,omitempty"`
+	// Strategy is the Ultra Light strategy (detailed, standard or fast).
+	Strategy string `json:"strategy,omitempty"`
 }
 
 // ModelProvenanceProvider is optionally implemented by AgentModel adapters to
@@ -44,6 +46,7 @@ func PlanningContractDigest() string {
 		FocusedProtocolVersion,
 		UltraLightChangeProtocol,
 		UltraLightFileProtocol,
+		UltraLightFastProtocol,
 		AgentInstructions(Analyst),
 		AgentInstructions(Planner),
 		AgentInstructions(Reviewer),

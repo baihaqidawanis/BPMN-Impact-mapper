@@ -12,28 +12,48 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 )
 
-// Ultra Light planning strategies. "change" plans every BPMN change in its own
-// batch and merges same-file drafts afterwards (protocol v9). "file" decides
-// targets per change, then plans every source file once for all the changes it
-// serves (protocol v10): fewer model turns and one consistent edit per file.
+// Ultra Light planning strategies, chosen per run.
+//
+//   - detailed: every BPMN change is planned in its own batch and same-file
+//     drafts are merged afterwards (protocol v9). Richest per-change detail.
+//   - standard: targets are decided per change, then every source file is
+//     planned once for all the changes it serves (protocol v10).
+//   - fast: standard, but the host reads the source before the Analyst's
+//     single turn (no reassessment, no test recheck) and the combined review
+//     runs once without a correction round.
 const (
-	PlanGroupingChange = "change"
-	PlanGroupingFile   = "file"
+	StrategyDetailed = "detailed"
+	StrategyStandard = "standard"
+	StrategyFast     = "fast"
 
 	UltraLightChangeProtocol = "focused-ultra-light-v9-pointer-evidence"
 	UltraLightFileProtocol   = "focused-ultra-light-v10-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v10-fast"
 )
 
+// ValidStrategy reports whether s names an Ultra Light strategy.
+func ValidStrategy(s string) bool {
+	return s == StrategyDetailed || s == StrategyStandard || s == StrategyFast
+}
+
 // UltraLightProtocol is the planning protocol recorded for an Ultra Light run.
-func UltraLightProtocol(grouping string) string {
-	if grouping == PlanGroupingFile {
+// An empty strategy is the original per-change engine.
+func UltraLightProtocol(strategy string) string {
+	switch strategy {
+	case StrategyStandard:
 		return UltraLightFileProtocol
+	case StrategyFast:
+		return UltraLightFastProtocol
 	}
 	return UltraLightChangeProtocol
 }
 
 func (e FocusedEngine) fileGrouped() bool {
-	return e.UltraLight && e.PlanGrouping == PlanGroupingFile
+	return e.UltraLight && (e.Strategy == StrategyStandard || e.Strategy == StrategyFast)
+}
+
+func (e FocusedEngine) fast() bool {
+	return e.UltraLight && e.Strategy == StrategyFast
 }
 
 type focusedPause func(message string, cause error, details ...string) (AgentSession, error)
@@ -43,6 +63,71 @@ type focusedPause func(message string, cause error, details ...string) (AgentSes
 type fileGroup struct {
 	File      string
 	Decisions []CandidateDecision
+}
+
+// precollectSource runs, before any model turn, the inspections the Analyst
+// would get after its first verdicts (every seed treated as uncertain) and
+// attaches the source to the matching seeds. Discovered files are not added.
+func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundle, limit int) (EvidenceBundle, []ToolObservation) {
+	if len(input.Changes) != 1 || len(input.Changes[0].Candidates) == 0 || limit <= 0 {
+		return input, nil
+	}
+	change := input.Changes[0]
+	seeds := append([]Candidate(nil), change.Candidates...)
+	var uncertain []CandidateDecision
+	for _, c := range seeds {
+		uncertain = append(uncertain, CandidateDecision{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Verdict: VerdictWeak})
+	}
+	var read []ToolObservation
+	for _, q := range weakSourceRequests(input, uncertain, limit) {
+		if ctx.Err() != nil {
+			break
+		}
+		result, err := e.Tools.Execute(ctx, q)
+		if err != nil {
+			read = append(read, ToolObservation{Request: q, Result: ToolResult{Candidates: []Candidate{}, Error: "Source lookup rejected or unavailable; no evidence was added."}})
+			continue
+		}
+		sourceRead := q.Name == "read_source" || q.Name == "inspect_source" || q.Name == "read_function"
+		for _, found := range result.Candidates {
+			if k := matchingSeed(seeds, found, q.Name); k >= 0 {
+				seeds[k].Evidence = MergeAgentEvidence(append([]EvidenceItem(nil), seeds[k].Evidence...), found.Evidence, sourceRead)
+			}
+		}
+		read = append(read, ToolObservation{Request: q, Result: result})
+	}
+	input.Changes = []ChangeInput{change}
+	input.Changes[0].Candidates = seeds
+	input.ContextID, _ = ComputeContextID(input)
+	return input, read
+}
+
+// matchingSeed mirrors how a source tool result is attached during analysis:
+// the exact target, a named function to its file-level seed, or a file window
+// to the one function that owns every inspected line.
+func matchingSeed(seeds []Candidate, found Candidate, tool string) int {
+	for k, c := range seeds {
+		if candidateKey(c.File, c.Symbol) == candidateKey(found.File, found.Symbol) {
+			return k
+		}
+	}
+	if found.Symbol != "" {
+		for k, c := range seeds {
+			if c.File == found.File && c.Symbol == "" {
+				return k
+			}
+		}
+	}
+	if found.Symbol == "" && tool == "inspect_source" {
+		if sole := soleASTScopeOwner(found.Evidence); sole != "" {
+			for k, c := range seeds {
+				if c.File == found.File && c.Symbol == sole {
+					return k
+				}
+			}
+		}
+	}
+	return -1
 }
 
 func sourceEvidenceType(t string) bool {
@@ -513,7 +598,22 @@ func (e FocusedEngine) analyzeChange(ctx context.Context, id string, i int, orig
 		input.Changes = []ChangeInput{change}
 		input.Changes[0].Candidates = append([]Candidate(nil), seeds...)
 		input.ContextID, _ = ComputeContextID(input)
-		child, runErr := (AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}).Run(ctx, childID, input)
+		analyst := AgentEngine{Model: e.Model, Tools: e.Tools, Store: e.Store, Budget: budget, AnalysisOnly: true, InspectWeak: len(seeds) > 0, RelatedProposals: BuildProposalContracts(e.planningContextPlans(input), nil)}
+		if e.fast() {
+			// The host reads what inspection would have read, before the
+			// Analyst's single turn; the Analyst gets no tools of its own.
+			var read []ToolObservation
+			input, read = e.precollectSource(ctx, input, budget.MaxTools)
+			r.tools += len(read)
+			for _, o := range read {
+				o.Request.ChangeIndex = i
+				r.observations = append(r.observations, o)
+			}
+			analyst.InspectWeak = false
+			analyst.Budget = AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0}
+			childID = fmt.Sprintf("%s-ff-%d-%s", id, i, agentDigest(input.Changes[0].Candidates)[:8])
+		}
+		child, runErr := analyst.Run(ctx, childID, input)
 		r.turns += child.Turns
 		r.tools += child.Tools
 		for _, o := range child.Observations {

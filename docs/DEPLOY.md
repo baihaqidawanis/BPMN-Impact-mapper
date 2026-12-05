@@ -122,7 +122,7 @@ server {
 | `AGENT_PROFILE`, `AGENT_SEED` | `coding`, `-1` | Sampling profile; `-1` uses the profile seed. |
 | `AGENT_REVIEW_JSON` | `true` | Schema-guided Reviewer. |
 | `PATTERN_RULES` | `on` | `off` only for ablation runs. |
-| `AGENT_PLAN_GROUPING` | `file` | Ultra Light planning: `file` plans each source file once for all BPMN changes; `change` keeps per-change batches (ablation). |
+| `AGENT_STRATEGY` | `standard` | Default Ultra Light strategy when the UI does not choose one. `detailed`: one batch per BPMN change (slowest, richest per-change detail). `standard`: each source file planned once for all its changes. `fast`: source read before a single Analyst turn and one review without correction (quickest, may miss tests or edge cases). Users pick per run in the Planning panel. |
 | `AGENT_PARALLEL` | `1` | BPMN changes analysed at once (1-4, file strategy). Raise only when Ollama runs requests in parallel (`OLLAMA_NUM_PARALLEL` at least this value); otherwise requests queue and may hit the 10-minute turn timeout. |
 | `BACKEND_MEM_LIMIT` | `6g` | Memory cap of the backend container. |
 

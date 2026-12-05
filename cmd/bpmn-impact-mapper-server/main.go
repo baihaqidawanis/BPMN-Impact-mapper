@@ -52,7 +52,7 @@ func run(arguments []string) error {
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
 	agentParallel := flags.Int("agent-parallel", 1, "Ultra Light file strategy: BPMN changes analysed at once (1-4); use >1 only when the Ollama server runs requests in parallel (OLLAMA_NUM_PARALLEL)")
-	planGrouping := flags.String("plan-grouping", "file", "Ultra Light planning: file (plan each source file once for all BPMN changes) or change (one batch per BPMN change, for ablation runs)")
+	agentStrategy := flags.String("agent-strategy", planning.StrategyStandard, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
@@ -153,13 +153,11 @@ func run(arguments []string) error {
 		}}
 		agents.LogError = func(err error) { log.Printf("agent session error: %v", err) }
 		agents.MapperBuild = mapperBuild()
-		switch *planGrouping {
-		case planning.PlanGroupingFile, planning.PlanGroupingChange:
-			agents.PlanGrouping = *planGrouping
-			log.Printf("ultra light plan grouping=%s protocol=%s", *planGrouping, planning.UltraLightProtocol(*planGrouping))
-		default:
-			return errors.New("--plan-grouping must be file or change")
+		if !planning.ValidStrategy(*agentStrategy) {
+			return errors.New("--agent-strategy must be detailed, standard or fast")
 		}
+		agents.DefaultStrategy = *agentStrategy
+		log.Printf("ultra light default strategy=%s protocol=%s", *agentStrategy, planning.UltraLightProtocol(*agentStrategy))
 		if *agentParallel < 1 || *agentParallel > planning.MaxAnalystParallel {
 			return fmt.Errorf("--agent-parallel must be between 1 and %d", planning.MaxAnalystParallel)
 		}
