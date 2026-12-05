@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { checkAgent, exportAgentDraft, getAgent, listAnalysisAgentSessions, startAgent, stopAgent, type AgentCapability, type AgentSession, type AgentSessionSummary, type ReviewMode } from "@/lib/agents";
+import { checkAgent, exportAgentDraft, getAgent, listAnalysisAgentSessions, startAgent, stopAgent, type AgentCapability, type AgentSession, type AgentSessionSummary, type ReviewMode, type ReviewStrategy } from "@/lib/agents";
 import { planDownloadURL, type PlanningContext } from "@/lib/planning";
 import { Disclosure } from "./Disclosure";
 import { AgentSettings } from "./AgentSettings";
@@ -10,6 +10,37 @@ import { ExportAction } from "./ExportAction";
 import styles from "./QwenReview.module.css";
 
 const active = (status?: string) => status === "STARTING" || status === "RUNNING";
+
+// Minutes from earlier Switch runs on the lab Qwen 35B (sequential Analyst):
+// fixed planning/review time plus time per BPMN change. Indicative only.
+const STRATEGIES: Record<ReviewStrategy, { label: string; base: number; perChange: number; tradeoff: string }> = {
+  detailed: {
+    label: "Detailed",
+    base: 3,
+    perChange: 2.4,
+    tradeoff: "Plans every BPMN change on its own, then merges plans that edit the same file. Richest detail per change; slowest.",
+  },
+  standard: {
+    label: "Standard",
+    base: 4,
+    perChange: 0.8,
+    tradeoff: "Same careful source checks; each file is planned once for all its changes, so edits stay consistent. Detail per change is more compact.",
+  },
+  fast: {
+    label: "Fast",
+    base: 2,
+    perChange: 0.35,
+    tradeoff: "Source is read up front and each change is decided in one step; the review runs once without corrections. Quickest; tests or edge cases are more likely to be missed.",
+  },
+};
+
+function strategyEstimate(strategy: ReviewStrategy, changes: number): string {
+  const { base, perChange } = STRATEGIES[strategy];
+  const minutes = base + perChange * Math.max(1, changes);
+  const low = Math.max(1, Math.round(minutes * 0.75));
+  const high = Math.max(low + 1, Math.round(minutes * 1.25));
+  return `About ${low}–${high} min for ${changes} BPMN ${changes === 1 ? "change" : "changes"}`;
+}
 
 export function QwenReview({
   context,
@@ -32,6 +63,7 @@ export function QwenReview({
     }
   }, [repositoryPath]);
   const [changeIndex, setChangeIndex] = useState(-1);
+  const [strategy, setStrategy] = useState<ReviewStrategy>("standard");
   const [savedChangeIndex, setSavedChangeIndex] = useState(-1);
   const [sessionID, setSessionID] = useState("");
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -150,7 +182,8 @@ export function QwenReview({
     try {
       const runMode: ReviewMode = resume ? session?.mode ?? "ultra-light" : "ultra-light";
       const index = resume ? session?.change_index ?? savedChangeIndex : changeIndex;
-      const value = await startAgent(context.analysis_id, repository.trim(), index, resume ? sessionID : undefined, runMode);
+      // A resumed session keeps the strategy it was started with.
+      const value = await startAgent(context.analysis_id, repository.trim(), index, resume ? sessionID : undefined, runMode, resume ? undefined : strategy);
       onRepositoryPath?.(repository.trim());
       setEditingRepository(false);
       setSession(value);
@@ -212,6 +245,7 @@ export function QwenReview({
             {sessionID && (
               <span className={styles.sessionTag}>
                 Session <code>{sessionID.slice(0, 8)}</code>
+                {session?.strategy && ` · ${STRATEGIES[session.strategy]?.label ?? session.strategy}`}
               </span>
             )}
           </div>
@@ -296,6 +330,20 @@ export function QwenReview({
                   ))}
                 </select>
               </label>
+              <label>
+                Review depth
+                <select value={strategy} onChange={event => setStrategy(event.target.value as ReviewStrategy)} disabled={busy}>
+                  {(Object.keys(STRATEGIES) as ReviewStrategy[]).map(key => (
+                    <option key={key} value={key}>
+                      {STRATEGIES[key].label}
+                      {key === "standard" ? " (recommended)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  {strategyEstimate(strategy, changeIndex === -1 ? context.changes.length : 1)}. {STRATEGIES[strategy].tradeoff}
+                </small>
+              </label>
               {repositoryPath && !editingRepository ? (
                 <div className={styles.repository}>
                   <span>Repository</span>
@@ -351,7 +399,7 @@ export function QwenReview({
                           </span>
                           <small className={styles.runHistoryMeta}>
                             {[
-                              item.mode,
+                              item.strategy ? `${item.mode} ${STRATEGIES[item.strategy]?.label.toLowerCase() ?? item.strategy}` : item.mode,
                               `${item.edit_files} ${item.edit_files === 1 ? "file" : "files"}`,
                               duration,
                               updated,

@@ -24,7 +24,7 @@ test("review sends the selected BPMN change and resumes with its saved scope", a
   await page.route("**/api/v1/capabilities/agents/check", route => route.fulfill({
     json: { enabled: true, available: true, provider },
   }));
-  const starts: { change_index: number; session_id?: string; mode: string }[] = [];
+  const starts: { change_index: number; session_id?: string; mode: string; strategy?: string }[] = [];
   await page.route(`**/api/v1/analyses/${report.analysis_id}/agent-sessions`, route => {
     starts.push(route.request().postDataJSON());
     return route.fulfill({ json: checkpoint });
@@ -39,6 +39,7 @@ test("review sends the selected BPMN change and resumes with its saved scope", a
   await panel.getByRole("button", { name: "Run AI review", exact: true }).click();
   await expect.poll(() => starts.length).toBe(1);
   expect(starts[0]).toMatchObject({ change_index: index, mode: "ultra-light" });
+  expect(starts[0].strategy).toBe("standard");
 
   await page.evaluate(id => localStorage.removeItem(`bpmn-agent-session:v2:${id}`), report.analysis_id);
   await page.goto(`/?analysis=${report.analysis_id}&agentSession=${sessionID}`);
@@ -50,6 +51,7 @@ test("review sends the selected BPMN change and resumes with its saved scope", a
   await panel.getByRole("button", { name: "Resume review" }).click();
   await expect.poll(() => starts.length).toBe(2);
   expect(starts[1]).toMatchObject({ change_index: index, mode: "ultra-light", session_id: sessionID });
+  expect(starts[1].strategy).toBeUndefined();
 });
 
 test("Qwen review shows scoped progress, plan and restores without another model start", async ({ page, request }) => {

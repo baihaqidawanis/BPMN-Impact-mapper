@@ -4,6 +4,17 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 5 Desember 2026 · Claude · Tiga mode review: Detailed / Standard / Fast
+
+- **Pemilih "Review depth" di panel Planning** ([QwenReview.tsx](../web/src/components/QwenReview.tsx)). Tiap opsi menampilkan perkiraan waktu (dihitung dari jumlah perubahan BPMN) dan satu kalimat trade-off. Mode dikirim per run sebagai `strategy`, disimpan di sesi (`focused_review.strategy`), dan dipakai lagi saat Resume. Resume dengan mode lain ditolak (409/422 binding). Sesi Ultra Light lama terbaca sebagai `detailed`. Riwayat run dan tag sesi menampilkan mode.
+  - `detailed`: per perubahan (protokol v9), kode lama.
+  - `standard` (default): per file (v10).
+  - `fast` (baru, `focused-ultra-light-v10-fast`): host membaca sumber dulu (inspeksi yang sama seperti Standard, semua seed dianggap belum pasti), Analyst cukup 1 turn tanpa tool/reassess/recheck tes, lalu review gabungan sekali tanpa revisi. Issue review dilaporkan, bukan diperbaiki. Planner per file sama dengan Standard.
+- **Server:** `--plan-grouping` diganti `--agent-strategy detailed|standard|fast` (default `standard`, hanya dipakai kalau UI tidak memilih). Docker: `AGENT_STRATEGY`. Provenance mencatat `strategy` dan protokolnya. `--agent-parallel` berlaku untuk Standard dan Fast.
+- **Estimasi di UI** (menit = dasar + per perubahan; ditampilkan ±25%): Detailed 3 + 2,4n, Standard 4 + 0,8n, Fast 2 + 0,35n. Untuk Switch (9 perubahan) kira-kira 25, 11, dan 5 menit. Angka ini indikatif dan perlu dikalibrasi ulang setelah run nyata.
+- **Verifikasi:** `go test ./...` PASS (test baru: Fast satu turn Analyst + tanpa revisi; strategi per run/resume/default di service). `tsc --noEmit` dan cek encoding lolos. Assertion e2e `qwen-review.spec.ts` sudah ditambah tapi **belum dijalankan** karena dev server Haqi (`.next-test`) sedang aktif.
+- **Langkah berikut:** run Switch dan NFC di ketiga mode (seed 42), catat waktu, turn, Withheld, `eval-plan`, dan cacat isi untuk Bab IV, lalu kalibrasi estimasi waktu di UI.
+
 ### 4 Desember 2026 · Claude · Planning per file (Ultra Light v10), checklist, fakta tulis SQL, annotation BPMN
 
 Commit (belum di-push): `5b0a32e` (pointer menyimpan evidence), `ca61fb5` (planning per file), `2f93f6b` (flag `--plan-grouping`), `9f88fb3` (text annotation). Binary `bin/mapper-server.exe` sudah di-build dari `9f88fb3` (dirty=false; log start: `ultra light plan grouping=file protocol=focused-ultra-light-v10-file-plans`). `go test ./...` PASS. Belum ada run live karena tunnel Ollama mati; semua perubahan baru teruji lewat unit test dengan model skrip.

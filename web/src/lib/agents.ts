@@ -1,4 +1,6 @@
 export type ReviewMode = "focused" | "light" | "ultra-light" | "full";
+/** Ultra Light strategy, chosen per run. */
+export type ReviewStrategy = "detailed" | "standard" | "fast";
 
 import type { ChangePlan, FullReviewProgress, PlanningContext, ProviderIdentity } from "./planning";
 
@@ -7,7 +9,7 @@ export interface AgentSession {
   active_ms?: number;
   change_index?: number;
   focused_review?: {combined_review_only?:boolean; batches_prepared?:number; outcome_counts_available?:boolean; batches_approved?:number; batches_needing_review?:number; batches_total:number; batches_reviewed:number; candidates_total:number; candidates_processed:number};
-  mode?: ReviewMode; full_review?: FullReviewProgress;
+  mode?: ReviewMode; strategy?: ReviewStrategy; full_review?: FullReviewProgress;
   session_id: string; analysis_id: string; status: string; role: string;
   turns: number; tools: number; revisions: number; provider: ProviderIdentity;
   message?: string; plan?: ChangePlan; context?: PlanningContext;
@@ -25,10 +27,10 @@ async function responseJSON<T>(response: Response): Promise<T> {
 export async function checkAgent(): Promise<AgentCapability> {
   return responseJSON(await fetch("/backend/api/v1/capabilities/agents/check", { method: "POST" }));
 }
-export async function startAgent(analysisID: string, repositoryPath: string, changeIndex: number, sessionID?: string, mode: ReviewMode = "focused"): Promise<AgentSession> {
+export async function startAgent(analysisID: string, repositoryPath: string, changeIndex: number, sessionID?: string, mode: ReviewMode = "focused", strategy?: ReviewStrategy): Promise<AgentSession> {
   return responseJSON(await fetch(`/backend/api/v1/analyses/${encodeURIComponent(analysisID)}/agent-sessions`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ repository_path: repositoryPath, change_index: changeIndex, session_id: sessionID, mode }),
+    body: JSON.stringify({ repository_path: repositoryPath, change_index: changeIndex, session_id: sessionID, mode, strategy }),
   }));
 }
 export interface AgentSessionSummary {
@@ -36,6 +38,7 @@ export interface AgentSessionSummary {
   analysis_id: string;
   status: string;
   mode: ReviewMode;
+  strategy?: ReviewStrategy;
   model: string;
   turns: number;
   revisions: number;
