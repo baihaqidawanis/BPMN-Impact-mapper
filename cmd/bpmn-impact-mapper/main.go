@@ -160,6 +160,7 @@ func runAnalyze(arguments []string, stdout, stderr io.Writer) error {
 	topK := flags.Int("top-k", 10, "maximum candidates per change")
 	method := flags.String("method", string(domain.MethodHybrid), "mapping method: hybrid, fusion, bm25, semantic, or configuration")
 	mappingConfig := flags.String("mapping-config", "", "frozen JSON mapping configuration (configuration method only)")
+	multiLevel := flags.Bool("multi-level", false, "link the diagram to repository process models through callActivity (L1 -> L2 -> L3)")
 	flags.Var(&ignores, "ignore", "additional slash-normalized glob; repeatable")
 	if err := flags.Parse(arguments); err != nil {
 		return err
@@ -175,8 +176,9 @@ func runAnalyze(arguments []string, stdout, stderr io.Writer) error {
 		RepositoryPath: *repository, OldBPMNPath: *oldBPMN, NewBPMNPath: *newBPMN,
 		RepositoryName: *name, Revision: *revision,
 		Method: domain.AnalysisMethod(*method), MappingConfigPath: *mappingConfig,
-		Ingest:    ingest.Options{MaxFileSize: *maxFileSize, MaxTotalSize: *maxTotalSize, MaxFiles: *maxFiles, Ignore: ignores},
-		Retrieval: mapping.Options{TopK: *topK},
+		Ingest:     ingest.Options{MaxFileSize: *maxFileSize, MaxTotalSize: *maxTotalSize, MaxFiles: *maxFiles, Ignore: ignores},
+		Retrieval:  mapping.Options{TopK: *topK},
+		MultiLevel: *multiLevel,
 	}
 	value, err := wiring.NewAnalyzer().Analyze(ctx, request)
 	if err != nil {

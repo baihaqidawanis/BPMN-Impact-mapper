@@ -31,9 +31,7 @@ func NewAnalyzer() app.Analyzer {
 func NewAnalyzerWithSemanticEmbedder(embedder semantic.Embedder) app.Analyzer {
 	registry := index.SourceContextRegistry()
 	analyzer := app.Analyzer{Resolver: strategyResolver{semanticEmbedder: embedder}, Indexers: &registry, IncludeSourceCallers: true, SourceCallers: relationprobe.CallerFiles}
-	if hierarchyEnabled() {
-		analyzer.Hierarchy = hierarchy.Resolve
-	}
+	analyzer.Hierarchy = hierarchy.Resolve
 	return analyzer
 }
 
@@ -113,14 +111,6 @@ func (resolver strategyResolver) semanticStrategy() (semantic.Strategy, []byte, 
 		return semantic.Strategy{}, nil, err
 	}
 	return semantic.Strategy{Embedder: resolver.semanticEmbedder}, identity, nil
-}
-
-// HierarchyEnvironment set to "off" disables multi-level BPMN resolution for
-// ablation runs; any other value keeps it on.
-const HierarchyEnvironment = "BPMN_IMPACT_HIERARCHY"
-
-func hierarchyEnabled() bool {
-	return !strings.EqualFold(strings.TrimSpace(os.Getenv(HierarchyEnvironment)), "off")
 }
 
 // RRFKEnvironment overrides the RRF constant for fusion and hybrid. It exists

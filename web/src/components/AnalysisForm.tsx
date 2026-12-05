@@ -256,6 +256,12 @@ export function AnalysisForm({
                       <input name="top_k" type="number" min="1" max="100" defaultValue="10" />
                     </label>
                   </div>
+                  <label className={styles.checkField}>
+                    <input name="multi_level" type="checkbox" value="true" />
+                    <span>
+                      <b>Multi-level BPMN</b> — link this diagram to the repository&apos;s other levels (L1 → L2 → L3) through call activities
+                    </span>
+                  </label>
                   {researchMode && (
                     <label className={styles.checkField}>
                       <input name="compare_methods" type="checkbox" checked={compareMethods} onChange={event => setCompareMethods(event.target.checked)} />

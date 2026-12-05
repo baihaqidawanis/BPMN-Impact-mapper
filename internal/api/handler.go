@@ -373,6 +373,14 @@ func webRequest(fields, files map[string]string) (app.Request, error) {
 		}
 		topK = value
 	}
+	multiLevel := false
+	switch strings.ToLower(strings.TrimSpace(fields["multi_level"])) {
+	case "", "false", "0", "off":
+	case "true", "1", "on":
+		multiLevel = true
+	default:
+		return app.Request{}, errors.New("multi_level must be true or false")
+	}
 	return app.Request{
 		RepositoryPath:    repositoryPath,
 		OldBPMNPath:       files["old_bpmn"],
@@ -382,12 +390,13 @@ func webRequest(fields, files map[string]string) (app.Request, error) {
 		Method:            method,
 		MappingConfigPath: fields["mapping_config_path"],
 		Retrieval:         mapping.Options{TopK: topK},
+		MultiLevel:        multiLevel,
 	}, nil
 }
 
 func validTextField(name string) bool {
 	switch name {
-	case "repo_path", "repository_name", "revision", "method", "mapping_config_path", "top_k":
+	case "repo_path", "repository_name", "revision", "method", "mapping_config_path", "top_k", "multi_level":
 		return true
 	default:
 		return false

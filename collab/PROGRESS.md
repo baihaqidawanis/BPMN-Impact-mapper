@@ -13,12 +13,11 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
   - Report mendapat `hierarchy`: jalur L0 → L1 → L2 → proses yang dianalisis, plus daftar proses L3 yang dipanggil.
   - Perubahan pada callActivity mendapat `context.called_process` (nama + task proses yang dipanggil). Nilai ini masuk query BM25/Semantic dan bundle planning (`called_process`).
   - callActivity yang target-nya berganti memunculkan warning `CALL_ACTIVITY_RETARGETED`, karena diff elemen tidak membandingkan `calledElement`.
-  - Analisis satu level yang tidak punya tautan identitasnya tetap seperti sebelumnya.
-  - `BPMN_IMPACT_HIERARCHY=off` untuk ablation.
+  - **Opsi per analisis, default mati:** checkbox "Multi-level BPMN" di form analisis, field API `multi_level=true`, flag CLI `analyze --multi-level`. Kalau mati, analisis satu pasang before/after identik dengan versi sebelum fitur ini, termasuk `analysis_id`. Sudah dicek dengan add-xor terhadap commit `c8fb341`.
   - UI: disclosure "Process hierarchy" dan baris "Called process" di [ReportView.tsx](../web/src/components/ReportView.tsx). Markdown report juga menampilkan keduanya.
 - **Uji multi-level (scratch, Simple-ERP tidak disentuh):** L2 `role-staff-l2-inv-adjustment` ditambah callActivity samar "Periksa sebelum post" yang memanggil L3 adj-cancel. BM25 tanpa hierarki: README dan handler finance/purchasing/sales. Dengan hierarki: STATE-MACHINES, `inventory/.../store.go`, `inventory-adjustment-panel.tsx`. Hybrid hampir sama di kedua mode. Ini satu contoh buatan, belum benchmark berlabel.
 - **Verifikasi:** `go test ./...` PASS (termasuk aturan arsitektur: hierarchy di-inject lewat wiring), `tsc --noEmit` lolos. Playwright belum dijalankan.
-- **Langkah berikut:** buat tabel sweep k (MAP, MRR, Recall@5, P@5 per k untuk Fusion dan Hybrid) setelah sweep selesai. Kalau dosen minta multi-level dievaluasi, buat paket berlabel L2 (mis. `current-staff-v2/l2-*`) dengan acuan file, lalu bandingkan `BPMN_IMPACT_HIERARCHY=off` vs on.
+- **Langkah berikut:** buat tabel sweep k (MAP, MRR, Recall@5, P@5 per k untuk Fusion dan Hybrid) setelah sweep selesai. Kalau dosen minta multi-level dievaluasi, buat paket berlabel L2 (mis. `current-staff-v2/l2-*`) dengan acuan file, lalu bandingkan `--multi-level` mati vs nyala.
 
 ### 5 Desember 2026 · Claude · Tiga mode review: Detailed / Standard / Fast
 

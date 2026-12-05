@@ -29,6 +29,10 @@ type Request struct {
 	MappingConfigPath string                `json:"mapping_config_path,omitempty"`
 	Ingest            ingest.Options        `json:"ingest,omitempty"`
 	Retrieval         mapping.Options       `json:"retrieval,omitempty"`
+	// MultiLevel links the diagram to the repository's other process models
+	// through callActivity calledElement (L1 -> L2 -> L3). Off keeps the
+	// single before/after analysis unchanged.
+	MultiLevel bool `json:"multi_level,omitempty"`
 }
 
 type Analyzer struct {
@@ -39,7 +43,7 @@ type Analyzer struct {
 	// Hierarchy optionally links multi-level BPMN (for example L1 -> L2 -> L3)
 	// through repository process models. It annotates changed callActivities,
 	// returns the diagram's placement, warnings and an identity that changes
-	// when the scanned models change. Nil disables it.
+	// when the scanned models change. It runs only for Request.MultiLevel.
 	Hierarchy func(root string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string)
 	// BaselineContextHops enables bounded research-only context expansion. Zero is production.
 	BaselineContextHops int
@@ -110,7 +114,10 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	var processHierarchy *domain.ProcessHierarchy
 	var hierarchyWarnings []domain.Warning
 	hierarchyDigest := ""
-	if analyzer.Hierarchy != nil {
+	if request.MultiLevel {
+		if analyzer.Hierarchy == nil {
+			return domain.Report{}, errors.New("multi-level BPMN resolver is not configured")
+		}
 		processHierarchy, hierarchyWarnings, hierarchyDigest = analyzer.Hierarchy(inventory.Root, oldGraph, newGraph, changes, request.OldBPMNPath, request.NewBPMNPath)
 	}
 	changes, retrievalWarnings, err := attachPrimaryChanges(ctx, strategy, changes, artifacts, request.Retrieval)
