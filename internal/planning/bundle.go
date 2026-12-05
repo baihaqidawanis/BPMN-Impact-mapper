@@ -73,6 +73,19 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 				input.BranchChanges = append(input.BranchChanges, v)
 			}
 		}
+		if change.Context != nil && change.Context.CalledProcess != nil {
+			called := *change.Context.CalledProcess
+			called.Name = boundedContext(called.Name, 240, &input.ContextTruncated)
+			called.Tasks = nil
+			for _, task := range change.Context.CalledProcess.Tasks {
+				if len(called.Tasks) >= 16 {
+					input.ContextTruncated = true
+					break
+				}
+				called.Tasks = append(called.Tasks, boundedContext(task, 160, &input.ContextTruncated))
+			}
+			input.CalledProcess = &called
+		}
 		if change.ChangeType == domain.ModifyGatewayCondition && len(input.BranchChanges) == 0 {
 			input.ContextIncomplete = true
 		}

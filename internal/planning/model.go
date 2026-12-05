@@ -71,7 +71,10 @@ type ChangeInput struct {
 	ElementID         string                `json:"element_id"`
 	ElementName       string                `json:"element_name,omitempty"`
 	Reason            string                `json:"reason,omitempty"`
-	Candidates        []Candidate           `json:"candidates"`
+	// CalledProcess is the repository process a changed callActivity invokes
+	// (multi-level BPMN); nil for other elements.
+	CalledProcess *domain.CalledProcess `json:"called_process,omitempty"`
+	Candidates    []Candidate           `json:"candidates"`
 }
 
 type ElementInput struct {

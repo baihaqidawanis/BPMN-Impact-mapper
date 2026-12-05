@@ -189,6 +189,9 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 						GatewayDirection: attr(value, "gatewayDirection"), DefaultFlow: attr(value, "default"),
 						EventDefinitions: []string{}, DataRequirements: []string{}, Incoming: []string{}, Outgoing: []string{},
 					}
+					if local == "callActivity" {
+						element.CalledElement = localReference(attr(value, "calledElement"))
+					}
 					if element.ID == "" {
 						return nil, fmt.Errorf("%s requires an id", local)
 					}
@@ -328,4 +331,13 @@ func supportedElement(local string) bool {
 	default:
 		return false
 	}
+}
+
+// localReference strips an XML QName prefix ("c1:Process_x" -> "Process_x").
+func localReference(value string) string {
+	value = strings.TrimSpace(value)
+	if index := strings.LastIndex(value, ":"); index >= 0 {
+		return value[index+1:]
+	}
+	return value
 }

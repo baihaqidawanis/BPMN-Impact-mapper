@@ -66,6 +66,54 @@ type Element struct {
 	DataRequirements []string `json:"data_requirements,omitempty"`
 	Incoming         []string `json:"incoming,omitempty"`
 	Outgoing         []string `json:"outgoing,omitempty"`
+	// CalledElement is the process ID a callActivity invokes, without any XML
+	// namespace prefix. It links multi-level models (L1 -> L2 -> L3).
+	CalledElement string `json:"called_element,omitempty"`
+}
+
+// ProcessRef identifies a BPMN process found among the repository's process
+// models. Level is parsed from "level-N" folders or "-lN-" file names; -1
+// means unknown.
+type ProcessRef struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	File  string `json:"file,omitempty"`
+	Level int    `json:"level"`
+}
+
+// CalledProcess is the process a changed callActivity invokes. Tasks lists the
+// called process's named activities so retrieval can reach its implementation.
+type CalledProcess struct {
+	ProcessRef
+	Resolved bool     `json:"resolved"`
+	Tasks    []string `json:"tasks,omitempty"`
+}
+
+// CalledProcessTerms returns the called process name and task names when a
+// changed callActivity resolves to a repository model; otherwise nil.
+func (context *ChangeContext) CalledProcessTerms() []string {
+	if context == nil || context.CalledProcess == nil || !context.CalledProcess.Resolved {
+		return nil
+	}
+	terms := []string{context.CalledProcess.Name}
+	return append(terms, context.CalledProcess.Tasks...)
+}
+
+// HierarchyLink is one callActivity that invokes a child process.
+type HierarchyLink struct {
+	Parent           ProcessRef `json:"parent"`
+	CallActivityID   string     `json:"call_activity_id"`
+	CallActivityName string     `json:"call_activity_name,omitempty"`
+}
+
+// ProcessHierarchy places the analysed diagram inside the repository's
+// multi-level model: Paths run from the top-level process down to the direct
+// parent, and Calls lists the child processes the changed diagram invokes.
+type ProcessHierarchy struct {
+	Process ProcessRef        `json:"process"`
+	Paths   [][]HierarchyLink `json:"paths,omitempty"`
+	Calls   []CalledProcess   `json:"calls,omitempty"`
+	Models  int               `json:"models_scanned"`
 }
 
 type Flow struct {
@@ -163,6 +211,9 @@ type ChangeContext struct {
 	Successors      []ElementContext `json:"successors,omitempty"`
 	BranchTerms     []string         `json:"branch_terms,omitempty"`
 	RelatedFlowIDs  []string         `json:"related_flow_ids,omitempty"`
+	// CalledProcess is set when the changed element is a callActivity whose
+	// calledElement resolves to a process model in the repository.
+	CalledProcess *CalledProcess `json:"called_process,omitempty"`
 }
 
 type BaselineAnchor struct {
@@ -241,6 +292,8 @@ type Report struct {
 	Repository       Repository        `json:"repository"`
 	Changes          []Change          `json:"changes"`
 	Warnings         []Warning         `json:"warnings"`
+	// Hierarchy is set when the repository holds linked multi-level models.
+	Hierarchy *ProcessHierarchy `json:"hierarchy,omitempty"`
 }
 
 type ReportSummary struct {

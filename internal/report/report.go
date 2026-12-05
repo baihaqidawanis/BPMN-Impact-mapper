@@ -42,6 +42,29 @@ func Markdown(value domain.Report) []byte {
 	} else {
 		output.WriteString("Retrieval scores order candidates; they are not probabilities of a required change. BM25, semantic similarity and rank agreement have different scales. TRACE_ID links the changed element; CONTEXT_TRACE_ID links a neighbouring element only.\n\n")
 	}
+	if h := value.Hierarchy; h != nil {
+		fmt.Fprintf(&output, "## Process hierarchy\n\nAnalysed process: %s (%d repository process models scanned).\n\n", processLabel(h.Process), h.Models)
+		for _, path := range h.Paths {
+			parts := make([]string, 0, len(path)+1)
+			for _, link := range path {
+				call := link.CallActivityName
+				if call == "" {
+					call = link.CallActivityID
+				}
+				parts = append(parts, processLabel(link.Parent)+" > "+escape(call))
+			}
+			parts = append(parts, processLabel(h.Process))
+			fmt.Fprintf(&output, "- Called from: %s\n", strings.Join(parts, " > "))
+		}
+		for _, call := range h.Calls {
+			if call.Resolved {
+				fmt.Fprintf(&output, "- Calls: %s in `%s`\n", processLabel(call.ProcessRef), escape(call.File))
+			} else {
+				fmt.Fprintf(&output, "- Calls: `%s` (not found in repository)\n", escape(call.ID))
+			}
+		}
+		output.WriteByte('\n')
+	}
 	if len(value.SourceAnalysis) > 0 {
 		output.WriteString("## Source analysis coverage\n\n| File | Language | Adapter | Capabilities | Fallback |\n|---|---|---|---|---|\n")
 		for _, file := range value.SourceAnalysis {
@@ -85,6 +108,13 @@ func Markdown(value domain.Report) []byte {
 					fmt.Fprintf(&output, "- %s: `%s` %s; %d hops via `%s`\n", escape(a.Direction), escape(a.ID), escape(a.Name), a.Hops, escape(strings.Join(a.FlowPath, " -> ")))
 				}
 				output.WriteByte('\n')
+			}
+			if called := change.Context.CalledProcess; called != nil {
+				if called.Resolved {
+					fmt.Fprintf(&output, "Called process: %s in `%s`; tasks: %s\n\n", processLabel(called.ProcessRef), escape(called.File), escape(strings.Join(called.Tasks, ", ")))
+				} else {
+					fmt.Fprintf(&output, "Called process: `%s` (not found in repository)\n\n", escape(called.ID))
+				}
 			}
 			if values := contextElements(change.Context.Predecessors); values != "" {
 				fmt.Fprintf(&output, "Predecessors: %s\n\n", values)
@@ -216,4 +246,15 @@ func contextElements(elements []domain.ElementContext) string {
 		values = append(values, "`"+escape(label)+"`")
 	}
 	return strings.Join(values, ", ")
+}
+
+func processLabel(process domain.ProcessRef) string {
+	name := process.Name
+	if name == "" {
+		name = process.ID
+	}
+	if process.Level >= 0 {
+		return fmt.Sprintf("L%d %s", process.Level, escape(name))
+	}
+	return escape(name)
 }

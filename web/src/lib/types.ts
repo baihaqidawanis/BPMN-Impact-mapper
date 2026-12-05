@@ -12,6 +12,34 @@ export interface ElementRef {
 	gateway_direction?: string;
 	default_flow?: string;
 	event_definitions?: string[];
+	called_element?: string;
+}
+
+/** A process model found in the analysed repository; level -1 means unknown. */
+export interface ProcessRef {
+	id: string;
+	name?: string;
+	file?: string;
+	level: number;
+}
+
+export interface CalledProcess extends ProcessRef {
+	resolved: boolean;
+	tasks?: string[];
+}
+
+export interface HierarchyLink {
+	parent: ProcessRef;
+	call_activity_id: string;
+	call_activity_name?: string;
+}
+
+/** Multi-level BPMN placement: call chains from the top process down to the direct parent. */
+export interface ProcessHierarchy {
+	process: ProcessRef;
+	paths?: HierarchyLink[][];
+	calls?: CalledProcess[];
+	models_scanned: number;
 }
 
 export interface ChangeContext {
@@ -22,6 +50,7 @@ export interface ChangeContext {
 	predecessors?: ElementRef[];
 	successors?: ElementRef[];
 	related_flow_ids?: string[];
+	called_process?: CalledProcess;
 }
 
 export interface Evidence {
@@ -81,6 +110,7 @@ export interface Report {
   repository: { name: string; revision: string };
   changes: Change[];
   warnings: Warning[];
+  hierarchy?: ProcessHierarchy;
 }
 
 export interface ReportSummary {

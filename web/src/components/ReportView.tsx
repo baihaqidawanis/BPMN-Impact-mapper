@@ -4,7 +4,7 @@ import { useState } from "react";
 import { planningContextURL, reportDownloadURL } from "@/lib/api";
 import { groupResults, independentChanges, matchesCategory, type ResultCategory } from "@/lib/report-results";
 import { fusionCalculation, hasFusion, rankingExplanation, traceExplanation, usesCodeEvidence } from "@/lib/report-explanation";
-import type { AnalysisMethod, Change, Impact, Report, ScoreBreakdown } from "@/lib/types";
+import type { AnalysisMethod, Change, Impact, ProcessRef, Report, ScoreBreakdown } from "@/lib/types";
 import { ExportAction } from "./ExportAction";
 import { FadeContent } from "./motion/FadeContent";
 import styles from "./ReportView.module.css";
@@ -72,8 +72,29 @@ export function ReportView({ report, onOpenPlanning }: { report: Report; onOpenP
         </p>
       )}
 
-      {(report.warnings.length > 0 || !!report.source_analysis?.length) && (
+      {(report.warnings.length > 0 || !!report.source_analysis?.length || !!report.hierarchy) && (
         <div className={styles.diagnosticsBar}>
+          {report.hierarchy && (
+            <details className={styles.diagDisclosure} data-testid="process-hierarchy">
+              <summary>Process hierarchy ({levelLabel(report.hierarchy.process)})</summary>
+              <div className={styles.diagBody}>
+                <p>Linked through call activities in {report.hierarchy.models_scanned} process models of the repository.</p>
+                {report.hierarchy.paths?.map((path, index) => (
+                  <p key={index}>
+                    <b>Called from</b>{" "}
+                    {path.map(link => `${processLabel(link.parent)} › ${link.call_activity_name || link.call_activity_id}`).join(" › ")}
+                    {" › "}{processLabel(report.hierarchy!.process)}
+                  </p>
+                ))}
+                {report.hierarchy.calls?.map(call => (
+                  <p key={call.id}>
+                    <b>Calls</b> {processLabel(call)}
+                    {call.resolved ? ` — ${call.file}` : " — not found in repository"}
+                  </p>
+                ))}
+              </div>
+            </details>
+          )}
           {report.warnings.length > 0 && (
             <details className={styles.diagDisclosure} data-tone="warn">
               <summary>Analysis warnings ({report.warnings.length})</summary>
@@ -288,6 +309,16 @@ function ChangeCard({
               <div><dt>Directly after</dt><dd>{change.context.successors?.map(item => item.name || item.id).join(", ") || "Not recorded"}</dd></div>
               <div><dt>Branch conditions / labels</dt><dd>{change.context.branch_terms?.join("; ") || "Not recorded"}</dd></div>
               <div><dt>Related flow IDs</dt><dd>{change.context.related_flow_ids?.join(", ") || "Not recorded"}</dd></div>
+              {change.context.called_process && (
+                <div>
+                  <dt>Called process</dt>
+                  <dd>
+                    {change.context.called_process.resolved
+                      ? `${processLabel(change.context.called_process)} — ${change.context.called_process.tasks?.join(", ") || "no named tasks"}`
+                      : `${change.context.called_process.id} (not found in repository)`}
+                  </dd>
+                </div>
+              )}
             </dl>
             {!!change.context.branch_changes?.length && (
               <div className={styles.branchList}>
@@ -516,4 +547,13 @@ function scoreLabel(name: keyof ScoreBreakdown): string {
     total: "combined score",
   };
   return labels[name] ?? name.replaceAll("_", " ");
+}
+
+function levelLabel(process: ProcessRef): string {
+  return process.level >= 0 ? `L${process.level}` : "level unknown";
+}
+
+function processLabel(process: ProcessRef): string {
+  const name = process.name || process.id;
+  return process.level >= 0 ? `${levelLabel(process)} ${name}` : name;
 }

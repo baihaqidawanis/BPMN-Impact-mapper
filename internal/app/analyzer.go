@@ -36,6 +36,11 @@ type Analyzer struct {
 	ConditionDeltaQueries bool
 	IncludeSourceCallers  bool
 	SourceCallers         func(domain.Change, []domain.Artifact) []domain.RelatedFile
+	// Hierarchy optionally links multi-level BPMN (for example L1 -> L2 -> L3)
+	// through repository process models. It annotates changed callActivities,
+	// returns the diagram's placement, warnings and an identity that changes
+	// when the scanned models change. Nil disables it.
+	Hierarchy func(root string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string)
 	// BaselineContextHops enables bounded research-only context expansion. Zero is production.
 	BaselineContextHops int
 	Resolver            mapping.Resolver
@@ -102,6 +107,12 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	if analyzer.ConditionDeltaQueries {
 		diff.AnnotateConditionDelta(oldGraph, newGraph, changes)
 	}
+	var processHierarchy *domain.ProcessHierarchy
+	var hierarchyWarnings []domain.Warning
+	hierarchyDigest := ""
+	if analyzer.Hierarchy != nil {
+		processHierarchy, hierarchyWarnings, hierarchyDigest = analyzer.Hierarchy(inventory.Root, oldGraph, newGraph, changes, request.OldBPMNPath, request.NewBPMNPath)
+	}
 	changes, retrievalWarnings, err := attachPrimaryChanges(ctx, strategy, changes, artifacts, request.Retrieval)
 	if err != nil {
 		return domain.Report{}, fmt.Errorf("apply %s mapping: %w", method, err)
@@ -146,6 +157,7 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 		warnings = append(warnings, domain.Warning{Code: "INDEX_FALLBACK", Message: warning})
 	}
 	warnings = append(warnings, retrievalWarnings...)
+	warnings = append(warnings, hierarchyWarnings...)
 	for _, item := range []struct {
 		name  string
 		graph *domain.Graph
@@ -178,6 +190,9 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	if analyzer.BaselineContextHops > 0 {
 		methodMetadata["baseline_context_policy"] = fmt.Sprintf("nearest-existing-task-v1-hops%d-cap128-anchors2", analyzer.BaselineContextHops)
 	}
+	if hierarchyDigest != "" {
+		methodMetadata["process_hierarchy"] = hierarchyDigest
+	}
 	if len(oldGraph.Warnings) > 0 || len(newGraph.Warnings) > 0 {
 		methodMetadata["bpmn_capability_policy"] = "partial-semantics-diagnostics-v1"
 	}
@@ -201,6 +216,7 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 		Method:           method, MethodMetadata: methodMetadata,
 		Repository: domain.Repository{Name: name, Revision: revision},
 		Changes:    changes, Warnings: warnings,
+		Hierarchy: processHierarchy,
 	}, nil
 }
 

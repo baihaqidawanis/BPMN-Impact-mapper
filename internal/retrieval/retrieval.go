@@ -67,7 +67,9 @@ func (strategy BM25Only) Attach(_ context.Context, changes []domain.Change, arti
 		// Branch conditions define the changed gateway itself. Keep them even
 		// in the lexical baseline; process and neighbour expansion stay off.
 		if change.Context != nil {
-			withoutContext.Context = &domain.ChangeContext{BranchTerms: change.Context.BranchTerms}
+			// A called process defines what a changed callActivity does, so
+			// it stays as well.
+			withoutContext.Context = &domain.ChangeContext{BranchTerms: change.Context.BranchTerms, CalledProcess: change.Context.CalledProcess}
 		}
 		query, _ := queryFor(withoutContext)
 		query = mappingBM25Query(query)
@@ -383,6 +385,8 @@ func queryFor(change domain.Change) ([]string, []string) {
 	if change.Context != nil {
 		raw = append(raw, change.Context.ProcessName)
 		raw = append(raw, change.Context.BranchTerms...)
+		// A changed callActivity is implemented by its called process.
+		raw = append(raw, change.Context.CalledProcessTerms()...)
 		for _, element := range append(append([]domain.ElementContext{}, change.Context.Predecessors...), change.Context.Successors...) {
 			raw = append(raw, element.Name)
 		}

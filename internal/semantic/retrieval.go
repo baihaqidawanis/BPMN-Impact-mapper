@@ -203,6 +203,10 @@ func (strategy Strategy) Attach(ctx context.Context, changes []domain.Change, ar
 
 func (strategy Strategy) queryText(change domain.Change) string {
 	query := queryText(change)
+	// A changed callActivity is implemented by its called process.
+	if terms := change.Context.CalledProcessTerms(); len(terms) > 0 {
+		query += ". Called process: " + strings.Join(nonEmpty(terms), ", ")
+	}
 	if strategy.UseBaselineAnchors && change.Context != nil {
 		for _, anchor := range change.Context.BaselineAnchors {
 			if anchor.Name != "" && !strings.Contains(strings.ToLower(query), strings.ToLower(anchor.Name)) {

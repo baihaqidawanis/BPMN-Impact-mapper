@@ -21,7 +21,7 @@ func capabilityWarning(start xml.StartElement, owner string) string {
 	case "eventBasedGateway", "complexGateway":
 		reason = "gateway type/topology is read, but event race and complex activation rules are not modelled"
 	case "callActivity":
-		reason = "call activity is read, but calledElement references are not resolved or compared; referenced models are not loaded"
+		reason = "call activity is read; calledElement is resolved against process models in the analysed repository, but referenced models are not diffed"
 	case "subProcess":
 		if attr(start, "triggeredByEvent") == "true" {
 			reason = "event-subprocess triggering semantics are not compared"
