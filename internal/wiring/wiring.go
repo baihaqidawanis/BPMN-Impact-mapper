@@ -5,11 +5,15 @@ package wiring
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/app"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/configmapping"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/fusion"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/hierarchy"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/index"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/mapping"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/relationprobe"
@@ -26,7 +30,11 @@ func NewAnalyzer() app.Analyzer {
 // capability check.
 func NewAnalyzerWithSemanticEmbedder(embedder semantic.Embedder) app.Analyzer {
 	registry := index.SourceContextRegistry()
-	return app.Analyzer{Resolver: strategyResolver{semanticEmbedder: embedder}, Indexers: &registry, IncludeSourceCallers: true, SourceCallers: relationprobe.CallerFiles}
+	analyzer := app.Analyzer{Resolver: strategyResolver{semanticEmbedder: embedder}, Indexers: &registry, IncludeSourceCallers: true, SourceCallers: relationprobe.CallerFiles}
+	if hierarchyEnabled() {
+		analyzer.Hierarchy = hierarchy.Resolve
+	}
+	return analyzer
 }
 
 type strategyResolver struct{ semanticEmbedder semantic.Embedder }
@@ -34,6 +42,10 @@ type strategyResolver struct{ semanticEmbedder semantic.Embedder }
 func (resolver strategyResolver) Resolve(method domain.AnalysisMethod, configPath string) (mapping.Strategy, []byte, error) {
 	switch method {
 	case domain.MethodHybrid:
+		rrfK, err := RRFKFromEnvironment()
+		if err != nil {
+			return nil, nil, err
+		}
 		semanticStrategy, identity, err := resolver.semanticStrategy()
 		if err != nil {
 			return nil, nil, err
@@ -45,7 +57,8 @@ func (resolver strategyResolver) Resolve(method domain.AnalysisMethod, configPat
 			DiversifyFiles:      true,
 			ConservativeSymbols: true,
 			FileLevelFusion:     true,
-		}, fusionIdentity(domain.MethodHybrid, identity), nil
+			K:                   rrfK,
+		}, fusionIdentity(domain.MethodHybrid, rrfK, identity), nil
 	case domain.MethodBM25:
 		return retrieval.BM25Only{DiversifyFiles: true}, nil, nil
 	case domain.MethodSemantic:
@@ -56,14 +69,18 @@ func (resolver strategyResolver) Resolve(method domain.AnalysisMethod, configPat
 		strategy.DiversifyFiles = true
 		return strategy, identity, nil
 	case domain.MethodFusion:
+		rrfK, err := RRFKFromEnvironment()
+		if err != nil {
+			return nil, nil, err
+		}
 		semanticStrategy, identity, err := resolver.semanticStrategy()
 		if err != nil {
 			return nil, nil, err
 		}
 		return fusion.Strategy{
 			MethodName: domain.MethodFusion, Left: retrieval.BM25Only{}, Right: semanticStrategy,
-			DiversifyFiles: true,
-		}, fusionIdentity(domain.MethodFusion, identity), nil
+			DiversifyFiles: true, K: rrfK,
+		}, fusionIdentity(domain.MethodFusion, rrfK, identity), nil
 	case domain.MethodConfiguration:
 		mapper, err := configmapping.Load(configPath)
 		if err != nil {
@@ -98,12 +115,39 @@ func (resolver strategyResolver) semanticStrategy() (semantic.Strategy, []byte, 
 	return semantic.Strategy{Embedder: resolver.semanticEmbedder}, identity, nil
 }
 
-func fusionIdentity(method domain.AnalysisMethod, semanticIdentity []byte) []byte {
+// HierarchyEnvironment set to "off" disables multi-level BPMN resolution for
+// ablation runs; any other value keeps it on.
+const HierarchyEnvironment = "BPMN_IMPACT_HIERARCHY"
+
+func hierarchyEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv(HierarchyEnvironment)), "off")
+}
+
+// RRFKEnvironment overrides the RRF constant for fusion and hybrid. It exists
+// for sensitivity studies (for example k = 20, 60, 80); unset keeps
+// fusion.DefaultRRFK so frozen analysis identities stay unchanged.
+const RRFKEnvironment = "BPMN_IMPACT_RRF_K"
+
+// RRFKFromEnvironment returns the configured RRF constant, or
+// fusion.DefaultRRFK when the variable is unset.
+func RRFKFromEnvironment() (int, error) {
+	raw := strings.TrimSpace(os.Getenv(RRFKEnvironment))
+	if raw == "" {
+		return fusion.DefaultRRFK, nil
+	}
+	k, err := strconv.Atoi(raw)
+	if err != nil || k < 1 || k > 1000 {
+		return 0, fmt.Errorf("%s must be an integer between 1 and 1000, got %q", RRFKEnvironment, raw)
+	}
+	return k, nil
+}
+
+func fusionIdentity(method domain.AnalysisMethod, rrfK int, semanticIdentity []byte) []byte {
 	identity, _ := json.Marshal(struct {
 		Method   domain.AnalysisMethod `json:"method"`
 		Fusion   string                `json:"fusion"`
 		RRFK     int                   `json:"rrf_k"`
 		Semantic json.RawMessage       `json:"semantic"`
-	}{method, "reciprocal-rank-fusion-v2-full-pool", fusion.DefaultRRFK, semanticIdentity})
+	}{method, "reciprocal-rank-fusion-v2-full-pool", rrfK, semanticIdentity})
 	return identity
 }
