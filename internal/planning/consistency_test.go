@@ -222,7 +222,7 @@ func TestPartitionedConsistencyKeepsSourceFindingsAlongsideFinalContractChecks(t
 			if rejectFile && (contracts != 0 || r.RevisionTarget != Planner || len(r.Findings) != 2) {
 				t.Fatal("failed source review replaced by contract approval", r)
 			}
-			if !rejectFile && (contracts != 1 || len(r.Findings) != 3 || r.Findings[2].Basis != "proposal_only") {
+			if !rejectFile && (contracts != 1 || len(r.Findings) != 3 || r.Findings[2].Basis != "cross_file_contracts") {
 				t.Fatal("final contract audit missing", r)
 			}
 		})

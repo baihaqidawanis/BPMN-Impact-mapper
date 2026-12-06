@@ -148,7 +148,14 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 	}
 	compact.Bundle = consistencyBundle(s.Bundle, s.Draft, true)
 	compact.Decisions = nil
-	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, pointerCoverageNote(s.Draft)+"FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits, acceptance checks and assumptions. Detailed steps and source evidence were checked separately. A proposal whose summary starts with \""+consolidatedPointerPrefix+"\" carries no separate edit: its BPMN change, edits and tests are those of the consolidated proposal it names, so judge it through that proposal and do not ask it for its own test assertions. A production-code proposal does not need its own test assertions when another proposal in the plan tests the same entry point. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. Do not infer source facts. Return review only.")
+	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, pointerCoverageNote(s.Draft)+"FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits, acceptance checks and assumptions. Detailed steps and source evidence were checked separately. A proposal whose summary starts with \""+consolidatedPointerPrefix+"\" carries no separate edit: its BPMN change, edits and tests are those of the consolidated proposal it names, so judge it through that proposal and do not ask it for its own test assertions. A production-code proposal does not need its own test assertions when another proposal in the plan tests the same entry point. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. When a production proposal and a test proposal describe the same scenario, their outcomes must agree on success or error, status code and stored state; a test that expects an error where the production proposal returns success, or the reverse, is contracts REVISE. Do not infer source facts. Return review only.")
+	// The contract pass sees no source, so its checks are cross-file contract
+	// judgments, not a second source review of the same file.
+	for i := range r.Findings {
+		if r.Findings[i].Basis == "proposal_only" {
+			r.Findings[i].Basis = "cross_file_contracts"
+		}
+	}
 	r.Findings = append(findings, r.Findings...)
 	if canPartitionReview(finalErr) {
 		r.Issues = []string{"File reviews finished, but the combined contract review could not be validated. Check consistency across files before applying the plan."}

@@ -156,7 +156,7 @@ export function AgentPlanResults({ plan, actions }: { plan: ChangePlan; actions?
             <article key={`${item.file}:${item.element_id}:${i}`}>
               <b>{item.file}</b>
               <small>
-                {item.element_id} · {item.basis === "source_and_proposal" ? "Source and proposal checked" : "Proposal consistency only"}
+                {item.element_id} · {item.basis === "source_and_proposal" ? "Source and proposal checked" : item.basis === "cross_file_contracts" ? "Cross-file contract check" : "Proposal consistency only"}
               </small>
               {(item.source_excerpt || item.implementation_excerpt) && (
                 <details>

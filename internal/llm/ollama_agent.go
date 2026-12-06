@@ -665,6 +665,7 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 	if out.Plan != nil {
 		for i := range out.Plan.Plans {
 			out.Plan.Plans[i].EvidenceIDs = uniqueAgentReferences(out.Plan.Plans[i].EvidenceIDs)
+			closeCutPlanText(&out.Plan.Plans[i])
 		}
 	}
 	return out, nil
