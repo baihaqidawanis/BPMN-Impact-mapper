@@ -52,7 +52,7 @@ func run(arguments []string) error {
 	agentOutput := flags.Int("agent-output", 4096, "maximum agent output tokens, including thinking (32-8192)")
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
 	agentParallel := flags.Int("agent-parallel", 1, "Ultra Light file strategy: BPMN changes analysed at once (1-4); use >1 only when the Ollama server runs requests in parallel (OLLAMA_NUM_PARALLEL)")
-	agentStrategy := flags.String("agent-strategy", planning.StrategyStandard, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
+	agentStrategy := flags.String("agent-strategy", planning.StrategyFast, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
 	foldRetargets := flags.Bool("agent-fold-retargets", false, "fold a sequence flow whose only change is a new target that was itself added into that element (fewer agent targets; changes the context ID)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")

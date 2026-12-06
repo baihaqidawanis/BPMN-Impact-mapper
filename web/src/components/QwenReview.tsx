@@ -63,7 +63,7 @@ export function QwenReview({
     }
   }, [repositoryPath]);
   const [changeIndex, setChangeIndex] = useState(-1);
-  const [strategy, setStrategy] = useState<ReviewStrategy>("standard");
+  const [strategy, setStrategy] = useState<ReviewStrategy>("fast");
   const [savedChangeIndex, setSavedChangeIndex] = useState(-1);
   const [sessionID, setSessionID] = useState("");
   const [session, setSession] = useState<AgentSession | null>(null);
