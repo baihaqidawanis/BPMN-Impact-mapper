@@ -265,6 +265,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 				if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
 					companion = append(companion, SchemaContextPlans(input, catalog.SchemaTables())...)
 				}
+				if catalog, ok := e.Tools.(HTTPErrorCatalog); ok {
+					companion = append(companion, HTTPErrorContextPlans(input, catalog.HTTPErrorContracts())...)
+				}
 			}
 			var child AgentSession
 			var err error
@@ -416,6 +419,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
 		auditor.Schema = catalog.SchemaTables()
+	}
+	if catalog, ok := e.Tools.(HTTPErrorCatalog); ok {
+		auditor.HTTPErrors = catalog.HTTPErrorContracts()
 	}
 	review, turns, err := auditor.reviewCombinedPlan(ctx, id, s)
 	s.Turns += turns

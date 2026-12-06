@@ -60,6 +60,9 @@ func (engine AgentEngine) reviewOversizedBatch(ctx context.Context, s *AgentSess
 	if catalog, ok := engine.Tools.(SchemaTableCatalog); ok {
 		auditor.Schema = catalog.SchemaTables()
 	}
+	if catalog, ok := engine.Tools.(HTTPErrorCatalog); ok {
+		auditor.HTTPErrors = catalog.HTTPErrorContracts()
+	}
 	review, _, err := auditor.reviewCombinedPlan(ctx, id, *s)
 	if err != nil {
 		return AgentReply{}, err

@@ -31,6 +31,8 @@ type Snapshot struct {
 
 	schemaOnce sync.Once
 	schema     []planning.SchemaTable
+	httpOnce   sync.Once
+	httpErrors []planning.HTTPErrorContract
 	identOnce  sync.Once
 	idents     map[string]bool
 }
@@ -192,6 +194,16 @@ func (s *Snapshot) SchemaTables() []planning.SchemaTable {
 	}
 	s.schemaOnce.Do(func() { s.schema = planning.ParseSchemaTables(s.files) })
 	return s.schema
+}
+
+// HTTPErrorContracts lists the error classes source HTTP clients throw on a
+// failed request (cached per snapshot).
+func (s *Snapshot) HTTPErrorContracts() []planning.HTTPErrorContract {
+	if s == nil {
+		return nil
+	}
+	s.httpOnce.Do(func() { s.httpErrors = planning.ParseHTTPErrorContracts(s.files) })
+	return s.httpErrors
 }
 
 // ContainsSourceIdentifier reports whether name occurs as a whole identifier in

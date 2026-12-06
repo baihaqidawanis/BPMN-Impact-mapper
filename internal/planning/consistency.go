@@ -61,6 +61,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 		part.Draft = withoutCoveredPointers(groups[file])
 		contracts := BuildProposalContracts(s.Draft, part.Draft)
 		contracts = append(contracts, BuildProposalContracts(SchemaContextPlans(part.Bundle, e.Schema), nil)...)
+		contracts = append(contracts, BuildProposalContracts(HTTPErrorContextPlans(part.Bundle, e.HTTPErrors), nil)...)
 		fileInstruction := pointerCoverageNote(groups[file]) + "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. A proposal whose summary starts with \"" + consolidatedPointerPrefix + "\" carries no separate edit: judge its BPMN change through the consolidated proposal for this file. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
 		r, n, partErr := e.reviewConsistencyPart(ctx, fmt.Sprintf("%s-cf-%d", id, i), part, fileInstruction, contracts)
 		turns += n

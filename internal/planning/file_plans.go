@@ -183,6 +183,9 @@ func (e FocusedEngine) planningContextPlans(input EvidenceBundle) []FilePlan {
 	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
 		plans = append(plans, SchemaContextPlans(input, catalog.SchemaTables())...)
 	}
+	if catalog, ok := e.Tools.(HTTPErrorCatalog); ok {
+		plans = append(plans, HTTPErrorContextPlans(input, catalog.HTTPErrorContracts())...)
+	}
 	return plans
 }
 

@@ -56,6 +56,9 @@ type FullRepositoryEngine struct {
 	Store  AgentSessionStore
 	// Schema, when set, is shown to file reviewers as read-only column facts.
 	Schema []SchemaTable
+	// HTTPErrors are the error classes source HTTP clients throw, shown to
+	// the file reviewer next to the schema facts.
+	HTTPErrors []HTTPErrorContract
 }
 
 func (e FullRepositoryEngine) Run(ctx context.Context, id string, original EvidenceBundle) (AgentSession, error) {
