@@ -151,10 +151,11 @@ def esc(text: str) -> str:
 def l2_adjustment_xml(skip: bool) -> str:
     """Level 2 stock adjustment, laid out cleanly.
 
-    Same stages, gateways, conditions, calledElements and IDs as the Simple-ERP
-    diagram. Its six identical "Siapkan hasil cabang" tasks (one per outcome)
-    are merged into one task after the result join, so every outcome flows
-    into the join. With skip=True the diagram gains the skip τ: a flow from
+    Same four stages, calledElements and IDs as the Simple-ERP diagram, kept
+    to the decisions the skip needs: "Adjustment SUBMITTED?" and the
+    Supervisor's "Hasil review?". The source's per-stage success checks
+    (DRAFT?, COMPLETED?) and its six identical "Siapkan hasil cabang" tasks
+    are folded into one result join and one result task. With skip=True the diagram gains the skip τ: a flow from
     "Adjustment SUBMITTED?" straight to the result join.
     """
     STAFF, SUP = 140, 350  # row centre y per lane
@@ -162,17 +163,15 @@ def l2_adjustment_xml(skip: bool) -> str:
     nodes = {
         "start": ("startEvent", "Kebutuhan dokumen", 70, STAFF, 36, 36, "", ""),
         "stage0": ("callActivity", "Catat hasil hitung dan snapshot", 150, STAFF, 130, 70, 'calledElement="c0:Process_role_staff_l3_adj_create"', ""),
-        "gate0": ("exclusiveGateway", "Adjustment DRAFT?", 340, STAFF, 50, 50, 'gatewayDirection="Diverging"', ""),
-        "stage1": ("callActivity", "Submit adjustment", 430, STAFF, 130, 70, 'calledElement="c1:Process_role_staff_l3_adj_submit"', SUBMIT_DOC if skip else ""),
-        "gate1": ("exclusiveGateway", "Adjustment SUBMITTED?", 620, STAFF, 50, 50, 'gatewayDirection="Diverging"', ""),
-        "stage2": ("callActivity", "Review dan cek snapshot", 710, SUP, 130, 70, 'calledElement="c2:Process_role_supervisor_l3_adj_review"', ""),
-        "gate2": ("exclusiveGateway", "Hasil review?", 900, SUP, 50, 50, 'gatewayDirection="Diverging"', ""),
-        "stage3": ("callActivity", "Post selisih", 990, STAFF, 130, 70, 'calledElement="c3:Process_role_staff_l3_adj_post"', ""),
-        "gate3": ("exclusiveGateway", "Adjustment COMPLETED?", 1180, STAFF, 50, 50, 'gatewayDirection="Diverging"', ""),
-        "result_merge": ("exclusiveGateway", "", 1380, STAFF, 50, 50, 'gatewayDirection="Converging"', ""),
-        "prepare_result": ("task", "Siapkan hasil cabang", 1470, STAFF, 130, 70, "", PREPARE_DOC),
-        "result_activity": ("userTask", "Periksa hasil dan status proses", 1650, STAFF, 130, 70, "", RESULT_DOC),
-        "end": ("endEvent", "Hasil proses diperiksa", 1830, STAFF, 36, 36, "", ""),
+        "stage1": ("callActivity", "Submit adjustment", 340, STAFF, 130, 70, 'calledElement="c1:Process_role_staff_l3_adj_submit"', SUBMIT_DOC if skip else ""),
+        "gate1": ("exclusiveGateway", "Adjustment SUBMITTED?", 530, STAFF, 50, 50, 'gatewayDirection="Diverging"', ""),
+        "stage2": ("callActivity", "Review dan cek snapshot", 640, SUP, 130, 70, 'calledElement="c2:Process_role_supervisor_l3_adj_review"', ""),
+        "gate2": ("exclusiveGateway", "Hasil review?", 830, SUP, 50, 50, 'gatewayDirection="Diverging"', ""),
+        "stage3": ("callActivity", "Post selisih", 930, STAFF, 130, 70, 'calledElement="c3:Process_role_staff_l3_adj_post"', ""),
+        "result_merge": ("exclusiveGateway", "", 1130, STAFF, 50, 50, 'gatewayDirection="Converging"', ""),
+        "prepare_result": ("task", "Siapkan hasil cabang", 1230, STAFF, 130, 70, "", PREPARE_DOC),
+        "result_activity": ("userTask", "Periksa hasil dan status proses", 1420, STAFF, 130, 70, "", RESULT_DOC),
+        "end": ("endEvent", "Hasil proses diperiksa", 1610, STAFF, 36, 36, "", ""),
     }
 
     def box(nid):
@@ -185,35 +184,29 @@ def l2_adjustment_xml(skip: bool) -> str:
     def bottom(n): x, y, w, h = box(n); return (x + w / 2, y + h)
 
     mx = box("result_merge")[0] + 25
+    gx = box("gate1")[0] + 25
+    rx = box("gate2")[0] + 25
     flows = [  # id, source, target, name, condition, waypoints, label (x, y), documentation
         ("Flow_0", "start", "stage0", "", "", [right("start"), left("stage0")], None, ""),
-        ("Flow_1", "stage0", "gate0", "", "", [right("stage0"), left("gate0")], None, ""),
-        ("Flow_3", "gate0", "stage1", "Ya", "Ya", [right("gate0"), left("stage1")], (392, 120), ""),
+        ("Flow_1", "stage0", "stage1", "", "", [right("stage0"), left("stage1")], None, ""),
         ("Flow_4", "stage1", "gate1", "", "", [right("stage1"), left("gate1")], None, ""),
         ("Flow_6", "gate1", "stage2", "Ya; ada selisih nonnol" if skip else "Ya",
          "Ya; ada baris dengan selisih nonnol" if skip else "Ya",
-         [bottom("gate1"), (645, SUP), left("stage2")], (651, 250), ""),
-        ("Flow_7", "stage2", "gate2", "", "", [right("stage2"), left("gate2")], None, ""),
-        ("Flow_12", "gate2", "stage3", "APPROVED", "APPROVED", [top("gate2"), (925, STAFF), left("stage3")], (931, 250), ""),
-        ("Flow_8", "stage3", "gate3", "", "", [right("stage3"), left("gate3")], None, ""),
-        ("Flow_10", "gate3", "result_merge", "Ya; Tahap selesai", "Ya", [right("gate3"), left("result_merge")], (1234, 120), ""),
-        ("Flow_2", "gate0", "result_merge", "Tidak; Draft belum dibuat", "Tidak",
-         [bottom("gate0"), (365, 225), (mx - 12, 225), (mx - 12, STAFF + 21)], (380, 228), ""),
+         [bottom("gate1"), (gx, SUP), left("stage2")], (gx + 8, 250), ""),
         ("Flow_5", "gate1", "result_merge", "Tidak; Submit belum berhasil", "Tidak",
-         [right("gate1"), (690, STAFF), (690, 205), (mx - 4, 205), (mx - 4, STAFF + 25)], (700, 188), ""),
-        ("Flow_9", "gate3", "result_merge", "Tidak; Posting belum berhasil", "Tidak",
-         [bottom("gate3"), (1205, 190), (mx + 4, 190), (mx + 4, STAFF + 25)], (1212, 170), ""),
-        ("Flow_11", "gate2", "result_merge", "Adjustment REJECTED", "Adjustment REJECTED",
-         [right("gate2"), (mx + 12, SUP), (mx + 12, STAFF + 21)], (1000, 330), ""),
-        ("Flow_13", "gate2", "result_merge", "Review gagal; Review belum berhasil", "Review gagal",
-         [bottom("gate2"), (925, 420), (mx + 20, 420), (mx + 20, STAFF + 17)], (950, 424), ""),
+         [right("gate1"), (gx + 50, STAFF), (gx + 50, 215), (mx - 8, 215), (mx - 8, STAFF + 21)], (gx + 60, 198), ""),
+        ("Flow_7", "stage2", "gate2", "", "", [right("stage2"), left("gate2")], None, ""),
+        ("Flow_12", "gate2", "stage3", "APPROVED", "APPROVED", [top("gate2"), (rx, STAFF), left("stage3")], (rx + 8, 250), ""),
+        ("Flow_11", "gate2", "result_merge", "Ditolak atau review gagal", "Adjustment REJECTED atau review gagal",
+         [right("gate2"), (mx + 8, SUP), (mx + 8, STAFF + 21)], (rx + 40, 332), ""),
+        ("Flow_8", "stage3", "result_merge", "", "", [right("stage3"), left("result_merge")], None, ""),
         ("result_joined", "result_merge", "prepare_result", "", "", [right("result_merge"), left("prepare_result")], None, ""),
         ("prepared", "prepare_result", "result_activity", "", "", [right("prepare_result"), left("result_activity")], None, ""),
         ("result_to_end", "result_activity", "end", "", "", [right("result_activity"), left("end")], None, ""),
     ]
     if skip:
         flows.append((SKIP_FLOW, "gate1", "result_merge", "Ya; semua selisih nol", "Ya; semua baris berselisih nol",
-                      [top("gate1"), (645, 50), (mx, 50), top("result_merge")], (940, 30),
+                      [top("gate1"), (gx, 50), (mx, 50), top("result_merge")], (760, 30),
                       "Adjustment NO_ADJUSTMENT melewati tahap Review dan Post. Stok tidak berubah dan tidak ada stock movement."))
 
     def nid(n):
@@ -263,11 +256,11 @@ def l2_adjustment_xml(skip: bool) -> str:
     out += ['  </bpmn:process>', '  <bpmndi:BPMNDiagram id="Diagram_role_staff_l2_inv_adjustment">',
             '    <bpmndi:BPMNPlane id="Plane_role_staff_l2_inv_adjustment" bpmnElement="Collab_role_staff_l2_inv_adjustment">',
             '      <bpmndi:BPMNShape id="Pool_role_staff_l2_inv_adjustment_di" bpmnElement="Pool_role_staff_l2_inv_adjustment" isHorizontal="true">',
-            '        <dc:Bounds x="0" y="0" width="1910" height="470"/>', '      </bpmndi:BPMNShape>',
+            '        <dc:Bounds x="0" y="0" width="1690" height="470"/>', '      </bpmndi:BPMNShape>',
             '      <bpmndi:BPMNShape id="Lane_role_staff_l2_inv_adjustment_0_di" bpmnElement="Lane_role_staff_l2_inv_adjustment_0" isHorizontal="true">',
-            '        <dc:Bounds x="30" y="0" width="1880" height="270"/>', '      </bpmndi:BPMNShape>',
+            '        <dc:Bounds x="30" y="0" width="1660" height="270"/>', '      </bpmndi:BPMNShape>',
             '      <bpmndi:BPMNShape id="Lane_role_staff_l2_inv_adjustment_1_di" bpmnElement="Lane_role_staff_l2_inv_adjustment_1" isHorizontal="true">',
-            '        <dc:Bounds x="30" y="270" width="1880" height="200"/>', '      </bpmndi:BPMNShape>']
+            '        <dc:Bounds x="30" y="270" width="1660" height="200"/>', '      </bpmndi:BPMNShape>']
     for n, (kind, name, *_rest) in nodes.items():
         x, y, w, h = box(n)
         marker = ' isMarkerVisible="true"' if kind == "exclusiveGateway" else ""
@@ -278,7 +271,7 @@ def l2_adjustment_xml(skip: bool) -> str:
             if kind == "exclusiveGateway":
                 # Above the diamond, on the side no flow leaves from.
                 lw = 7 * len(name)
-                side = {"gate2": -1, "gate3": -1}.get(n, 1)
+                side = {"gate2": -1}.get(n, 1)
                 lx = x + w / 2 + 6 if side > 0 else x + w / 2 - lw - 6
                 ly = y - 30
             else:
