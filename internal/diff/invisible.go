@@ -39,8 +39,67 @@ const maxInvisibleActivities = 8
 // introduce an invisible prime task: the new or rerouted flow itself, an
 // explicit τ task, and the change of the gateway the τ leaves from.
 func AnnotateInvisibleTasks(oldGraph, newGraph *domain.Graph, changes []domain.Change) {
-	if oldGraph == nil || newGraph == nil {
+	taus := detectInvisible(oldGraph, newGraph)
+	if len(taus) == 0 {
 		return
+	}
+	for i := range changes {
+		element := changes[i].NewElement
+		if element == nil {
+			continue
+		}
+		tau := taus[element.ID]
+		if tau == nil {
+			continue
+		}
+		if changes[i].Context == nil {
+			changes[i].Context = &domain.ChangeContext{}
+		}
+		copied := *tau
+		copied.Activities = append([]domain.InvisibleActivity(nil), tau.Activities...)
+		changes[i].Context.InvisibleTask = &copied
+	}
+}
+
+// DetectedInvisibleTask is one invisible prime task for display, for example
+// as a Canvas overlay. TaskID is set when the τ is drawn as a task (R4).
+type DetectedInvisibleTask struct {
+	domain.InvisibleTask
+	TaskID string `json:"task_id,omitempty"`
+}
+
+// DetectInvisibleTasks applies the same rule book as AnnotateInvisibleTasks
+// and lists each invisible task once, ordered by its first flow ID.
+func DetectInvisibleTasks(oldGraph, newGraph *domain.Graph) []DetectedInvisibleTask {
+	taus := detectInvisible(oldGraph, newGraph)
+	seen := map[*domain.InvisibleTask]int{}
+	var out []DetectedInvisibleTask
+	keys := make([]string, 0, len(taus))
+	for key := range taus {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		tau := taus[key]
+		index, ok := seen[tau]
+		if !ok {
+			index = len(out)
+			seen[tau] = index
+			copied := *tau
+			copied.Activities = append([]domain.InvisibleActivity(nil), tau.Activities...)
+			out = append(out, DetectedInvisibleTask{InvisibleTask: copied})
+		}
+		if element := newGraph.Elements[key]; element != nil && explicitTau(element) {
+			out[index].TaskID = key
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].FlowIDs[0] < out[j].FlowIDs[0] })
+	return out
+}
+
+func detectInvisible(oldGraph, newGraph *domain.Graph) map[string]*domain.InvisibleTask {
+	if oldGraph == nil || newGraph == nil {
+		return nil
 	}
 	taus := map[string]*domain.InvisibleTask{} // keyed by element or flow ID
 	for _, flowID := range sortedFlowIDs(newGraph) {
@@ -86,25 +145,7 @@ func AnnotateInvisibleTasks(oldGraph, newGraph *domain.Graph, changes []domain.C
 			taus[inFlow.SourceRef] = tau
 		}
 	}
-	if len(taus) == 0 {
-		return
-	}
-	for i := range changes {
-		element := changes[i].NewElement
-		if element == nil {
-			continue
-		}
-		tau := taus[element.ID]
-		if tau == nil {
-			continue
-		}
-		if changes[i].Context == nil {
-			changes[i].Context = &domain.ChangeContext{}
-		}
-		copied := *tau
-		copied.Activities = append([]domain.InvisibleActivity(nil), tau.Activities...)
-		changes[i].Context.InvisibleTask = &copied
-	}
+	return taus
 }
 
 // explicitTau reports an activity drawn as an invisible task: no name, or a

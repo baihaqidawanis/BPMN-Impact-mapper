@@ -141,13 +141,12 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 		}
 		compact.Draft[i].DesignRationale = ""
 		compact.Draft[i].Steps = nil
-		if compact.Draft[i].ChangeType != domain.ModifyGatewayCondition {
-			compact.Draft[i].AcceptanceChecks = nil
-		}
+		// Acceptance checks stay: without them every proposal looks untested
+		// and the contract pass reports failure_tests the file reviews passed.
 	}
 	compact.Bundle = consistencyBundle(s.Bundle, s.Draft, true)
 	compact.Decisions = nil
-	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, "FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits and assumptions. Detailed steps and source evidence were checked separately. Gateway condition acceptance checks are included to compare outcomes across files. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. Do not infer source facts. Return review only.")
+	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, "FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits, acceptance checks and assumptions. Detailed steps and source evidence were checked separately. A proposal whose summary starts with \""+consolidatedPointerPrefix+"\" carries no separate edit: its BPMN change, edits and tests are those of the consolidated proposal it names, so judge it through that proposal and do not ask it for its own test assertions. A production-code proposal does not need its own test assertions when another proposal in the plan tests the same entry point. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. Do not infer source facts. Return review only.")
 	r.Findings = append(findings, r.Findings...)
 	if canPartitionReview(finalErr) {
 		r.Issues = []string{"File reviews finished, but the combined contract review could not be validated. Check consistency across files before applying the plan."}

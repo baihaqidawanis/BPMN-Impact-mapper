@@ -37,6 +37,8 @@ export function AnalysisForm({
   const researchMode = enableResearch && researchSelected;
   const [method, setMethod] = useState<AnalysisMethod>("hybrid");
   const [compareMethods, setCompareMethods] = useState(false);
+  const [multiLevel, setMultiLevel] = useState(false);
+  const [relatedFiles, setRelatedFiles] = useState<File[]>([]);
   const [localPath, setLocalPath] = useState("");
   const repositoryPath = sharedPath ?? localPath;
   function setRepositoryPath(path: string) {
@@ -112,6 +114,8 @@ export function AnalysisForm({
     }
     if (edited) formData.set("new_bpmn", edited);
     if (baseline) formData.set("old_bpmn", baseline);
+    formData.delete("related_bpmn");
+    if (multiLevel) for (const file of relatedFiles) formData.append("related_bpmn", file, file.name);
     const needsSemantic = (researchMode && compareMethods) || !researchMode || method !== "bm25";
     if (needsSemantic && !semanticStatus?.available && !(await verifySemanticRuntime())) return;
     await onSubmit(formData);
@@ -257,11 +261,48 @@ export function AnalysisForm({
                     </label>
                   </div>
                   <label className={styles.checkField}>
-                    <input name="multi_level" type="checkbox" value="true" />
+                    <input name="multi_level" type="checkbox" value="true" checked={multiLevel} onChange={event => setMultiLevel(event.target.checked)} />
                     <span>
-                      <b>Multi-level BPMN</b> — link this diagram to the repository&apos;s other levels (L1 → L2 → L3) through call activities
+                      <b>Multi-level BPMN</b>
+                      <small>Link this diagram to its other levels (L0 → L1 → L2 → L3) through call activities.</small>
                     </span>
                   </label>
+                  {multiLevel && (
+                    <div className={styles.relatedLevels}>
+                      <label className={styles.uploadButton}>
+                        Add related levels
+                        <input
+                          type="file"
+                          accept=".bpmn,application/xml,text/xml"
+                          multiple
+                          aria-label="Related level BPMN files"
+                          onChange={event => {
+                            const picked = Array.from(event.target.files ?? []);
+                            setRelatedFiles(current => {
+                              const byName = new Map(current.map(file => [file.name, file]));
+                              for (const file of picked) byName.set(file.name, file);
+                              return Array.from(byName.values()).slice(0, 16);
+                            });
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                      <small>
+                        Upload the subprocess levels this diagram calls (for example every L3 called by an L2) or its parent levels.
+                        Uploaded models take precedence; missing ones are looked up in the repository.
+                      </small>
+                      {relatedFiles.length > 0 && (
+                        <ul className={styles.relatedList} aria-label="Related levels">
+                          {relatedFiles.map(file => (
+                            <li key={file.name}>
+                              <code>{file.name}</code>
+                              <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setRelatedFiles(current => current.filter(item => item.name !== file.name))}>×</button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   {researchMode && (
                     <label className={styles.checkField}>
                       <input name="compare_methods" type="checkbox" checked={compareMethods} onChange={event => setCompareMethods(event.target.checked)} />

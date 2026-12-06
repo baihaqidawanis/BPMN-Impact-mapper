@@ -109,11 +109,11 @@ func TestLevel(t *testing.T) {
 
 func TestResolveKeepsIdentityEmptyWithoutLinks(t *testing.T) {
 	graph := &domain.Graph{ProcessNames: map[string]string{"Alone": ""}, Elements: map[string]*domain.Element{}}
-	if described, warnings, identity := Resolve(fixture(t), graph, graph, nil); described != nil || warnings != nil || identity != "" {
+	if described, warnings, identity := Resolve(fixture(t), nil, graph, graph, nil); described != nil || warnings != nil || identity != "" {
 		t.Fatalf("got %+v %+v %q", described, warnings, identity)
 	}
 	linked := &domain.Graph{ProcessNames: map[string]string{"P3": "Submit"}, Elements: map[string]*domain.Element{}}
-	if described, _, identity := Resolve(fixture(t), linked, linked, nil, "", "docs/level-3/x.bpmn"); described == nil || identity == "" {
+	if described, _, identity := Resolve(fixture(t), nil, linked, linked, nil, "", "docs/level-3/x.bpmn"); described == nil || identity == "" {
 		t.Fatalf("got %+v %q", described, identity)
 	}
 }

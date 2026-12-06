@@ -78,7 +78,10 @@ export function ReportView({ report, onOpenPlanning }: { report: Report; onOpenP
             <details className={styles.diagDisclosure} data-testid="process-hierarchy">
               <summary>Process hierarchy ({levelLabel(report.hierarchy.process)})</summary>
               <div className={styles.diagBody}>
-                <p>Linked through call activities in {report.hierarchy.models_scanned} process models of the repository.</p>
+                <p>
+                  Linked through call activities in {report.hierarchy.models_scanned} process models
+                  {report.hierarchy.models_uploaded ? ` (${report.hierarchy.models_uploaded} uploaded as related levels, the rest from the repository)` : " of the repository"}.
+                </p>
                 {report.hierarchy.paths?.map((path, index) => (
                   <p key={index}>
                     <b>Called from</b>{" "}

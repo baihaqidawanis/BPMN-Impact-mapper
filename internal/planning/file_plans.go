@@ -432,6 +432,53 @@ func (e FocusedEngine) derivedFilePlan(s *AgentSession, canonical FilePlan, d Ca
 	return p, true
 }
 
+// fileGroupEvidence is the evidence a file-level Planner sees: what the
+// Analyst cited for each change on this file first, the primary target's
+// citations always kept (they validate its decision), then the remaining
+// items up to the usual eight.
+func fileGroupEvidence(b EvidenceBundle, decisions []CandidateDecision) []EvidenceItem {
+	var pools [][]EvidenceItem
+	var wants []map[string]bool
+	for _, d := range decisions {
+		ci, k, ok := findDecisionCandidate(b, d)
+		if !ok {
+			continue
+		}
+		want := map[string]bool{}
+		for _, id := range d.EvidenceIDs {
+			want[id] = true
+		}
+		pools = append(pools, b.Changes[ci].Candidates[k].Evidence)
+		wants = append(wants, want)
+	}
+	var out []EvidenceItem
+	seen := map[string]bool{}
+	add := func(e EvidenceItem, limit int) {
+		if !seen[e.ID] && len(out) < limit {
+			seen[e.ID] = true
+			out = append(out, e)
+		}
+	}
+	const limit = 8
+	for n, pool := range pools {
+		for _, e := range pool {
+			if wants[n][e.ID] {
+				if n == 0 {
+					add(e, len(pool)+limit) // the primary decision's citations are never dropped
+				} else {
+					add(e, limit)
+				}
+			}
+		}
+	}
+	for _, pool := range pools {
+		for _, e := range pool {
+			add(e, limit)
+		}
+	}
+	return out
+}
+
 // planFileTarget runs one Planner session for decisions[0]'s target. The
 // other decisions are changes served by the same file; their BPMN changes are
 // in the bundle as context and their source evidence joins the primary target.
@@ -443,12 +490,12 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 		return nil, nil
 	}
 	cand := s.Bundle.Changes[ci].Candidates[k]
-	for _, d := range decisions[1:] {
-		if oci, ok2, found := findDecisionCandidate(s.Bundle, d); found {
-			cand.Evidence = MergeAgentEvidence(cand.Evidence, s.Bundle.Changes[oci].Candidates[ok2].Evidence, false)
-		}
+	if len(decisions) > 1 {
+		cand.Evidence = fileGroupEvidence(s.Bundle, decisions)
+		// The run keeps every item it had plus the merged ones, so a plan
+		// citing either still validates against the assembled bundle.
+		mergeFocusedCandidate(&s.Bundle.Changes[ci], cand)
 	}
-	s.Bundle.Changes[ci].Candidates[k] = cand
 	inGroup := map[string]bool{}
 	for _, d := range decisions {
 		inGroup[string(d.ChangeType)+"\x00"+d.ElementID] = true
@@ -611,6 +658,11 @@ func (e FocusedEngine) analyzeChange(ctx context.Context, id string, i int, orig
 			}
 			analyst.InspectWeak = false
 			analyst.Budget = AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0}
+			if guidance := strings.TrimSpace(patternAssessmentGuidance(pc)); guidance != "" && len(read) > 0 {
+				// The single turn sees the host-read source; give it the pattern
+				// guidance the inspecting strategies add when they reassess.
+				analyst.InitialFeedback = []string{"Assess the candidates using the source read above. " + guidance}
+			}
 			childID = fmt.Sprintf("%s-ff-%d-%s", id, i, agentDigest(input.Changes[0].Candidates)[:8])
 		}
 		child, runErr := analyst.Run(ctx, childID, input)
@@ -750,6 +802,7 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 	}
 	batchIndex := s.FocusedReview.BatchesReviewed
 
+	s.Decisions = demoteJoinOnlyTargets(s.Bundle, s.Decisions)
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)
 	for gi, g := range groups {

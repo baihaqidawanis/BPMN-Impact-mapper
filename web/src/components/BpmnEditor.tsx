@@ -5,12 +5,20 @@ import type Modeler from "bpmn-js/lib/Modeler";
 import type NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
 import { showExclusiveGatewayMarkers } from "@/lib/bpmnGatewayMarkers";
 import { compareBpmnVisuals, type VisualDiff } from "@/lib/bpmnVisualDiff";
+import { connectionBadgeOffset, detectInvisibleTasks, type DetectedInvisibleTask } from "@/lib/invisibleTasks";
 import styles from "./BpmnEditor.module.css";
 
 type MarkerCanvas = {
   addMarker: (id: string, marker: string) => void;
   removeMarker: (id: string, marker: string) => void;
 };
+
+type Overlays = {
+  add: (id: string, type: string, overlay: { position: { top: number; left: number }; html: HTMLElement }) => string;
+  remove: (filter: { type: string }) => void;
+};
+
+const tauLabels: Record<string, string> = { skip: "τ skip", redo: "τ redo", switch: "τ switch" };
 
 const emptyDiff: VisualDiff = { added: [], removed: [], modified: [] };
 
@@ -36,6 +44,7 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
   const [diff, setDiff] = useState<VisualDiff>(emptyDiff);
   const [focusAfter, setFocusAfter] = useState(false);
   const [showMarkers, setShowMarkers] = useState(true);
+  const [taus, setTaus] = useState<DetectedInvisibleTask[]>([]);
 
   useEffect(() => {
     if (active && ready) {
@@ -56,6 +65,47 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
     let oldMarkers: Array<[string, string]> = [];
     let newMarkers: Array<[string, string]> = [];
     let baselineXml = "";
+    let tauMarkers: Array<[string, string]> = [];
+    let tauTimer: ReturnType<typeof setTimeout> | undefined;
+    let tauRequest: AbortController | undefined;
+    function markInvisible(found: DetectedInvisibleTask[]) {
+      if (!instance || disposed) return;
+      const canvas = instance.get<MarkerCanvas>("canvas");
+      const registry = instance.get<{ get: (id: string) => { waypoints?: Array<{ x: number; y: number }> } | undefined }>("elementRegistry");
+      const overlays = instance.get<Overlays>("overlays");
+      for (const [id, marker] of tauMarkers) if (registry.get(id)) canvas.removeMarker(id, marker);
+      overlays.remove({ type: "invisible-task" });
+      tauMarkers = [];
+      for (const tau of found) {
+        const ids = [...tau.flow_ids, ...(tau.task_id ? [tau.task_id] : [])];
+        for (const id of ids) {
+          if (!registry.get(id)) continue;
+          canvas.addMarker(id, "invisible-task");
+          tauMarkers.push([id, "invisible-task"]);
+        }
+        const anchor = tau.task_id ?? tau.flow_ids[0];
+        const element = anchor ? registry.get(anchor) : undefined;
+        if (!anchor || !element) continue;
+        const badge = document.createElement("span");
+        badge.className = "invisible-task-badge";
+        badge.textContent = tauLabels[tau.kind] ?? `τ ${tau.kind}`;
+        badge.title = `${tau.rule} · ${tau.source.name || tau.source.id} → ${tau.target.name || tau.target.id}${tau.description ? `\n${tau.description}` : ""}`;
+        const offset = element.waypoints ? connectionBadgeOffset(element.waypoints) : { top: -14, left: 0 };
+        overlays.add(anchor, "invisible-task", { position: { top: offset.top - 11, left: offset.left - 24 }, html: badge });
+      }
+      setTaus(found);
+    }
+    function scheduleInvisible(currentXml: string) {
+      if (tauTimer) clearTimeout(tauTimer);
+      tauTimer = setTimeout(() => {
+        tauRequest?.abort();
+        const request = new AbortController();
+        tauRequest = request;
+        detectInvisibleTasks(baselineXml, currentXml, request.signal)
+          .then(found => { if (!request.signal.aborted) markInvisible(found); })
+          .catch(() => { if (!request.signal.aborted && !disposed) markInvisible([]); });
+      }, 400);
+    }
     function mark(currentXml: string) {
       if (!instance || !before || disposed) return;
       const changes = compareBpmnVisuals(baselineXml, currentXml);
@@ -70,6 +120,7 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
       for (const [id, marker] of oldMarkers) if (beforeRegistry.get(id)) beforeCanvas.addMarker(id, marker);
       for (const [id, marker] of newMarkers) if (afterRegistry.get(id)) afterCanvas.addMarker(id, marker);
       setDiff(changes);
+      scheduleInvisible(currentXml);
     }
     async function refresh() {
       const current = ++version;
@@ -128,6 +179,8 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
     void load();
     return () => {
       disposed = true;
+      if (tauTimer) clearTimeout(tauTimer);
+      tauRequest?.abort();
       refreshPreview.current = null;
       instance?.destroy();
       before?.destroy();
@@ -213,6 +266,9 @@ export function BpmnEditor({ baseline, initial, onApply, active, onDirty }: Prop
             <span><i className={styles.added} />Added {diff.added.length}</span>
             <span><i className={styles.removed} />Removed {diff.removed.length}</span>
             <span><i className={styles.modified} />Changed {diff.modified.length}</span>
+            <span title={taus.map(tau => `${tauLabels[tau.kind] ?? tau.kind}: ${tau.source.name || tau.source.id} → ${tau.target.name || tau.target.id}`).join("\n") || "No invisible task (τ) detected"}>
+              <i className={styles.invisible} />Invisible τ {taus.length}
+            </span>
             <button type="button" className={styles.ghostBtn} aria-pressed={showMarkers} onClick={() => setShowMarkers(value => !value)}>
               {showMarkers ? "Hide markers" : "Show markers"}
             </button>

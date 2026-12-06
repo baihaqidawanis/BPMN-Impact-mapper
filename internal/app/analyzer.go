@@ -33,6 +33,10 @@ type Request struct {
 	// through callActivity calledElement (L1 -> L2 -> L3). Off keeps the
 	// single before/after analysis unchanged.
 	MultiLevel bool `json:"multi_level,omitempty"`
+	// RelatedBPMNPaths are other levels of the same process tree uploaded
+	// with the analysis (for example the L3 models an L2 diagram calls).
+	// They take precedence over repository models; MultiLevel is required.
+	RelatedBPMNPaths []string `json:"related_bpmn_paths,omitempty"`
 }
 
 type Analyzer struct {
@@ -44,7 +48,7 @@ type Analyzer struct {
 	// through repository process models. It annotates changed callActivities,
 	// returns the diagram's placement, warnings and an identity that changes
 	// when the scanned models change. It runs only for Request.MultiLevel.
-	Hierarchy func(root string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string)
+	Hierarchy func(root string, related []string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string)
 	// BaselineContextHops enables bounded research-only context expansion. Zero is production.
 	BaselineContextHops int
 	// InvisibleTaskContext labels invisible prime tasks (skip, redo, switch)
@@ -125,7 +129,7 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 		if analyzer.Hierarchy == nil {
 			return domain.Report{}, errors.New("multi-level BPMN resolver is not configured")
 		}
-		processHierarchy, hierarchyWarnings, hierarchyDigest = analyzer.Hierarchy(inventory.Root, oldGraph, newGraph, changes, request.OldBPMNPath, request.NewBPMNPath)
+		processHierarchy, hierarchyWarnings, hierarchyDigest = analyzer.Hierarchy(inventory.Root, request.RelatedBPMNPaths, oldGraph, newGraph, changes, request.OldBPMNPath, request.NewBPMNPath)
 	}
 	changes, retrievalWarnings, err := attachPrimaryChanges(ctx, strategy, changes, artifacts, request.Retrieval)
 	if err != nil {
@@ -281,8 +285,17 @@ func validateRequest(request Request) error {
 	if method != domain.MethodConfiguration && strings.TrimSpace(request.MappingConfigPath) != "" {
 		return errors.New("mapping configuration is only valid for configuration method")
 	}
+	if len(request.RelatedBPMNPaths) > 0 && !request.MultiLevel {
+		return errors.New("related BPMN levels require multi-level analysis")
+	}
+	if len(request.RelatedBPMNPaths) > MaxRelatedBPMN {
+		return fmt.Errorf("at most %d related BPMN levels are allowed", MaxRelatedBPMN)
+	}
 	return nil
 }
+
+// MaxRelatedBPMN bounds the related levels uploaded with one analysis.
+const MaxRelatedBPMN = 16
 
 func inputFingerprint(name, revision string, oldData, newData []byte, inventory ingest.Inventory, options ingest.Options) string {
 	options = options.Normalized()

@@ -411,6 +411,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 		return s, err
 	}
 	auditor := FullRepositoryEngine{Model: combinedFirstModel{e.Model}, Store: e.Store}
+	if e.fast() {
+		auditor.Model = fileFirstModel{e.Model}
+	}
 	if catalog, ok := e.Tools.(SchemaTableCatalog); ok {
 		auditor.Schema = catalog.SchemaTables()
 	}

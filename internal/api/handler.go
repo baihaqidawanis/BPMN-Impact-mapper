@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -84,6 +85,8 @@ func (handler Handler) ServeHTTP(writer http.ResponseWriter, request *http.Reque
 		handler.reconcileReviews(writer, request)
 	case request.Method == http.MethodPost && request.URL.Path == "/api/v1/evaluations":
 		handler.evaluateReports(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/api/v1/invisible-tasks":
+		handler.invisibleTasks(writer, request)
 	case request.Method == http.MethodGet && request.URL.Path == "/api/v1/health":
 		writeJSON(writer, http.StatusOK, map[string]string{"status": "ok"})
 	case request.Method == http.MethodGet && request.URL.Path == "/api/v1/analyses":
@@ -266,7 +269,7 @@ func (handler Handler) readMultipart(request *http.Request, temporaryDirectory s
 	}
 	fields := map[string]string{}
 	files := map[string]string{}
-	partCount := 0
+	partCount, related := 0, 0
 	for {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -276,7 +279,7 @@ func (handler Handler) readMultipart(request *http.Request, temporaryDirectory s
 			return nil, nil, errors.New("invalid multipart body")
 		}
 		partCount++
-		if partCount > 24 {
+		if partCount > 24+app.MaxRelatedBPMN {
 			_ = part.Close()
 			return nil, nil, errors.New("too many multipart fields")
 		}
@@ -285,7 +288,24 @@ func (handler Handler) readMultipart(request *http.Request, temporaryDirectory s
 			_ = part.Close()
 			return nil, nil, errors.New("multipart field name is required")
 		}
-		if part.FileName() != "" {
+		if part.FileName() != "" && name == "related_bpmn" {
+			related++
+			if related > app.MaxRelatedBPMN {
+				_ = part.Close()
+				return nil, nil, fmt.Errorf("at most %d related BPMN levels are allowed", app.MaxRelatedBPMN)
+			}
+			directory := filepath.Join(temporaryDirectory, "related", strconv.Itoa(related))
+			if err := os.MkdirAll(directory, 0o700); err != nil {
+				_ = part.Close()
+				return nil, nil, errors.New("create temporary BPMN directory")
+			}
+			path := filepath.Join(directory, relatedBPMNName(part.FileName()))
+			if err := handler.copyBPMN(path, part); err != nil {
+				_ = part.Close()
+				return nil, nil, err
+			}
+			files[relatedFilePrefix+strconv.Itoa(related)] = path
+		} else if part.FileName() != "" {
 			if name != "old_bpmn" && name != "new_bpmn" {
 				_ = part.Close()
 				return nil, nil, fmt.Errorf("unsupported file field %q", name)
@@ -381,7 +401,15 @@ func webRequest(fields, files map[string]string) (app.Request, error) {
 	default:
 		return app.Request{}, errors.New("multi_level must be true or false")
 	}
+	var relatedPaths []string
+	for index := 1; files[relatedFilePrefix+strconv.Itoa(index)] != ""; index++ {
+		relatedPaths = append(relatedPaths, files[relatedFilePrefix+strconv.Itoa(index)])
+	}
+	if len(relatedPaths) > 0 && !multiLevel {
+		return app.Request{}, errors.New("related_bpmn requires multi_level")
+	}
 	return app.Request{
+		RelatedBPMNPaths:  relatedPaths,
 		RepositoryPath:    repositoryPath,
 		OldBPMNPath:       files["old_bpmn"],
 		NewBPMNPath:       files["new_bpmn"],
@@ -605,4 +633,25 @@ func writeJSON(writer http.ResponseWriter, status int, value any) {
 	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	writer.WriteHeader(status)
 	_ = json.NewEncoder(writer).Encode(value)
+}
+
+const relatedFilePrefix = "related_bpmn:"
+
+var unsafeBPMNName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// relatedBPMNName keeps the uploaded base name (it may carry the model level,
+// for example "role-staff-l3-x.bpmn") with only safe characters.
+func relatedBPMNName(name string) string {
+	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	base = strings.Trim(unsafeBPMNName.ReplaceAllString(base, "-"), ".-")
+	if base == "" {
+		base = "related"
+	}
+	if !strings.EqualFold(filepath.Ext(base), ".bpmn") {
+		base += ".bpmn"
+	}
+	if len(base) > 120 {
+		base = base[len(base)-120:]
+	}
+	return base
 }

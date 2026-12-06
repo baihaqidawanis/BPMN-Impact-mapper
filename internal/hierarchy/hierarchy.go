@@ -36,9 +36,14 @@ var skippedDirectories = map[string]bool{
 }
 
 type process struct {
-	ref   domain.ProcessRef
-	tasks []string
+	ref      domain.ProcessRef
+	tasks    []string
+	uploaded bool
 }
+
+// UploadedPrefix labels models uploaded with the analysis as related levels,
+// so reports can tell them apart from models found in the repository.
+const UploadedPrefix = "uploaded/"
 
 type caller struct {
 	parent string // process ID of the calling model
@@ -52,6 +57,7 @@ type Index struct {
 	processes map[string]process
 	callers   map[string][]caller
 	models    int
+	uploaded  int
 	digest    string
 }
 
@@ -59,6 +65,14 @@ type Index struct {
 // paths, typically the analysis inputs) are ignored. Unparseable models are
 // skipped silently: a broken unrelated diagram must not fail the analysis.
 func Scan(root string, skip ...string) *Index {
+	return ScanWith(root, nil, skip...)
+}
+
+// ScanWith is Scan plus models uploaded with the analysis (related levels).
+// An uploaded model wins over a repository model declaring the same process
+// ID: the user chose it explicitly. Uploaded files are labelled
+// UploadedPrefix + base name.
+func ScanWith(root string, uploaded []string, skip ...string) *Index {
 	index := &Index{processes: map[string]process{}, callers: map[string][]caller{}}
 	skipped := map[string]bool{}
 	for _, path := range skip {
@@ -117,24 +131,71 @@ func Scan(root string, skip ...string) *Index {
 		index.models++
 		index.add(relative, graph)
 	}
+	for _, path := range uploaded {
+		info, err := os.Stat(path)
+		if err != nil || info.Size() > MaxModelSize {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		graph, err := bpmn.Parse(data, bpmn.Limits{})
+		if err != nil {
+			continue
+		}
+		label := UploadedPrefix + filepath.Base(path)
+		sum := sha256.Sum256(data)
+		hash.Write([]byte(label + "\x00" + hex.EncodeToString(sum[:]) + "\n"))
+		index.models++
+		index.uploaded++
+		index.addModel(label, graph, true)
+	}
 	index.digest = hex.EncodeToString(hash.Sum(nil))[:16]
 	return index
 }
 
 func (index *Index) add(file string, graph *domain.Graph) {
+	index.addModel(file, graph, false)
+}
+
+func (index *Index) addModel(file string, graph *domain.Graph, uploaded bool) {
 	level := Level(file)
+	replaced := map[string]bool{}
 	for id, name := range graph.ProcessNames {
 		if id == "" {
 			continue
 		}
-		if existing, ok := index.processes[id]; ok && existing.ref.File <= file {
-			continue // duplicate process IDs: keep the lexicographically first file
+		if existing, ok := index.processes[id]; ok {
+			// Duplicate process IDs: an uploaded model beats a repository one;
+			// otherwise keep the lexicographically first file.
+			if existing.uploaded && !uploaded || existing.uploaded == uploaded && existing.ref.File <= file {
+				continue
+			}
+			if uploaded && !existing.uploaded {
+				replaced[id] = true
+			}
 		}
-		index.processes[id] = process{ref: domain.ProcessRef{ID: id, Name: strings.TrimSpace(name), File: file, Level: level}, tasks: Tasks(graph, id)}
+		index.processes[id] = process{ref: domain.ProcessRef{ID: id, Name: strings.TrimSpace(name), File: file, Level: level}, tasks: Tasks(graph, id), uploaded: uploaded}
+	}
+	if len(replaced) > 0 {
+		// The replaced model's callActivities no longer describe that process.
+		for key, list := range index.callers {
+			kept := list[:0]
+			for _, call := range list {
+				if !replaced[call.parent] {
+					kept = append(kept, call)
+				}
+			}
+			index.callers[key] = kept
+		}
 	}
 	for _, element := range graph.Elements {
 		if element.Type != "callActivity" || element.CalledElement == "" {
 			continue
+		}
+		if existing, ok := index.processes[element.ProcessID]; ok && existing.uploaded && !uploaded {
+			continue // an uploaded model owns this process ID
 		}
 		index.callers[element.CalledElement] = append(index.callers[element.CalledElement], caller{parent: element.ProcessID, id: element.ID, name: element.Name})
 	}
@@ -287,7 +348,7 @@ func (index *Index) Describe(changed *domain.Graph, file string) *domain.Process
 			ref.Level = found.ref.Level
 		}
 	}
-	result := &domain.ProcessHierarchy{Process: ref, Models: index.models}
+	result := &domain.ProcessHierarchy{Process: ref, Models: index.models, Uploaded: index.uploaded}
 	for _, id := range ids {
 		result.Paths = append(result.Paths, index.Paths(id)...)
 	}
@@ -369,15 +430,16 @@ func (index *Index) AnnotateChanges(oldGraph, newGraph *domain.Graph, changes []
 // Resolve scans root, annotates changes and describes newGraph. The returned
 // identity ("policy@digest") is empty when no hierarchy link was used, so
 // single-level analyses keep their previous analysis identity.
-func Resolve(root string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string) {
-	models := Scan(root, inputs...)
+func Resolve(root string, related []string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string) {
+	models := ScanWith(root, related, inputs...)
 	file := ""
 	if len(inputs) > 1 {
 		file = inputs[1]
 	}
 	described := models.Describe(newGraph, file)
 	warnings := models.AnnotateChanges(oldGraph, newGraph, changes)
-	used := described != nil || len(warnings) > 0
+	warnings = append(warnings, models.Unresolved(newGraph)...)
+	used := described != nil || len(warnings) > 0 || len(related) > 0
 	for _, change := range changes {
 		if change.Context != nil && change.Context.CalledProcess != nil {
 			used = true
@@ -387,4 +449,36 @@ func Resolve(root string, oldGraph, newGraph *domain.Graph, changes []domain.Cha
 		return nil, nil, ""
 	}
 	return described, warnings, Policy + "@" + models.Digest()
+}
+
+// Unresolved warns about callActivities in graph whose called process is in
+// neither the uploaded related levels nor the repository: the lower level
+// that implements them is missing from the analysis.
+func (index *Index) Unresolved(graph *domain.Graph) []domain.Warning {
+	if index == nil || graph == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(graph.Elements))
+	for id := range graph.Elements {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var warnings []domain.Warning
+	for _, id := range ids {
+		element := graph.Elements[id]
+		if element == nil || element.Type != "callActivity" || element.CalledElement == "" || seen[element.CalledElement] {
+			continue
+		}
+		seen[element.CalledElement] = true
+		if _, ok := index.processes[element.CalledElement]; ok {
+			continue
+		}
+		name := strings.TrimSpace(element.Name)
+		if name == "" {
+			name = id
+		}
+		warnings = append(warnings, domain.Warning{Code: "CALL_ACTIVITY_UNRESOLVED", Message: "call activity \"" + name + "\" calls process " + element.CalledElement + ", which was not found; upload that level's BPMN as a related level"})
+	}
+	return warnings
 }

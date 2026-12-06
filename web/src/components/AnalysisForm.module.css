@@ -674,3 +674,47 @@
   color: var(--muted);
   font-size: 11.5px;
 }
+
+.relatedLevels {
+  display: grid;
+  gap: 6px;
+  margin-left: 22px;
+}
+
+.relatedLevels small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.relatedList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relatedList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.relatedList code {
+  overflow-wrap: anywhere;
+}
+
+.relatedList button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.relatedLevels .uploadButton {
+  justify-self: start;
+}

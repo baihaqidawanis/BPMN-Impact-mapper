@@ -338,3 +338,50 @@ func TestFastStrategyReadsSourceFirstAndSkipsCorrection(t *testing.T) {
 		t.Fatalf("fast still plans every file and change: %+v", fast.Draft)
 	}
 }
+
+// windowSourceTools returns nine source lines per read, more than one
+// candidate keeps after a file-level merge.
+type windowSourceTools struct{}
+
+func (windowSourceTools) Identity() string { return "window-source" }
+func (windowSourceTools) Execute(_ context.Context, q ToolRequest) (ToolResult, error) {
+	var ev []EvidenceItem
+	for i := 0; i < 9; i++ {
+		ev = append(ev, EvidenceItem{ID: fmt.Sprintf("src-%s-%d", agentDigest(q.File)[:4], i), Type: "SOURCE_TOOL", Location: fmt.Sprintf("%s:%d", q.File, 100+i), Excerpt: fmt.Sprintf("line %d of %s", i, q.File)})
+	}
+	return ToolResult{Candidates: []Candidate{{File: q.File, Module: "backend", Layer: "adapter", SuggestedAction: domain.ActionVerify, Origin: "agent-source-tool", Evidence: ev}}}, nil
+}
+
+// A file-level plan merges the evidence of every change on the file. The
+// merge must keep the items the Analyst cited, or the primary decision no
+// longer validates and the file's plan is silently lost.
+func TestFileGroupKeepsEvidenceTheAnalystCited(t *testing.T) {
+	var feedback []string
+	base := fileGroupedModel(&feedback, map[string][][]Candidate{}, false)
+	model := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+		if turn.Role != Analyst {
+			return base.Turn(context.Background(), turn)
+		}
+		out := VerificationResponse{}
+		for _, change := range turn.Bundle.Changes {
+			for _, c := range change.Candidates {
+				last := c.Evidence[len(c.Evidence)-1].ID
+				out.Decisions = append(out.Decisions, CandidateDecision{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Verdict: VerdictRelevant, Rationale: "Owns the approval path.", EvidenceIDs: []string{last}})
+			}
+		}
+		return AgentReply{Verification: &out}, nil
+	}}
+	e := FocusedEngine{UltraLight: true, Strategy: StrategyFast, Model: model, Tools: windowSourceTools{}, Store: memorySessions{}}
+	s, err := e.Run(context.Background(), "group-cited", fileGroupedFixture())
+	if err != nil {
+		t.Fatalf("run failed: %v (%v)", err, s.Feedback)
+	}
+	for _, issue := range s.Feedback {
+		if strings.Contains(issue, "No valid file plan") {
+			t.Fatalf("file-level merge dropped cited evidence: %v", s.Feedback)
+		}
+	}
+	if len(s.Draft) != 3 {
+		t.Fatalf("expected store plan, store pointer and test plan, got %v", planKeys(s.Draft))
+	}
+}

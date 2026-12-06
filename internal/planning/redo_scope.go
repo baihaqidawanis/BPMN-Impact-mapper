@@ -44,6 +44,45 @@ var (
 	redoCreateIndoCue  = regexp.MustCompile(`(?i)\b(?:pembuatan|buat|catat)\b`)
 )
 
+// redoRetryFlows returns new or rerouted sequence flows that close a retry
+// cycle straight back to an existing userTask without a drawn activity: the
+// invisible redo task (tau, R2) of the activity graph. The flow text must
+// carry a client retry/reload cue and no server-write cue, mirroring the
+// checks applied to an explicit retry activity.
+func redoRetryFlows(pc *domain.ProcessContext, reaches func(from, target string) bool) []*domain.Flow {
+	if pc == nil || pc.Before == nil || pc.After == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(pc.After.Flows))
+	for id := range pc.After.Flows {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var out []*domain.Flow
+	for _, id := range ids {
+		f := pc.After.Flows[id]
+		if f == nil || f.SourceRef == "" || f.TargetRef == "" {
+			continue
+		}
+		if old := pc.Before.Flows[id]; old != nil && old.TargetRef == f.TargetRef && old.SourceRef == f.SourceRef {
+			continue
+		}
+		target := pc.After.Elements[f.TargetRef]
+		if target == nil || target.Type != "userTask" || pc.Before.Elements[f.TargetRef] == nil {
+			continue
+		}
+		if !reaches(f.TargetRef, f.SourceRef) {
+			continue
+		}
+		text := f.Name + "\n" + f.Condition + "\n" + f.Documentation
+		if !clientRetryDocCue.MatchString(text) || redoServerWriteCue.MatchString(text) {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 func extractRedoContract(pc *domain.ProcessContext) redoContract {
 	var c redoContract
 	if pc == nil || pc.Before == nil || pc.After == nil {
@@ -103,7 +142,14 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 			}
 		}
 	}
-	if len(addedCycleIDs) == 0 || existingUserID == "" {
+	retryFlows := []*domain.Flow(nil)
+	if len(addedCycleIDs) == 0 {
+		retryFlows = redoRetryFlows(pc, reaches)
+		if len(retryFlows) > 0 {
+			existingUserID = retryFlows[0].TargetRef
+		}
+	}
+	if (len(addedCycleIDs) == 0 && len(retryFlows) == 0) || existingUserID == "" {
 		return c
 	}
 
@@ -118,6 +164,9 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 				cycleText.WriteString(f.Name + " " + f.Condition + "\n")
 			}
 		}
+	}
+	for _, f := range retryFlows {
+		cycleText.WriteString(f.Name + " " + f.Condition + "\n" + f.Documentation + "\n")
 	}
 	cycleStr := cycleText.String()
 	c.HasVersionRetry = redoVersionDocCue.MatchString(cycleStr)
@@ -173,6 +222,11 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 					addPre(tok)
 				}
 			}
+		}
+	}
+	for _, f := range retryFlows {
+		for _, tok := range extractUpperStatusTokens(f.Condition + " " + f.Name) {
+			addPre(tok)
 		}
 	}
 	for _, id := range elIDs {
@@ -295,7 +349,7 @@ func hasClientOnlyRetryLoop(pc *domain.ProcessContext) bool {
 			}
 		}
 	}
-	return false
+	return len(redoRetryFlows(pc, reaches)) > 0
 }
 
 func validateClientRetryLoopScope(pc *domain.ProcessContext, candidate Candidate, p FilePlan) error {

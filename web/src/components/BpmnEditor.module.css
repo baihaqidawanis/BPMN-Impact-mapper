@@ -243,3 +243,31 @@
     grid-template-rows: 480px;
   }
 }
+
+.invisible {
+  background: #7c4dcc;
+}
+
+/* Invisible prime task (τ): purple dashed flow plus a badge, shown whether or
+   not the change markers are visible because it is a semantic label. */
+.canvas :global(.invisible-task.invisible-task .djs-visual > path),
+.canvas :global(.invisible-task.invisible-task .djs-visual > polyline),
+.canvas :global(.invisible-task.invisible-task .djs-visual > rect) {
+  stroke: #7c4dcc !important;
+  stroke-width: 3px !important;
+  stroke-dasharray: 7 5 !important;
+}
+
+.canvas :global(.invisible-task-badge) {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid #7c4dcc;
+  border-radius: 999px;
+  background: #f4effc;
+  color: #4b2a85;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: default;
+}

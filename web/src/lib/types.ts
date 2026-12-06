@@ -40,6 +40,7 @@ export interface ProcessHierarchy {
 	paths?: HierarchyLink[][];
 	calls?: CalledProcess[];
 	models_scanned: number;
+	models_uploaded?: number;
 }
 
 export interface ChangeContext {

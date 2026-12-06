@@ -114,6 +114,8 @@ type ProcessHierarchy struct {
 	Paths   [][]HierarchyLink `json:"paths,omitempty"`
 	Calls   []CalledProcess   `json:"calls,omitempty"`
 	Models  int               `json:"models_scanned"`
+	// Uploaded counts related-level models uploaded with the analysis.
+	Uploaded int `json:"models_uploaded,omitempty"`
 }
 
 type Flow struct {

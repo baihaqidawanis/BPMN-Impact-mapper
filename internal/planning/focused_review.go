@@ -13,6 +13,12 @@ type combinedFirstModel struct{ AgentModel }
 
 func (combinedFirstModel) PreferFileReview() bool { return false }
 
+// Fast reviews a multi-file plan per file: a combined prompt that overflows
+// the context is only detected after the model has read all of it.
+type fileFirstModel struct{ AgentModel }
+
+func (fileFirstModel) PreferFileReview() bool { return true }
+
 // Correct source-bound failing targets once. Generic issues and missing source
 // remain visible; they do not restart Analyst or trigger another revision loop.
 func (e FocusedEngine) reviseFocusedPlan(ctx context.Context, id string, s *AgentSession, review AgentReview) (bool, error) {
