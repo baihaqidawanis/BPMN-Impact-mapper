@@ -4,6 +4,18 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (dini hari, 3) · Claude · Fakta lapisan tes Go, rujukan slot prompt yang dieja, catatan abstrak
+
+Commit (semua sudah di-push ke GitHub): `b4b873c` (catatan tangkapan layar), `b3832ee`, `3952cad`, ditambah commit catatan ini.
+
+- **Agent (generik, belum diuji dengan model).**
+  1. `b3832ee` fakta lapisan tes. Survei 60 rencana file tes Go tersimpan yang paketnya tidak mengimpor `net/http`: 28 menegaskan kode status HTTP (60 kalimat 409, 17 kalimat 403, 6 kalimat 400), padahal `operations_test.go` memanggil `s.TransitionRequest(...)` langsung dan hanya menerima error. Di Simple-ERP, `prAction` memetakan setiap error dari service ke 409; 403 hanya dari cek peran di handler sebelum service dipanggil, sehingga 403 untuk penolakan rute oleh store salah di dua lapisan. Karena kena hampir separuh rencana tes, ini **tidak** dijadikan validator (akan menambah giliran perbaikan). Sebagai gantinya [go_member_catalog.go](../internal/planning/go_member_catalog.go) mencatat direktori yang mengimpor `net/http`/kerangka HTTP (`DirectCallTest`), Planner file tes Go tanpa lapisan HTTP menerima baris `TEST LAYER FACT`, dan review per file serta review kontrak diberi catatan agar tidak menuntut kode status dari tes itu. Klasifikasi Simple-ERP benar: 5 tes handler/middleware `false`, 24 tes domain/store/integrasi `true`.
+  2. `3952cad` [cut_text.go](../internal/llm/cut_text.go) `plainIndexRefs`: "Evidence indices 5 and 6 show ..." menjadi "The cited source lines show ...", "Evidence index 7 shows" menjadi "The cited source shows", "The target index 0 points" menjadi "This target points", kurung "(reusing evidence index 1 logic)" dibuang. Bentuk garis bawah bernomor juga ditulis ulang, bukan lagi menghapus kalimatnya. Survei: 68 dari 19.989 field teks rencana tersimpan berubah, semua sampel lebih bersih tanpa kehilangan isi.
+  3. Survei yang tidak dijadikan perubahan: nama error Go karangan (`ErrZeroDelta`, dll.) hampir selalu diusulkan sebagai error baru dan Simple-ERP memetakan semua error store ke 409, jadi sah; instruksi edit lintas file tanpa rencana pemilik hanya 7 dari 347 rencana produksi (mayoritas migrasi baru); identifier camelCase frontend yang tidak ada di source hampir semuanya state baru yang diusulkan. Edit migrasi historis sudah dijaga `migration_scope.go`.
+- **Buku (belum commit).** Bab III: kalimat lapisan tes setelah aturan review kontrak. Bab IV: paragraf survei lapisan tes (28/60, 17 kalimat 403) setelah paragraf validator anggota Go. Bab V saran "Uji perbaikan agent": fakta lapisan tes dan "kode status pada rencana tes" sebagai ukuran. Buku 120 halaman, terkompilasi, pemeriksa gaya bersih.
+- **Perlu keputusan Haqi: abstrak Indonesia meluber.** Ekor abstrak (2 baris) dan kata kunci jatuh ke halaman xiv PDF; abstrak Inggris muat satu halaman. Ini sudah terjadi sebelum sesi ini. Perlu dipangkas sekitar 5 baris (atau judul diperpendek bila judul "non-prime" diganti). Kalimat ablasi untuk abstrak sudah dicoba lalu dibatalkan karena menambah luberan: "Tanpa konteks cabang gateway pada BM25, Recall\@10 Hybrid turun menjadi 0,571, sedangkan tanpa konteks proses pada jalur semantik turun menjadi 0,726."
+- **Belum dikerjakan / perlu kampus.** Sama dengan entri di bawah: run ulang Switch τ dan Redo τ pada build terbaru; ukur juga jumlah kalimat kode status pada rencana tes Go.
+
 ### 7 Desember 2026 (dini hari, 2) · Claude · Validator anggota struct Go, kutipan dokumentasi BPMN, penyelarasan rencana tes, pembersih teks rencana, ablasi Hybrid
 
 Commit (semua sudah di-push ke GitHub): `9ae6124`, `7d4beee`, `a4fc85b`, `79aebf7`, `804d178`, `4ba792d`, ditambah commit catatan ini.
