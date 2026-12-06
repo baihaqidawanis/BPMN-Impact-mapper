@@ -4,14 +4,36 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
-### 7 Desember 2026 (dini hari) · Claude · Kerja tanpa VPN: matriks deteksi, teks terpotong, kontrak tes, benchmark τ
+### 7 Desember 2026 (dini hari) · Claude · Kerja tanpa VPN: τ default aktif, fakta kontrak error HTTP, validator kolom, benchmark τ, ablasi Hybrid
 
-- **Agent.** (1) [cut_text.go](../internal/llm/cut_text.go): schema Ollama membatasi string 600 karakter sehingga teks plan sering terpotong di tengah kalimat; teks yang menyentuh batas kini dipotong di akhir kalimat terakhir, atau diberi "…" bila tidak ada batas kalimat di paruh kedua. (2) Petunjuk Planner: field plan dibaca developer yang tidak melihat percakapan, jadi jangan menyebut feedback/validator/draf sebagai sumber (kebocoran di `c91b457f`). (3) Review kontrak: hasil skenario yang sama pada proposal produksi dan proposal tes harus sepakat (sukses/error, status, state tersimpan); kontradiksi Switch `16d2fe52` kini REVISE. Temuan pass kontrak dilabeli `cross_file_contracts` (UI: "Cross-file contract check").
-- **Eksperimen deterministik.** [pattern_matrix_test.go](../internal/planning/pattern_matrix_test.go) memaku label τ dan detektor pada 13 pasangan BPMN; `-v` mencetak tabelnya. Semua hasil masuk akal: GR holdout kini memicu `redo_client_retry`, NFC L2 tidak memicu detektor (call activity), `xor-and-stack` mendapat τ switch R3 yang sah. [plan_file_metrics.py](../experiments/tools/plan_file_metrics.py) menghitung ulang P/R/F1 plan τ; semua angka Bab IV cocok.
+Commit (semua sudah di-push ke GitHub): `13eb798`, `0ed0f3d`, `d5691fa`, `f51990d`, `f9cbce9`.
+
+- **Agent dan pipeline (generik, tanpa nama kasus).**
+  1. [cut_text.go](../internal/llm/cut_text.go): batas schema Ollama 600 karakter memotong teks plan di tengah kalimat (64 dari 112 plan tersimpan, 204 field). Teks kini diakhiri pada kalimat utuh terakhir. Slot prompt seperti "(target_index 1)" dibuang dari teks plan.
+  2. Petunjuk Planner melarang menyebut feedback, validator, atau draf sebagai sumber (kebocoran di `c91b457f`).
+  3. Review kontrak mewajibkan hasil proposal produksi dan proposal tes untuk skenario yang sama sepakat (sukses/error, status, state). Temuannya dilabeli `cross_file_contracts`, dan UI menampilkannya sebagai "Cross-file contract check".
+  4. Validator skema juga menangkap predikat tanpa nama tabel (`status = 'ACTIVE'`) bila kalimat menyebut satu tabel sebagai kode. Predikat dilewati bila kalimat juga menyebut tabel lain yang punya kolom itu (nama, tunggal, segmen akhir, inisial seperti "PR"). Survei 112 plan: hanya menambah `16d2fe52` (products.status), tanpa false positive.
+  5. [http_error_catalog.go](../internal/planning/http_error_catalog.go): kelas error berfield status yang dilempar fungsi klien HTTP diekstrak dari source, beserta file pengimpornya. Bila kandidat batch mengimpor modul itu, Planner dan reviewer file menerima satu baris fakta baca-saja. Di Simple-ERP terdeteksi tepat `frontend/lib/api.ts` → `APIError.status` (dilempar `api()`, 15 pengimpor). Tujuannya agar plan tidak menulis `response.status === 409` seperti `c91b457f`.
+  6. **Server: konteks τ aktif secara default** (`--tau-context on`; Docker: `MAPPER_TAU_CONTEXT`). `--tau-context off` atau `BPMN_IMPACT_TAU_CONTEXT=0` mematikannya. CLI benchmark tetap memakai env (default mati) agar identitas beku tidak bergeser. Dasarnya adalah benchmark di bawah.
+- **Benchmark τ off/on** (`outputs/tau-benchmark-2026-12-06`, manifest disalin ke folder itu): kasus bertask nama memberi peringkat identik pada keempat metode. Hybrid pada tiga varian τ: MAP 0,472 → 0,565, MRR 0,444 → 0,667, R@5 0,667 → 0,833, R@10 0,667 → 1. Skip L2 τ R@10 naik dari 0 ke 1 (tanpa label hanya 3 kandidat frontend tak relevan). Redo τ turun: MAP 1 → 0,5 karena `README.md` naik ke posisi 1 lewat kata "status/manual". Hasil ini masuk Bab IV `tab-hasil-tau-retrieval`.
+- **Ablasi komponen Hybrid (sedang berjalan)**: `outputs/hybrid-ablation-2026-12-07/run`, lewat [context_study.go](../internal/wiring/context_study.go) mode `production`, `prod-no-context`, `prod-plain-bm25`, `prod-plain-semantic`, `prod-artifact-fusion` pada 7 kasus + kontrol, dengan 2 repetisi. Ringkas dengan `study-summary.json` setelah selesai.
+- **Eksperimen deterministik.** [pattern_matrix_test.go](../internal/planning/pattern_matrix_test.go) memaku label τ dan detektor pada 13 pasangan BPMN (`-v` mencetak tabel; masuk Bab IV `tab-deteksi`).
+  - GR holdout kini memicu `redo_client_retry`.
+  - NFC L2 tidak memicu detektor NFC karena diagramnya memakai call activity dan task umum, sehingga aturan NFC tidak aktif di Level 2. Ini celah yang jujur dicatat.
+  - `xor-and-stack`: `SecondTierRejected` adalah switch sah, sedangkan `SecondTierApproved` ambigu (gabungan implisit); diagram ini tidak memuat stack gateway→gateway.
+  - [plan_file_metrics.py](../experiments/tools/plan_file_metrics.py) memverifikasi semua P/R/F1 Bab IV.
 - **Ground truth τ** dicek terhadap Simple-ERP `c934497`: hash dan rujukan baris benar. Working tree Simple-ERP kotor oleh pihak lain (README berubah, `docs/bpm-haqi/AUDIT.md` dan `INDEX.md` terhapus); tidak disentuh.
-- **Benchmark τ off/on** (`outputs/tau-benchmark-2026-12-06`, 5 skenario × 4 metode × 2 repetisi, `BPMN_IMPACT_TAU_CONTEXT=0/1`): lihat entri berikutnya bila sudah selesai.
-- **Buku** (belum commit, repo buku): Bab IV subbab Deteksi Invisible Task dan Detektor Pola (`tab-deteksi`), tabel empat metode (`tab-hasil-metode`), sensitivitas RRF k; Bab V simpulan 1 dan 2 diperbarui.
-- **Masih perlu VPN/kampus.** Run Skip L2 τ, penilaian GPT untuk tiga run τ, tangkapan layar fig-ui/fig-canvas-tau/fig-plan-md (butuh backend dan web).
+- **Buku** (belum commit, repo buku):
+  - Bab III: paragraf pemeriksaan deterministik, dan label τ yang ikut kueri retrieval dengan server default aktif.
+  - Bab IV: `tab-deteksi`, `tab-hasil-metode`, `tab-hasil-tau-retrieval`, dan fig-plan-md berupa cuplikan asli `07cc64c5` (`assets/excerpts/`).
+  - Bab V: simpulan dan saran diperbarui.
+  - Abstrak ID/EN: hasil empat metode dan τ.
+  - **Perlu keputusan Haqi:** judul di `data.yaml` dan kata kunci menyebut *invisible non-prime task*, sedangkan isi buku (dan pembagian topik dengan TA Bima) membahas prime task (Skip/Redo/Switch) dan NFC.
+- **Belum dikerjakan / perlu kampus.**
+  - Run Skip L2 τ dan penilaian GPT untuk run τ (butuh VPN).
+  - Run ulang Switch τ dan Redo τ untuk menguji fakta kontrak error HTTP, validator kolom, dan review kontrak.
+  - Tangkapan layar fig-ui dan fig-canvas-tau: skrip siap di scratchpad (`shots.mjs`, data salinan `shotdata`), dijalankan setelah ablasi supaya memori cukup.
+  - Ide berikutnya: tes pendamping frontend (komponen ↔ tes yang merendernya, mis. `tests/operations-workspaces.test.tsx`) dan validator field struct (`d.Reason` tidak ada di `application.Document`).
 
 ### 6 Desember 2026 (larut, 4) · Claude · Redo τ `bf3aefd0` 2,8 menit (commit `941e552`)
 
