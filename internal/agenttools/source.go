@@ -33,6 +33,8 @@ type Snapshot struct {
 	schema     []planning.SchemaTable
 	httpOnce   sync.Once
 	httpErrors []planning.HTTPErrorContract
+	goOnce     sync.Once
+	goMembers  *planning.GoMemberIndex
 	identOnce  sync.Once
 	idents     map[string]bool
 }
@@ -204,6 +206,16 @@ func (s *Snapshot) HTTPErrorContracts() []planning.HTTPErrorContract {
 	}
 	s.httpOnce.Do(func() { s.httpErrors = planning.ParseHTTPErrorContracts(s.files) })
 	return s.httpErrors
+}
+
+// GoMemberIndex indexes Go struct members and variable types of the snapshot
+// (cached per snapshot).
+func (s *Snapshot) GoMemberIndex() *planning.GoMemberIndex {
+	if s == nil {
+		return nil
+	}
+	s.goOnce.Do(func() { s.goMembers = planning.ParseGoMembers(s.files) })
+	return s.goMembers
 }
 
 // ContainsSourceIdentifier reports whether name occurs as a whole identifier in

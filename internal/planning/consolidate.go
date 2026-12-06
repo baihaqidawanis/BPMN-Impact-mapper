@@ -160,6 +160,10 @@ func (e FocusedEngine) consolidateSameFilePlans(ctx context.Context, id string, 
 	if ids, ok := e.Tools.(SourceIdentifierCatalog); ok {
 		knownIdent = ids.ContainsSourceIdentifier
 	}
+	var goMembers *GoMemberIndex
+	if catalog, ok := e.Tools.(GoMemberCatalog); ok {
+		goMembers = catalog.GoMemberIndex()
+	}
 	changeMap := make(map[string]ChangeInput, len(s.Bundle.Changes))
 	for _, ch := range s.Bundle.Changes {
 		changeMap[planKey(ch.ChangeType, ch.ElementID, "", "")] = ch
@@ -251,7 +255,8 @@ func (e FocusedEngine) consolidateSameFilePlans(ctx context.Context, id string, 
 		merged := child.Draft[0]
 		if merged.File != p.File || merged.Action != p.Action || merged.ChangeType != p.ChangeType || merged.ElementID != p.ElementID ||
 			len(cleanStrings(merged.ProposedChanges)) == 0 || len(cleanStrings(merged.AcceptanceChecks)) < len(cleanStrings(p.AcceptanceChecks)) ||
-			len(schemaReferenceIssues(merged, schemaTables, knownIdent)) > len(schemaReferenceIssues(p, schemaTables, knownIdent)) {
+			len(schemaReferenceIssues(merged, schemaTables, knownIdent))+len(goMemberIssues(merged, goMembers)) >
+				len(schemaReferenceIssues(p, schemaTables, knownIdent))+len(goMemberIssues(p, goMembers)) {
 			continue
 		}
 		s.Draft[canon] = merged
