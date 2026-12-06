@@ -290,7 +290,7 @@ Bypass self-review Super Admin memeriksa role aktif di database; guard status/ve
           <dc:Bounds x="1275" y="319" width="160" height="35" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="SwitchToRejection_di" bpmnElement="SwitchToRejection"><di:waypoint x="1242" y="360" /><di:waypoint x="1722" y="360" /><di:waypoint x="1722" y="620" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SwitchToRejection_di" bpmnElement="SwitchToRejection"><di:waypoint x="1242" y="388" /><di:waypoint x="1242" y="500" /><di:waypoint x="1722" y="500" /><di:waypoint x="1722" y="592" /><bpmndi:BPMNLabel><dc:Bounds x="1260" y="482" width="189" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="DecisionReadyForAudit_di" bpmnElement="DecisionReadyForAudit">
         <di:waypoint x="2105.0" y="360.0" />
         <di:waypoint x="2185" y="360.0" />

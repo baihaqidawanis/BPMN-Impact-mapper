@@ -193,7 +193,7 @@ Tidak ada pemeriksaan actor==creator untuk submit. Perspektif Staff; definisi op
         <di:waypoint x="1555.0" y="360.0" />
         <di:waypoint x="1635" y="360.0" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="RetryStalePR_di" bpmnElement="RetryStalePR"><di:waypoint x="882" y="360" /><di:waypoint x="308" y="360" /><di:waypoint x="308" y="130" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RetryStalePR_di" bpmnElement="RetryStalePR"><di:waypoint x="882" y="332" /><di:waypoint x="882" y="250" /><di:waypoint x="308" y="250" /><di:waypoint x="308" y="172" /><bpmndi:BPMNLabel><dc:Bounds x="520" y="232" width="168" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>
