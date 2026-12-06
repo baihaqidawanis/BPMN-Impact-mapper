@@ -55,6 +55,7 @@ func run(arguments []string) error {
 	agentStrategy := flags.String("agent-strategy", planning.StrategyFast, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
 	foldRetargets := flags.Bool("agent-fold-retargets", false, "fold a sequence flow whose only change is a new target that was itself added into that element (fewer agent targets; changes the context ID)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
+	tauContext := flags.String("tau-context", "on", "invisible prime task (τ) labels in the BPMN change context: on, or off to reproduce analyses made without the rule book; BPMN_IMPACT_TAU_CONTEXT=0 also turns it off")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
 	plannerProfile := flags.String("planner-profile", "", "optional Planner profile; falls back to --agent-profile")
@@ -189,6 +190,16 @@ func run(arguments []string) error {
 		}
 		log.Printf("mapper build commit=%q dirty=%s source=%s", agents.MapperBuild.Commit, agents.MapperBuild.Dirty, agents.MapperBuild.Source)
 	}
+	analyzer := wiring.NewAnalyzerWithSemanticEmbedder(embedder)
+	switch *tauContext {
+	case "on":
+		analyzer.InvisibleTaskContext = !wiring.InvisibleTaskContextExplicitlyOff()
+	case "off":
+		analyzer.InvisibleTaskContext = false
+	default:
+		return errors.New("--tau-context must be on or off")
+	}
+	log.Printf("invisible task (τ) context=%t", analyzer.InvisibleTaskContext)
 	var semanticProbe struct {
 		sync.Mutex
 		ready bool
@@ -197,7 +208,7 @@ func run(arguments []string) error {
 		Library:          filestore.BPMNLibrary{Root: filepath.Join(root, "bpmn-library")},
 		Versions:         filestore.NewBPMNVersionStore(filepath.Join(root, "bpmn-versions")),
 		Agents:           agents,
-		Analyzer:         wiring.NewAnalyzerWithSemanticEmbedder(embedder),
+		Analyzer:         analyzer,
 		Store:            filestore.ReportStore{Root: filepath.Join(root, "analyses")},
 		Planner:          planning.Orchestrator{Provider: llm.NoLLMProvider{}},
 		PlanStore:        filestore.PlanStore{Root: filepath.Join(root, "plans")},

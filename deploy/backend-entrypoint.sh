@@ -10,6 +10,7 @@ set -- \
   --max-archive-mb "${MAPPER_MAX_ARCHIVE_MB:-200}" \
   --max-extracted-mb "${MAPPER_MAX_EXTRACTED_MB:-1024}" \
   --analysis-timeout "${MAPPER_ANALYSIS_TIMEOUT:-10m}" \
+  --tau-context "${MAPPER_TAU_CONTEXT:-on}" \
   "$@"
 
 if [ -n "${MAPPER_REPOSITORY_ROOTS:-}" ]; then

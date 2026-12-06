@@ -192,7 +192,9 @@ go run .\cmd\bpmn-impact-mapper-server
 The API defaults to `127.0.0.1:8080`, `.data`, and a 10-minute analysis
 deadline. The Next.js rewrite proxy allows 11 minutes so the API can return
 its timeout response. Both terminals must be restarted after changing these
-settings. A measured cold Hybrid CLI analysis of the local Simple-ERP P2P
+settings. The server labels invisible prime tasks (τ: a direct flow that skips,
+repeats or switches without a named task) in the change context by default;
+`--tau-context off` reproduces analyses made without these labels. A measured cold Hybrid CLI analysis of the local Simple-ERP P2P
 gateway/task scenario completed in about 2 minutes 48 seconds on 2026-10-20;
 this is one machine/input measurement, not a performance guarantee. Do not
 remove timeouts: CPU embedding must remain cancellable. Lowering Top-K changes

@@ -50,6 +50,17 @@ func InvisibleTaskContextFromEnvironment() bool {
 	return false
 }
 
+// InvisibleTaskContextExplicitlyOff reports an explicit "0", "off", "false"
+// or "no" in InvisibleTaskEnvironment, which a server defaulting to τ context
+// honours.
+func InvisibleTaskContextExplicitlyOff() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(InvisibleTaskEnvironment))) {
+	case "0", "off", "false", "no":
+		return true
+	}
+	return false
+}
+
 type strategyResolver struct{ semanticEmbedder semantic.Embedder }
 
 func (resolver strategyResolver) Resolve(method domain.AnalysisMethod, configPath string) (mapping.Strategy, []byte, error) {
