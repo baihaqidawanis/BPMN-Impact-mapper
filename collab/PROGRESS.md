@@ -29,6 +29,10 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 Semua run di atas memakai kode yang **belum di-commit** (provenance tertulis `1b16439`), jadi statusnya eksplorasi. Angka resmi untuk Bab IV diambil dari run sesudah commit 6 Desember. Sesi Detailed `cc6145c2` di-pause dan tidak dipakai.
 
+**Commit 6 Des:** `67b343d` (fold, validator, perbaikan negasi 409) dan `38c47aa` (Fast menjadi default di UI dan flag `-agent-strategy`), sudah di-push ke GitHub. GitLab lab belum di-push. Sisa sweep RRF k=80/10/40/100 sedang dijalankan ulang ke `outputs/rrf-k-sweep-poc7-2026-12-05/`.
+
+**Audit BPMN dan ground truth 7 kasus (6 Des):** struktur polanya sesuai. Redo (3 kasus) punya back edge baru, Switch (2 kasus) mengalihkan cabang ke jalur penolakan atau gagal lewat XOR join, Skip punya jalur yang melewati `SUBMITTED`, dan NFC menyimpan rute di submit lalu memakainya di review. Catatan: **tidak ada τ tanpa nama.** Setiap jalur invisible digambar sebagai serviceTask atau userTask bernama, jadi sifat "invisible" baru berlaku lewat proyeksi event (task sistem tidak tercatat sebagai event bisnis). Proyeksi ini perlu ditulis eksplisit di Bab 3 agar istilah prime (skip/redo/switch) konsisten dengan buku Bima/Sungkono. Ground truth cocok dengan source; Skip dan NFC juga butuh migrasi file baru (status `NO_ADJUSTMENT` dan kolom rute belum ada), dan migrasi itu di luar `truth_scope: subset`.
+
 **Arah keputusan Haqi:** Fast (atau mode cepat lain) akan menjadi default karena Detailed butuh sekitar 30 menit lebih. Pekerjaan berikutnya: cek BPMN before/after dan ground truth (terutama invisible task), lalu jalankan ulang 7 kasus dengan qwen3.5 Fast, minimal 2 run per kasus.
 
 ### 5 Desember 2026 · Claude · Opsi lipat panah retarget ke elemen baru, skor Switch Standard/Fast
