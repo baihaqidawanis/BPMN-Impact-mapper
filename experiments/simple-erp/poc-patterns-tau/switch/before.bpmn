@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tns="https://simple-erp.local/bpm-haqi/role-supervisor-l3-pr-review" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" id="Definitions_role_supervisor_l3_pr_review" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-pr-review" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_pr_review" name="Review Purchase Request - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Bypass self-review Super Admin memeriksa role aktif di database; guard status/versi tetap berlaku. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_pr_review">
+      <bpmn:lane id="Lane_role_supervisor_l3_pr_review_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_pr_review_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_positive</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_negative</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_pr_review_Flow_4_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_pr_review_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_pr_review_input" name="Pilih approve/reject; UI kirim alasan demo saat reject">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku. Panel PR tidak menyediakan input alasan reject; API tetap menerima reason.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_pr_review_check" name="Lock PR; SUBMITTED; versi cocok; Supervisor bukan creator; Super Admin boleh self-review">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Bypass self-review Super Admin memeriksa role aktif di database; guard status/versi tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_pr_review_valid" name="Hasil review PR?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_4</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_5</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_pr_review_positive" name="Set PR APPROVED">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_7</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_pr_review_negative" name="Set PR REJECTED dan alasan">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_pr_review_effect1" name="Simpan reviewer; audit PUR-PR-003; commit">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_7</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_8</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_pr_review_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_pr_review_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_0" sourceRef="role_supervisor_l3_pr_review_start" targetRef="role_supervisor_l3_pr_review_input"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_1" sourceRef="role_supervisor_l3_pr_review_input" targetRef="role_supervisor_l3_pr_review_check"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_2" sourceRef="role_supervisor_l3_pr_review_check" targetRef="role_supervisor_l3_pr_review_valid"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_3" sourceRef="role_supervisor_l3_pr_review_effect1" targetRef="role_supervisor_l3_pr_review_result_merge" name="Aksi selesai; hasil diterima"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_4" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="role_supervisor_l3_pr_review_Flow_4_prepare_result" name="Review gagal">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Permintaan review gagal diproses</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_5" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="role_supervisor_l3_pr_review_positive" name="Approve">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Approve</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_6" sourceRef="role_supervisor_l3_pr_review_valid" targetRef="role_supervisor_l3_pr_review_negative" name="Reject">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Reject</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_7" sourceRef="role_supervisor_l3_pr_review_positive" targetRef="role_supervisor_l3_pr_review_effect1"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_8" sourceRef="role_supervisor_l3_pr_review_negative" targetRef="role_supervisor_l3_pr_review_effect1"/>
+    <bpmn:sendTask id="role_supervisor_l3_pr_review_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_result_to_end" sourceRef="role_supervisor_l3_pr_review_result_activity" targetRef="role_supervisor_l3_pr_review_done"/>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_pr_review_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_3</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_4_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_pr_review_Flow_4_prepare_result" name="Siapkan respons konflik (409)">
+      <bpmn:documentation>Jika review gagal diproses, misalnya karena versi berbeda, status bukan SUBMITTED, atau alasan reject kosong, handler mengembalikan HTTP 409. Jalur ini tidak menyimpan keputusan review.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_pr_review_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_pr_review_Flow_4_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_Flow_4_prepared" sourceRef="role_supervisor_l3_pr_review_Flow_4_prepare_result" targetRef="role_supervisor_l3_pr_review_result_merge"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_pr_review_result_joined" sourceRef="role_supervisor_l3_pr_review_result_merge" targetRef="role_supervisor_l3_pr_review_result_activity"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_pr_review">
+    <bpmn:participant id="Pool_role_supervisor_l3_pr_review" name="Simple ERP" processRef="Process_role_supervisor_l3_pr_review"/>
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:ns3="http://bpmn.io/schema/bpmn/biocolor/1.0" id="Diagram_role_supervisor_l3_pr_review">
+    <bpmndi:BPMNPlane id="Plane_role_supervisor_l3_pr_review" bpmnElement="Collab_role_supervisor_l3_pr_review">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_pr_review_di" bpmnElement="Pool_role_supervisor_l3_pr_review" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="1860" height="560" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_pr_review_0_di" bpmnElement="Lane_role_supervisor_l3_pr_review_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="1830" height="135" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_pr_review_1_di" bpmnElement="Lane_role_supervisor_l3_pr_review_1" isHorizontal="true">
+        <dc:Bounds x="50" y="175" width="1830" height="425" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_start_di" bpmnElement="role_supervisor_l3_pr_review_start">
+        <dc:Bounds x="90" y="87.0" width="38.0" height="38.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="44.0" y="132.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_input_di" bpmnElement="role_supervisor_l3_pr_review_input">
+        <dc:Bounds x="205" y="61.0" width="230" height="90.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_check_di" bpmnElement="role_supervisor_l3_pr_review_check">
+        <dc:Bounds x="480" y="282.0" width="210" height="96.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_valid_di" bpmnElement="role_supervisor_l3_pr_review_valid" isMarkerVisible="true">
+        <dc:Bounds x="760" y="303.0" width="55" height="54.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="718" y="372" width="110" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_positive_di" bpmnElement="role_supervisor_l3_pr_review_positive">
+        <dc:Bounds x="915" y="202.0" width="165" height="90.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_negative_di" bpmnElement="role_supervisor_l3_pr_review_negative">
+        <dc:Bounds x="915" y="368.0" width="165" height="90.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_effect1_di" bpmnElement="role_supervisor_l3_pr_review_effect1">
+        <dc:Bounds x="1150" y="285.0" width="170" height="90.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_0_di" bpmnElement="role_supervisor_l3_pr_review_Flow_0">
+        <di:waypoint x="128.0" y="106.0" />
+        <di:waypoint x="205" y="106.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_1_di" bpmnElement="role_supervisor_l3_pr_review_Flow_1">
+        <di:waypoint x="435" y="106.0" />
+        <di:waypoint x="456" y="106" />
+        <di:waypoint x="456" y="330" />
+        <di:waypoint x="480" y="330.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_2_di" bpmnElement="role_supervisor_l3_pr_review_Flow_2">
+        <di:waypoint x="690" y="330.0" />
+        <di:waypoint x="760" y="330.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_3_di" bpmnElement="role_supervisor_l3_pr_review_Flow_3">
+        <di:waypoint x="1320" y="330.0" />
+        <di:waypoint x="1400" y="330.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1316" y="271" width="112" height="48" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_4_di" bpmnElement="role_supervisor_l3_pr_review_Flow_4">
+        <di:waypoint x="773.75" y="343.5" />
+        <di:waypoint x="773.75" y="536" />
+        <di:waypoint x="915" y="536.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="782" y="470" width="126" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_5_di" bpmnElement="role_supervisor_l3_pr_review_Flow_5">
+        <di:waypoint x="787.5" y="303.0" />
+        <di:waypoint x="787.5" y="247" />
+        <di:waypoint x="915" y="247.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="815" y="217" width="85" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_6_di" bpmnElement="role_supervisor_l3_pr_review_Flow_6">
+        <di:waypoint x="787.5" y="357.0" />
+        <di:waypoint x="787.5" y="413" />
+        <di:waypoint x="915" y="413.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="815" y="383" width="85" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_7_di" bpmnElement="role_supervisor_l3_pr_review_Flow_7">
+        <di:waypoint x="1080" y="247.0" />
+        <di:waypoint x="1235" y="247" />
+        <di:waypoint x="1235.0" y="285.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_8_di" bpmnElement="role_supervisor_l3_pr_review_Flow_8">
+        <di:waypoint x="1080" y="413.0" />
+        <di:waypoint x="1235" y="413" />
+        <di:waypoint x="1235.0" y="375.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_result_activity_di" bpmnElement="role_supervisor_l3_pr_review_result_activity" ns3:stroke="#ff9800" ns3:fill="#fff3e0">
+        <dc:Bounds x="1520" y="285.0" width="180" height="90.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_done_di" bpmnElement="role_supervisor_l3_pr_review_done" ns3:stroke="#e53935" ns3:fill="#ffcdd2">
+        <dc:Bounds x="1780" y="311.0" width="38.0" height="38.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1734.0" y="356.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_result_to_end_di" bpmnElement="role_supervisor_l3_pr_review_result_to_end">
+        <di:waypoint x="1700" y="330.0" />
+        <di:waypoint x="1780" y="330.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_result_merge_di" bpmnElement="role_supervisor_l3_pr_review_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1400" y="305.0" width="55" height="50.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_pr_review_Flow_4_prepare_result_di" bpmnElement="role_supervisor_l3_pr_review_Flow_4_prepare_result">
+        <dc:Bounds x="915" y="513.0" width="165" height="46.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_Flow_4_prepared_di" bpmnElement="role_supervisor_l3_pr_review_Flow_4_prepared">
+        <di:waypoint x="1080" y="536.0" />
+        <di:waypoint x="1427.5" y="536" />
+        <di:waypoint x="1427.5" y="355.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_pr_review_result_joined_di" bpmnElement="role_supervisor_l3_pr_review_result_joined">
+        <di:waypoint x="1455" y="330.0" />
+        <di:waypoint x="1520" y="330.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

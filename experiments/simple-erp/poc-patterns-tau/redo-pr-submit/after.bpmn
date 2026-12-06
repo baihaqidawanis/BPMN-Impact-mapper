@@ -1,0 +1,199 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_pr_submit" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-submit" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_pr_submit" name="Submit Purchase Request - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Tidak ada pemeriksaan actor==creator untuk submit. Perspektif Staff; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_pr_submit">
+      <bpmn:lane id="Lane_role_staff_l3_pr_submit_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_pr_submit_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_submit_Flow_6_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_pr_submit_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_pr_submit_input" name="Kirim PR untuk review">
+      <bpmn:incoming>RetryStalePR</bpmn:incoming>
+      <bpmn:documentation>Request ini dijalankan oleh Staff; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_pr_submit_check" name="Lock PR; status DRAFT dan version cocok">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Tidak ada pemeriksaan actor==creator untuk submit.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_pr_submit_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_6</bpmn:outgoing>
+      <bpmn:outgoing>RetryStalePR</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_pr_submit_effect0" name="Ubah PR menjadi SUBMITTED; naikkan versi">
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_pr_submit_effect1" name="Audit PUR-PR-002; commit">
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_staff_l3_pr_submit_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_pr_submit_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_0" sourceRef="role_staff_l3_pr_submit_start" targetRef="role_staff_l3_pr_submit_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_1" sourceRef="role_staff_l3_pr_submit_input" targetRef="role_staff_l3_pr_submit_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_2" sourceRef="role_staff_l3_pr_submit_check" targetRef="role_staff_l3_pr_submit_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_3" sourceRef="role_staff_l3_pr_submit_valid" targetRef="role_staff_l3_pr_submit_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">status DRAFT dan versi cocok</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_4" sourceRef="role_staff_l3_pr_submit_effect0" targetRef="role_staff_l3_pr_submit_effect1" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_5" sourceRef="role_staff_l3_pr_submit_effect1" targetRef="role_staff_l3_pr_submit_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_6" sourceRef="role_staff_l3_pr_submit_valid" targetRef="role_staff_l3_pr_submit_Flow_6_prepare_result" name="Konflik lain">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">status bukan DRAFT</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_staff_l3_pr_submit_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_submit_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_result_to_end" sourceRef="role_staff_l3_pr_submit_result_activity" targetRef="role_staff_l3_pr_submit_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_pr_submit_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_pr_submit_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_submit_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_submit_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_Flow_6_prepared" sourceRef="role_staff_l3_pr_submit_Flow_6_prepare_result" targetRef="role_staff_l3_pr_submit_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_submit_result_joined" sourceRef="role_staff_l3_pr_submit_result_merge" targetRef="role_staff_l3_pr_submit_result_activity" />
+    <bpmn:sequenceFlow id="RetryStalePR" sourceRef="role_staff_l3_pr_submit_valid" targetRef="role_staff_l3_pr_submit_input" name="Versi usang, masih DRAFT">
+      <bpmn:documentation>Jika submit gagal karena versi usang dan PR masih DRAFT, respons konflik dikirim tanpa perubahan. Staff memuat ulang draft terbaru lalu mengirim ulang PR yang sama secara manual pada request baru.</bpmn:documentation>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">versi usang dan PR masih DRAFT</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_pr_submit">
+    <bpmn:participant id="Pool_role_staff_l3_pr_submit" name="Simple ERP" processRef="Process_role_staff_l3_pr_submit" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_pr_submit">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_pr_submit_di" bpmnElement="Pool_role_staff_l3_pr_submit" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="1980" height="530" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_pr_submit_0_di" bpmnElement="Lane_role_staff_l3_pr_submit_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="1950" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_pr_submit_1_di" bpmnElement="Lane_role_staff_l3_pr_submit_1" isHorizontal="true">
+        <dc:Bounds x="50" y="200" width="1950" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_start_di" bpmnElement="role_staff_l3_pr_submit_start">
+        <dc:Bounds x="85" y="109.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="41.0" y="158.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_input_di" bpmnElement="role_staff_l3_pr_submit_input">
+        <dc:Bounds x="205" y="87.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_check_di" bpmnElement="role_staff_l3_pr_submit_check">
+        <dc:Bounds x="605" y="317.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_valid_di" bpmnElement="role_staff_l3_pr_submit_valid" isMarkerVisible="true">
+        <dc:Bounds x="855" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="796" y="398" width="150" height="32" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_effect0_di" bpmnElement="role_staff_l3_pr_submit_effect0">
+        <dc:Bounds x="1035" y="317.5" width="170" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_effect1_di" bpmnElement="role_staff_l3_pr_submit_effect1">
+        <dc:Bounds x="1260" y="317.5" width="170" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_done_di" bpmnElement="role_staff_l3_pr_submit_done">
+        <dc:Bounds x="1910" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1866.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_result_activity_di" bpmnElement="role_staff_l3_pr_submit_result_activity">
+        <dc:Bounds x="1635" y="317.5" width="195" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_result_merge_di" bpmnElement="role_staff_l3_pr_submit_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1500" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1462.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_submit_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_pr_submit_Flow_6_prepare_result">
+        <dc:Bounds x="1035" y="467.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_0_di" bpmnElement="role_staff_l3_pr_submit_Flow_0">
+        <di:waypoint x="127.0" y="130.0" />
+        <di:waypoint x="205" y="130.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_1_di" bpmnElement="role_staff_l3_pr_submit_Flow_1">
+        <di:waypoint x="410" y="130.0" />
+        <di:waypoint x="570" y="130" />
+        <di:waypoint x="570" y="360" />
+        <di:waypoint x="605" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_2_di" bpmnElement="role_staff_l3_pr_submit_Flow_2">
+        <di:waypoint x="795" y="360.0" />
+        <di:waypoint x="855" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_3_di" bpmnElement="role_staff_l3_pr_submit_Flow_3">
+        <di:waypoint x="910.0" y="360.0" />
+        <di:waypoint x="1035" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="945" y="322" width="62" height="29" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_4_di" bpmnElement="role_staff_l3_pr_submit_Flow_4">
+        <di:waypoint x="1205" y="360.0" />
+        <di:waypoint x="1260" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_5_di" bpmnElement="role_staff_l3_pr_submit_Flow_5">
+        <di:waypoint x="1430" y="360.0" />
+        <di:waypoint x="1500" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1422" y="311" width="79" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_6_di" bpmnElement="role_staff_l3_pr_submit_Flow_6">
+        <di:waypoint x="882.5" y="387.5" />
+        <di:waypoint x="882.5" y="510" />
+        <di:waypoint x="1035" y="510.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="920" y="468" width="110" height="32" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_result_to_end_di" bpmnElement="role_staff_l3_pr_submit_result_to_end">
+        <di:waypoint x="1830" y="360.0" />
+        <di:waypoint x="1910" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_Flow_6_prepared_di" bpmnElement="role_staff_l3_pr_submit_Flow_6_prepared">
+        <di:waypoint x="1225" y="510.0" />
+        <di:waypoint x="1527.5" y="510" />
+        <di:waypoint x="1527.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_submit_result_joined_di" bpmnElement="role_staff_l3_pr_submit_result_joined">
+        <di:waypoint x="1555.0" y="360.0" />
+        <di:waypoint x="1635" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RetryStalePR_di" bpmnElement="RetryStalePR"><di:waypoint x="882" y="360" /><di:waypoint x="308" y="360" /><di:waypoint x="308" y="130" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

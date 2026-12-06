@@ -1,0 +1,19 @@
+# Varian invisible task (τ) untuk pola prime
+
+Folder ini berisi varian dari [poc-patterns](../poc-patterns/README.md) dengan perilaku bisnis yang sama, tetapi langkah perutean yang tidak tampak digambar tanpa task bernama. Pada reduksi graf aktivitas Sungkono dkk., invisible prime task tidak digambar di BPMN. Task itu disisipkan ketika cabang XOR langsung menuju join (skip), ketika flow kembali ke pendahulu (redo), atau ketika cabang pindah ke cabang lain (switch). Fixture bertask-nama di `poc-patterns` menggambar langkah tersebut sebagai serviceTask atau userTask bernama, sehingga reduksi tidak menemukan τ. Rujukan ini diambil dari ringkasan di `C:\TA-BPMN-Planning-1\docs\design.md` §5.2 dan harus dicek ke paper aslinya sebelum dikutip di buku.
+
+| Kasus | Yang diubah dari fixture bertask-nama | Bentuk τ | Acuan |
+|---|---|---|---|
+| [switch](switch/after.bpmn) | `PrepareInactiveReason` dihapus; `SwitchToRejection` langsung ke `RejectionJoin` | panah gateway → gateway lintas cabang (approve → penolakan) | sama: `ApprovalProductDecision` → `store.go`, `operations_test.go` |
+| [redo-pr-submit](redo-pr-submit/after.bpmn) | `RefreshDraftPR` dihapus; `RetryStalePR` kembali langsung ke `Kirim PR untuk review` | panah balik dari gateway ke pendahulu | `MODIFY_SEQUENCE_FLOW / RetryStalePR` → `purchase-request-panel.tsx` |
+
+Perilaku yang sebelumnya tertulis di dokumentasi task yang dihapus dipindah ke dokumentasi sequence flow. Before tidak berubah. Skip belum dibuat: langkah `CloseWithoutAdjustment` menyimpan status `NO_ADJUSTMENT`, jadi itu aktivitas nyata. Bentuk τ untuk Skip memerlukan keputusan perilaku terlebih dahulu.
+
+Bangun ulang dan validasi dari root repository:
+
+```powershell
+python -B experiments/tools/build_tau_variants.py
+go run ./cmd/bpmn-check --path experiments/simple-erp/poc-patterns-tau --research-convention
+```
+
+Analisis BM25 awal pada Redo τ: untuk `RetryStalePR`, `purchase-request-panel.tsx` tidak masuk lima kandidat teratas. Hasil Hybrid dan Fast planning belum dijalankan.
