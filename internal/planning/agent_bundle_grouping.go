@@ -35,6 +35,9 @@ func BuildAgentBundle(report domain.Report, limits Limits) EvidenceBundle {
 			groupGatewayBranches(report, &b, grouped)
 			groupNewGatewayBranches(report, &b, grouped)
 			groupNewTaskWiring(report, &b, grouped)
+			if limits.GroupRetargetFlows {
+				groupRetargetToAddedElement(report, &b, grouped)
+			}
 		}
 	}
 	if len(grouped) > 0 {
@@ -234,6 +237,45 @@ func groupNewTaskWiring(report domain.Report, bundle *EvidenceBundle, grouped ma
 			continue
 		}
 		if target := after.Elements[flow.TargetRef]; target == nil || strings.HasSuffix(target.Type, "Gateway") {
+			continue
+		}
+		unit := &bundle.Changes[owner]
+		unit.SupportingFlowIDs = append(unit.SupportingFlowIDs, id)
+		existingOnly := len(unit.Candidates) > 0 && change.Context == nil
+		for _, lead := range bundle.Changes[i].Candidates {
+			mergeAgentLead(unit, lead, existingOnly && !hasDirectLeadEvidence(lead))
+		}
+		grouped[i] = true
+	}
+}
+
+// An existing flow that keeps its source, name and condition but now ends at
+// an element added in the same change set is the incoming wiring of that
+// element: in an activity-graph view the edge exists because the node was
+// added. Flows retargeted to an element that already existed, or whose
+// condition or label changed, stay separate because they change behavior on
+// their own (Skip, Redo, Switch).
+func groupRetargetToAddedElement(report domain.Report, bundle *EvidenceBundle, grouped map[int]bool) {
+	before, after := report.ProcessContext.Before, report.ProcessContext.After
+	units := map[string]int{}
+	for i, change := range bundle.Changes {
+		if (change.ChangeType == domain.AddTask || change.ChangeType == domain.AddGateway) && change.ElementID != "" {
+			units[change.ElementID] = i
+		}
+	}
+	for i, change := range report.Changes {
+		if grouped[i] || change.PartOf != "" || change.ChangeType != domain.ModifySequenceFlow ||
+			change.OldElement == nil || change.NewElement == nil {
+			continue
+		}
+		id := change.NewElement.ID
+		old, next := before.Flows[id], after.Flows[id]
+		if old == nil || next == nil || old.SourceRef != next.SourceRef || old.TargetRef == next.TargetRef ||
+			old.Name != next.Name || old.Condition != next.Condition || before.Elements[next.TargetRef] != nil {
+			continue
+		}
+		owner, ok := units[next.TargetRef]
+		if !ok {
 			continue
 		}
 		unit := &bundle.Changes[owner]

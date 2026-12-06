@@ -664,3 +664,41 @@ func TestAgentDoesNotExportPlanForWeakTarget(t *testing.T) {
 		t.Fatal("uncertain plan exported", err)
 	}
 }
+
+// Lines copied from live Switch plans cb9ef7b5 (Standard) and 18a5670c (Fast).
+func TestPlanScopeRejectsDiagramRecipesAndQuotedCrossFileTestEdits(t *testing.T) {
+	store := "backend/internal/purchasing/adapter/postgres/store.go"
+	test := "backend/test/integration/operations_test.go"
+	reject := []struct {
+		file, layer, step string
+	}{
+		{store, "adapter", "Add a new gateway 'ApprovalProductDecision' that evaluates whether all products in the PR are active."},
+		{store, "adapter", "Add a new task 'PrepareInactiveReason' that prepares an automatic rejection reason when inactive products are detected."},
+		{store, "adapter", "Update the sequence flow for 'Approve' to include the product check before setting the PR status to APPROVED."},
+		{store, "adapter", "Modify the 'role_supervisor_l3_pr_review_negative' task label to 'Set PR REJECTED dan simpan alasan' to match the BPMN requirement."},
+		{test, "test", "Add ApprovalProductDecision gateway to route based on product status"},
+		{test, "test", "Update sequence flows to include new validation step"},
+		{test, "test", "In 'backend/internal/purchasing/adapter/postgres/store.go', modify the 'TransitionRequest' function to add a new step."},
+		{test, "test", "Modify the 'TransitionRequest' function in 'backend/internal/purchasing/adapter/postgres/store.go' to include a new step."},
+	}
+	for _, tc := range reject {
+		p := FilePlan{File: tc.file, Layer: tc.layer, Action: domain.ActionModify, Steps: []string{tc.step}}
+		if err := validatePlanScope(p); err == nil {
+			t.Errorf("expected rejection for %q in %s", tc.step, tc.file)
+		}
+	}
+	accept := []struct {
+		file, layer, step string
+	}{
+		{store, "adapter", "Inside the approve case of Store.TransitionRequest, after the maker-checker guard, query products joined through purchase_request_lines and set d.Status to REJECTED when any product is inactive."},
+		{store, "adapter", "Implement the 'Ada produk nonaktif?' decision inside TransitionRequest before the UPDATE statement."},
+		{test, "test", "Add TestApproveRejectsInactiveProduct that creates a PR with two products, deactivates one, approves it and asserts REJECTED with an automatic reason."},
+		{test, "test", "Call purchasing.TransitionRequest from store.go through the service and assert the audit row."},
+	}
+	for _, tc := range accept {
+		p := FilePlan{File: tc.file, Layer: tc.layer, Action: domain.ActionModify, Steps: []string{tc.step}}
+		if err := validatePlanScope(p); err != nil {
+			t.Errorf("legitimate step rejected %q: %v", tc.step, err)
+		}
+	}
+}

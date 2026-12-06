@@ -70,6 +70,9 @@ type Service struct {
 	// DisablePatternRules runs ablation sessions without the pattern-specific
 	// (Skip/Redo/Switch/NFC) detectors and guards.
 	DisablePatternRules bool
+	// GroupRetargetFlows folds flows retargeted to a newly added element into
+	// that element (opt-in; changes the bundle and therefore the context ID).
+	GroupRetargetFlows bool
 	// DefaultStrategy is the Ultra Light strategy for new sessions that do
 	// not choose one (planning.StrategyDetailed, Standard or Fast).
 	DefaultStrategy string
@@ -143,6 +146,7 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 	limits.GroupGatewayChanges = mode != "full"
 	limits.GroupGatewayBranches = mode != "full"
 	limits.DisablePatternRules = s.DisablePatternRules
+	limits.GroupRetargetFlows = s.GroupRetargetFlows && mode != "full"
 	bundle := planning.BuildAgentBundle(selected, limits)
 	var resumeIdentity *planning.ProviderIdentity
 	var elapsedAtStart int64
@@ -157,6 +161,10 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 		}
 		// Rebuild older bundle shapes for resume. The engine still verifies
 		// the exact source, context and model binding before using a checkpoint.
+		if !sameChanges(stored.Bundle.Changes, bundle.Changes) && limits.GroupRetargetFlows {
+			limits.GroupRetargetFlows = false
+			bundle = planning.BuildAgentBundle(selected, limits)
+		}
 		if !sameChanges(stored.Bundle.Changes, bundle.Changes) {
 			limits.GroupGatewayBranches = false
 			bundle = planning.BuildAgentBundle(selected, limits)

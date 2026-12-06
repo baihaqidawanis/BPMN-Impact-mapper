@@ -4,6 +4,53 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 6 Desember 2026 · Claude · Ringkasan untuk handoff (Gemini/Codex)
+
+**Yang dikerjakan 5 Desember (rincian ada di entri di bawah):**
+1. Opsi `-agent-fold-retargets`: panah yang hanya pindah ujung ke elemen baru dilipat ke elemen itu, sehingga Switch turun dari 9 ke 7 target.
+2. Validator plan baru: langkah resep BPMN ditolak, dan edit file produksi di plan test terdeteksi walaupun nama filenya berkutip `'`/`"`.
+3. Perbaikan salah tolak validator Switch: frasa negasi seperti "distinct from 409" dan "without 409" tidak lagi dianggap abort.
+4. Sweep RRF k untuk 7 kasus: k=20/60 lengkap, sebagian k gagal karena kehabisan memori.
+5. Uji model: penurunan skor plan ternyata berasal dari model coder:30b, bukan dari kode.
+
+**Model dan mode yang dipakai.** Mode ditentukan per sesi di UI: Detailed, Standard, atau Fast. Model dipilih lewat flag backend `-agent-model`. Backend yang dipakai:
+`go run .\cmd\bpmn-impact-mapper-server -agent-url http://127.0.0.1:11435 -agent-model qwen3.5:35b-a3b-q4_K_M -agent-fold-retargets` (Ollama lab lewat tunnel SSH 11435→11434). Hindari model `:cloud` di Ollama lab karena kode Simple-ERP akan terkirim ke luar.
+
+**Run Switch `264dba2b`, satu penilai (Claude), rubrik METHODOLOGY:**
+
+| Plan | Model | Mode | Waktu | Skor | Catatan |
+|---|---|---|---|---:|---|
+| `07cc64c5` | qwen3.5:35b | Detailed (kode freeze lama) | ~65 mnt | 82,5 | angka resmi di buku saat ini |
+| `d3178900` | qwen3.5:35b | **Fast** | **5:55** | **85** | predikat benar (`products` × `purchase_request_lines`); setup tes menaruh produk nonaktif di `CreateRequest` (ditolak di store.go:52); 2 target tidak terencana |
+| `3ef8f741` | qwen3.5:35b | Detailed | – | 77,5 | `status != 'ACTIVE'` (seharusnya kolom boolean `active`); 5 versi plan store.go yang saling bertentangan |
+| `7111d35e` | coder:30b | Detailed | ~11 mnt | 75 | konflik 409 vs REJECTED di plan test |
+| `cb9ef7b5` / `18a5670c` | coder:30b | Standard / Fast | – / ~8 mnt | 72,5 / 72,5 | Standard: join `goods_receipt_lines` |
+| `15cf3da8` | coder:30b | Detailed | – | ~50 | nama elemen BPMN dijadikan target kode |
+
+Semua run di atas memakai kode yang **belum di-commit** (provenance tertulis `1b16439`), jadi statusnya eksplorasi. Angka resmi untuk Bab IV diambil dari run sesudah commit 6 Desember. Sesi Detailed `cc6145c2` di-pause dan tidak dipakai.
+
+**Arah keputusan Haqi:** Fast (atau mode cepat lain) akan menjadi default karena Detailed butuh sekitar 30 menit lebih. Pekerjaan berikutnya: cek BPMN before/after dan ground truth (terutama invisible task), lalu jalankan ulang 7 kasus dengan qwen3.5 Fast, minimal 2 run per kasus.
+
+### 5 Desember 2026 · Claude · Opsi lipat panah retarget ke elemen baru, skor Switch Standard/Fast
+
+- **Opsi baru `--agent-fold-retargets` (default mati).** Sequence flow lama yang sumber, label, dan kondisinya tetap tetapi ujungnya pindah ke elemen yang **baru ditambahkan** dilipat ke unit elemen itu sebagai `supporting_flow_ids` ([agent_bundle_grouping.go](../internal/planning/agent_bundle_grouping.go) `groupRetargetToAddedElement`). Panah yang pindah ke elemen lama atau berganti kondisi/label tetap menjadi target. Dasarnya adalah reduksi activity graph Sungkono dkk. (2026) yang juga dipakai proyek teman (`C:\TA-BPMN-Planning-1/docs/design.md` §5.2): edge ke node baru ada karena node itu ditambahkan, sedangkan edge antar-aktivitas lama yang berubah adalah perubahan perilaku.
+  - Dampak: Switch turun dari 9 menjadi 7 unit (`Flow_5`→`CheckProductsAtApproval`, `Flow_6`→`UseReviewerReason`), Skip dari 5 menjadi 4 (`Flow_3` "Ya"→`CheckZeroDelta`), dan Redo tidak berubah. Saat Resume, sesi lama dibangun ulang tanpa opsi ini.
+  - Opsi ini mengubah bundle dan context ID, jadi run yang sudah dinilai tetap tercatat sebagai versi lama. Untuk dipakai di Bab IV, ketujuh kasus perlu dijalankan ulang.
+  - `go test -p 1 ./...` PASS. Paralelisme perlu diturunkan karena Windows sempat kehabisan thread (errno 1450) saat sweep RRF berjalan. Run live belum dilakukan.
+- **Validator plan diperketat** ([plan_scope.go](../internal/planning/plan_scope.go)). Plan Switch Standard (`cb9ef7b5`) dan Fast (`18a5670c`) lolos padahal berisi langkah resep BPMN ("Add a new gateway '…'", "Update sequence flows …") dan rencana file test yang mengubah `store.go` dengan nama file berkutip `'…'`.
+  - `isDiagramRecipe` sekarang menolak langkah add/insert/create gateway/task/sequence flow, update sequence flow, serta rename task label.
+  - Regex edit lintas file di plan test sekarang menerima kutip `'`, `"`, dan backtick, termasuk pola "modify … in 'x.go'".
+  - Aturannya generik, tidak khusus Switch. Test baru: `TestPlanScopeRejectsDiagramRecipesAndQuotedCrossFileTestEdits`. Probe atas 5 plan tersimpan (121 langkah) tidak menghasilkan false positive resep. Kedua plan Switch tadi sekarang masing-masing ditolak di 2 file.
+  - Belum tertangani: join salah ke `goods_receipt_lines`, karena tabelnya ada sehingga lolos validator skema, dan reviewer mode Fast yang terlalu longgar.
+  - Backend perlu di-restart, lalu Switch `264dba2b` dijalankan ulang di mode Detailed/Standard/Fast (sebaiknya dengan `-agent-fold-retargets`) sebelum skor baru dipakai.
+- **Switch Detailed dengan qwen3.5:35b (`3ef8f741`, kode sekarang, fold aktif, 7 target): 77,5**, tanpa critical error, P/R file 2/2. Run coder:30b `7111d35e` mendapat 75 dan `15cf3da8` sekitar 50. Jadi penurunan skor berasal dari model, bukan dari kode. Run 80-an sebelumnya juga memakai qwen3.5. Sisa masalah: predikat `status != 'ACTIVE'` (seharusnya kolom boolean `products.active`), konflik reviewer_id, nama audit tidak seragam, dan langkah tes "create PR with inactive product".
+- **Perbaikan salah tolak (false positive) validator Switch** ([switch_scope.go:30](../internal/planning/switch_scope.go#L30)): `switchAbortNegationRe` kini mengenali "distinct from", "as opposed to", "without (a) 409/conflict/error", dan "no 409/conflict". Sebelumnya plan test qwen3.5 yang menyatakan "REJECTED, distinct from a 409 conflict" ditolak, sehingga `RejectionJoin` berstatus UNRESOLVED. Test: `TestSwitchAbortIgnoresNegated409Phrasing`. `go test -p 1 -vet=off ./...` PASS. Batas commit memori Windows sempat habis; disarankan memperbesar pagefile.
+- **Sweep RRF k untuk 7 kasus** (`outputs/rrf-k-sweep-poc7-2026-12-05/`). k=20 dan k=60 lengkap. k=80 lengkap kecuali skenario `switch-ap-payment-holdout` untuk semantic dan hybrid. k=10, k=40, dan k=100 gagal karena embedding kehabisan commit memory Windows (sisa sekitar 0,6 GB saat IDE dan aplikasi lain terbuka), bukan karena bug kode.
+  - Hasil: BM25, semantic, dan fusion identik di semua k. Hybrid hanya bergeser di NFC (MAP 0,500 pada k=20 vs 0,458 pada k=60) dan AP payment (0,393 vs 0,417).
+  - Rata-rata MAP hybrid: dev 0,373 (k=20) vs 0,363 (k=60); tertahan 0,270 vs 0,278. R@5 hybrid dev 1,00 dan tertahan 0,61 di kedua k. Kesimpulan sementara: kinerja tidak sensitif terhadap k dalam rentang 20–80, sehingga k=60 bawaan aman dipertahankan.
+  - Sisa k dijalankan ulang setelah aplikasi berat ditutup.
+- **Skor Switch `264dba2b` dengan model lab `bpmn-qwen-coder:30b` (satu penilai, Claude):** Standard `cb9ef7b5` 72,5, dengan kandidat critical error berupa join `goods_receipt_lines` (pada saat review PR hasilnya selalu kosong, sehingga produk nonaktif tetap di-approve). Fast `18a5670c` 72,5 tanpa critical error, waktu sekitar 8 menit, tetapi semua pemeriksaan reviewer PASS sehingga terlalu longgar. Perlu penilai kedua dan Detailed di build sekarang.
+
 ### 5 Desember 2026 · Claude · Saran dosen: retrieval per metode, sensitivitas RRF k, multi-level BPMN
 
 - **Retrieval per metode sudah ada:** benchmark `current-staff-v2` selalu mengevaluasi BM25, Semantic, Fusion (BM25+Semantic RRF), dan Hybrid secara terpisah ([OFFLINE-EVALUATION-2026-11-04.md](../docs/OFFLINE-EVALUATION-2026-11-04.md)). Hasil 4 kasus positif: BM25 MAP 0,31 / MRR 0,25; Semantic 0,73 / 0,88; Fusion 0,93 / 1,00; Hybrid 0,80 / 0,88. Recall@5 = 1 untuk semua selain BM25 (0,58).

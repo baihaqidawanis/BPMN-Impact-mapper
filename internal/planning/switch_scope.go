@@ -27,7 +27,7 @@ type switchContract struct {
 }
 
 var (
-	switchAbortNegationRe      = regexp.MustCompile(`(?i)\b(?:rather\s+than|instead\s+of|not\s+(?:an?\s+)?(?:error|409|conflict|failing)|without\s+returning|does\s+not\s+return|doesn't\s+return|never\s+returns?|no\s+error)\b`)
+	switchAbortNegationRe      = regexp.MustCompile(`(?i)\b(?:rather\s+than|instead\s+of|distinct\s+from|as\s+opposed\s+to|not\s+(?:an?\s+)?(?:HTTP\s+)?(?:error|409|conflict|failing)|without\s+(?:returning|(?:an?\s+)?(?:HTTP\s+)?(?:409|conflict|error))|does\s+not\s+return|doesn't\s+return|never\s+returns?|no\s+(?:error|409|conflict))\b`)
 	switchAbortSeparateCauseRe = regexp.MustCompile(`(?i)\b(?:precondition|guard|stale\s+version|self[- ]review|non[- ]?[a-z_]+|db\s+(?:read|query|lookup|error)|database\s+(?:read|query|error)|read\s+fail|query\s+fail|lookup\s+fail)\b`)
 	switchCrossGoEditRe        = regexp.MustCompile(`(?i)\b(?:in|modify|implement\b[^.;\n]{0,40}\bin)\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?`)
 	switchWrong409AuthRe       = regexp.MustCompile(`(?i)\b(?:lacks?\s+(?:approval|review)\s+rights|wrong\s+role|unauthorized\s+role|!domain\.Can\w+)[^.;\n]{0,80}\b409\b`)

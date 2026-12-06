@@ -117,3 +117,58 @@ func TestAgentBundleGroupingFoldsNewTaskToTaskWiringAcrossPatterns(t *testing.T)
 		})
 	}
 }
+
+func TestAgentBundleFoldsRetargetToAddedElementOnlyWhenEnabled(t *testing.T) {
+	units := func(dir string, fold bool) map[string]planning.ChangeInput {
+		before, after := parsePatternGraphs(t, dir)
+		report := domain.Report{ProcessContext: &domain.ProcessContext{Before: before, After: after}, Changes: diff.Compare(before, after)}
+		bundle := planning.BuildAgentBundle(report, planning.Limits{GroupGatewayChanges: true, GroupGatewayBranches: true, GroupRetargetFlows: fold})
+		out := map[string]planning.ChangeInput{}
+		for _, c := range bundle.Changes {
+			out[c.ElementID] = c
+		}
+		return out
+	}
+	off, on := units("switch", false), units("switch", true)
+	approve, reject := "role_supervisor_l3_pr_review_Flow_5", "role_supervisor_l3_pr_review_Flow_6"
+	if _, ok := off[approve]; !ok {
+		t.Fatalf("default bundle must keep the retargeted Approve flow as a unit")
+	}
+	for flow, owner := range map[string]string{approve: "CheckProductsAtApproval", reject: "UseReviewerReason"} {
+		if _, ok := on[flow]; ok {
+			t.Errorf("%s should fold when enabled", flow)
+		}
+		if !containsString(on[owner].SupportingFlowIDs, flow) {
+			t.Errorf("%s should support %s, got %v", flow, owner, on[owner].SupportingFlowIDs)
+		}
+	}
+	if len(on) != len(off)-2 {
+		t.Errorf("expected exactly two fewer units, got %d vs %d", len(on), len(off))
+	}
+	// Skip: the "Ya" flow now enters the added CheckZeroDelta task, which is
+	// that task's incoming wiring; the bypass itself is the new gateway branch.
+	skipOff, skipOn := units("skip", false), units("skip", true)
+	if _, ok := skipOn["role_staff_l3_adj_submit_Flow_3"]; ok || !containsString(skipOn["CheckZeroDelta"].SupportingFlowIDs, "role_staff_l3_adj_submit_Flow_3") {
+		t.Errorf("skip: Flow_3 should fold into CheckZeroDelta")
+	}
+	if _, ok := skipOn["ZeroDeltaDecision"]; !ok || len(skipOn) != len(skipOff)-1 {
+		t.Errorf("skip: only Flow_3 may fold, %d -> %d", len(skipOff), len(skipOn))
+	}
+	// Redo returns to an element that already existed; that flow is the
+	// behavior change and must stay reviewable.
+	redoOff, redoOn := units("redo", false), units("redo", true)
+	for id := range redoOff {
+		if _, ok := redoOn[id]; !ok {
+			t.Errorf("redo: %s folded", id)
+		}
+	}
+}
+
+func containsString(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}

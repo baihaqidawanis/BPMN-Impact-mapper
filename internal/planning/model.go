@@ -33,6 +33,9 @@ type Limits struct {
 	ExcerptRunes         int
 	GroupGatewayChanges  bool
 	GroupGatewayBranches bool
+	// GroupRetargetFlows folds an existing flow whose only change is a new
+	// target that was itself added into that added element's unit. Opt-in.
+	GroupRetargetFlows bool
 	// DisablePatternRules marks the bundle's process context for an
 	// ablation run without pattern-specific detectors and guards.
 	DisablePatternRules bool

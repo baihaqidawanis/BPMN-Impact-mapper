@@ -53,6 +53,7 @@ func run(arguments []string) error {
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
 	agentParallel := flags.Int("agent-parallel", 1, "Ultra Light file strategy: BPMN changes analysed at once (1-4); use >1 only when the Ollama server runs requests in parallel (OLLAMA_NUM_PARALLEL)")
 	agentStrategy := flags.String("agent-strategy", planning.StrategyStandard, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
+	foldRetargets := flags.Bool("agent-fold-retargets", false, "fold a sequence flow whose only change is a new target that was itself added into that element (fewer agent targets; changes the context ID)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
@@ -172,6 +173,10 @@ func run(arguments []string) error {
 			log.Printf("pattern rules disabled (ablation run)")
 		default:
 			return errors.New("--pattern-rules must be on or off")
+		}
+		if *foldRetargets {
+			agents.GroupRetargetFlows = true
+			log.Printf("agent targets: flows retargeted to added elements are folded into those elements")
 		}
 		agents.DetectRevision = func(repo string) string {
 			if rev := ingest.DetectGitRevision(repo); rev != "" {

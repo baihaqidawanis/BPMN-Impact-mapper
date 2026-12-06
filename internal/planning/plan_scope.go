@@ -18,6 +18,27 @@ var diagramModelEdit = regexp.MustCompile(`(?i)\b(edit|modify|update)\s+(the\s+)
 // developer should document or implement in service code.
 var diagramNodeEdit = regexp.MustCompile(`(?i)^(add|insert|create)\s+(a\s+|an\s+|the\s+)?(new\s+)?(BPMN\s+(element|gateway|sequence flow)|gateway element)\b`)
 
+// Model-element recipes copied from the BPMN diff instead of code edits:
+// "Add a new gateway 'X' that ...", "Add X gateway to route ...", "Update the
+// sequence flow for 'Approve' ...", "Modify the 'Y' task label to ...". They
+// name diagram elements, not functions, so a developer cannot apply them.
+var diagramRecipeEdit = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^(add|insert|create)\s+(a\s+|an\s+|the\s+)?(new\s+)?(gateway|task|sequence\s+flow)\s+['"` + "`" + `(]`),
+	regexp.MustCompile(`(?i)^(add|insert|create)\s+['"` + "`" + `]?[A-Za-z][A-Za-z0-9_]*['"` + "`" + `]?\s+(gateway|task)\b`),
+	regexp.MustCompile(`(?i)^(update|modify|change|rewire)\s+(the\s+)?sequence\s+flows?\b`),
+	regexp.MustCompile(`(?i)^(update|modify|change|rename)\b.{0,80}\btask\s+label\b`),
+}
+
+func isDiagramRecipe(step string) bool {
+	step = strings.TrimLeft(strings.TrimSpace(step), "0123456789.)-* ")
+	for _, re := range diagramRecipeEdit {
+		if re.MatchString(step) {
+			return true
+		}
+	}
+	return false
+}
+
 // A diagram-edit recipe assigned to an implementation/doc file cannot implement
 // a blueprint change. This guard only catches explicit, high-confidence cases;
 // semantic source correctness still requires review.
@@ -37,7 +58,7 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	steps := append(append([]string{}, p.Steps...), p.ProposedChanges...)
 	authoring := false
 	for _, step := range steps {
-		if diagramNodeEdit.MatchString(strings.TrimSpace(step)) {
+		if diagramNodeEdit.MatchString(strings.TrimSpace(step)) || isDiagramRecipe(step) {
 			authoring = true
 			break
 		}
@@ -193,7 +214,12 @@ func (s sessionCallerCatalog) HasProductionCaller(file, symbol string) bool {
 	return false
 }
 
-var testCrossProdGoEditRe = regexp.MustCompile(`(?i)\b(?:in\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?\s*,\s*(?:modify|edit|update|add|insert|implement|change)\b|(?:modify|edit|update)\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?|implement\b[^.;\n]{0,40}\bin\s+` + "`" + `?([a-z0-9_./-]+\.go)` + "`" + `?)`)
+// File names may be wrapped in backticks or single/double quotes, and the verb
+// may precede a quoted symbol: "Modify the 'TransitionRequest' function in
+// 'backend/.../store.go' to ...".
+const quoteOpt = `['"` + "`" + `]?`
+
+var testCrossProdGoEditRe = regexp.MustCompile(`(?i)\b(?:in\s+` + quoteOpt + `([a-z0-9_./-]+\.go)` + quoteOpt + `\s*,\s*(?:modify|edit|update|add|insert|implement|change)\b|(?:modify|edit|update)\s+` + quoteOpt + `([a-z0-9_./-]+\.go)` + quoteOpt + `|(?:implement|modify|edit|update|change)\b[^.;\n]{0,60}?\bin\s+` + quoteOpt + `([a-z0-9_./-]+\.go)` + quoteOpt + `)`)
 
 func validateTestCrossFileEdit(p FilePlan) error {
 	if p.Action == domain.ActionNoAction {
