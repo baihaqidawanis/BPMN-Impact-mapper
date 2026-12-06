@@ -461,7 +461,7 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 	if testPlanTarget(primary) {
 		// validateTestCrossFileEdit rejects a test plan that tells the reader to
 		// edit production code; say so before the first turn, not after it.
-		lines = append(lines, fmt.Sprintf("TEST FILE SCOPE: %s holds tests only. Plan only test code in this file: fixtures and setup, the call to the existing entry point, and the asserted outcomes. The production behavior is planned in a separate production-file proposal (see related_proposals); refer to it as the behavior under test and never write that a production file is to be modified, edited, updated or implemented. Assert the outcome that proposal states for each scenario (success or error, status code, stored state, audit), as listed in its target_behavior and acceptance_checks; never expect an error where it returns success, or the reverse.", p.File))
+		lines = append(lines, fmt.Sprintf("TEST FILE SCOPE: %s holds tests only. Plan only test code in this file: fixtures and setup, the call to the existing entry point, and the asserted outcomes. The production behavior is planned in a separate production-file proposal (see related_proposals); refer to it as the behavior under test and never write that a production file is to be modified, edited, updated or implemented. Assert the outcome that proposal states for each scenario (success or error, the status code when the test goes through an HTTP handler, stored state, audit), as listed in its target_behavior and acceptance_checks; never expect an error where it returns success, or the reverse.", p.File))
 	}
 	seen := map[string]bool{}
 	for _, d := range decisions {
