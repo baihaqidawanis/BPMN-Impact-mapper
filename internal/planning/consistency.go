@@ -54,12 +54,14 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 	var revisionTarget AgentRole
 	for i, file := range files {
 		part := s
-		part.Draft = groups[file]
-		part.Bundle = consistencyBundle(s.Bundle, part.Draft, false)
-		part.Decisions = consistencyDecisions(s.Decisions, part.Draft)
+		// Requirements and evidence come from every proposal of the file; the
+		// model reviews only the ones that carry an edit.
+		part.Bundle = consistencyBundle(s.Bundle, groups[file], false)
+		part.Decisions = consistencyDecisions(s.Decisions, groups[file])
+		part.Draft = withoutCoveredPointers(groups[file])
 		contracts := BuildProposalContracts(s.Draft, part.Draft)
 		contracts = append(contracts, BuildProposalContracts(SchemaContextPlans(part.Bundle, e.Schema), nil)...)
-		fileInstruction := "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. A proposal whose summary starts with \"" + consolidatedPointerPrefix + "\" carries no separate edit: judge its BPMN change through the consolidated proposal for this file. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
+		fileInstruction := pointerCoverageNote(groups[file]) + "FINAL FILE REVIEW: all proposals for this file are supplied together with their source evidence and process graphs. Check this file's responsibility within the coordinated proposal, action scope and interfaces. Related proposals are planned contracts only, not source proof. Do not require a test file to implement the backend behavior it tests. A proposal whose summary starts with \"" + consolidatedPointerPrefix + "\" carries no separate edit: judge its BPMN change through the consolidated proposal for this file. When a proposal explicitly schedules a new forward SQL migration to add or alter a schema constraint or column, do not mark scope, contracts, or failure_tests REVISE merely because the schema SQL file is outside this excerpt. No source tools are available. Return review only."
 		r, n, partErr := e.reviewConsistencyPart(ctx, fmt.Sprintf("%s-cf-%d", id, i), part, fileInstruction, contracts)
 		turns += n
 		if errors.Is(partErr, ErrAgentContextLimit) && len(part.Draft) == 1 && len(s.Bundle.Changes) > 1 {
@@ -134,7 +136,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 	// Detailed steps and evidence were reviewed above. This turn reviews only
 	// cross-file contracts, retaining every plan's requirements and proposed edits.
 	compact := s
-	compact.Draft = append([]FilePlan(nil), s.Draft...)
+	compact.Draft = withoutCoveredPointers(s.Draft)
 	for i := range compact.Draft {
 		if compact.Draft[i].Action != "NO_ACTION" {
 			compact.Draft[i].CurrentBehavior = ""
@@ -146,7 +148,7 @@ func (e FullRepositoryEngine) reviewCombinedPlan(ctx context.Context, id string,
 	}
 	compact.Bundle = consistencyBundle(s.Bundle, s.Draft, true)
 	compact.Decisions = nil
-	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, "FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits, acceptance checks and assumptions. Detailed steps and source evidence were checked separately. A proposal whose summary starts with \""+consolidatedPointerPrefix+"\" carries no separate edit: its BPMN change, edits and tests are those of the consolidated proposal it names, so judge it through that proposal and do not ask it for its own test assertions. A production-code proposal does not need its own test assertions when another proposal in the plan tests the same entry point. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. Do not infer source facts. Return review only.")
+	r, n, finalErr := e.reviewConsistencyPart(ctx, id+"-contracts", compact, pointerCoverageNote(s.Draft)+"FINAL CONTRACT REVIEW: every file proposal is present with target behavior, summary, proposed edits, acceptance checks and assumptions. Detailed steps and source evidence were checked separately. A proposal whose summary starts with \""+consolidatedPointerPrefix+"\" carries no separate edit: its BPMN change, edits and tests are those of the consolidated proposal it names, so judge it through that proposal and do not ask it for its own test assertions. A production-code proposal does not need its own test assertions when another proposal in the plan tests the same entry point. Check cross-file contracts and BPMN coverage. If a proposal makes a value required on every write but BPMN requires it at one transition, mark scope REVISE. Check that proposed tests exercise the entry point that implements the rule. Do not infer source facts. Return review only.")
 	r.Findings = append(findings, r.Findings...)
 	if canPartitionReview(finalErr) {
 		r.Issues = []string{"File reviews finished, but the combined contract review could not be validated. Check consistency across files before applying the plan."}

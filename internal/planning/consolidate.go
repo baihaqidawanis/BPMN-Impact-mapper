@@ -17,6 +17,48 @@ func isConsolidatedPointer(p FilePlan) bool {
 	return strings.HasPrefix(p.Summary, consolidatedPointerPrefix)
 }
 
+// withoutCoveredPointers drops pointer items whose file still has a
+// consolidated proposal in the list. A pointer repeats that proposal, so
+// reviewing it separately only costs output tokens; its BPMN change stays in
+// the review through pointerCoverageNote.
+func withoutCoveredPointers(draft []FilePlan) []FilePlan {
+	owners := map[string]bool{}
+	for _, p := range draft {
+		if !isConsolidatedPointer(p) {
+			owners[p.File] = true
+		}
+	}
+	out := make([]FilePlan, 0, len(draft))
+	for _, p := range draft {
+		if isConsolidatedPointer(p) && owners[p.File] {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// pointerCoverageNote tells the reviewer which BPMN changes have no proposal
+// of their own because the consolidated proposal of the same file covers them.
+func pointerCoverageNote(draft []FilePlan) string {
+	owners := map[string]bool{}
+	for _, p := range draft {
+		if !isConsolidatedPointer(p) {
+			owners[p.File] = true
+		}
+	}
+	var lines []string
+	for _, p := range draft {
+		if isConsolidatedPointer(p) && owners[p.File] {
+			lines = append(lines, fmt.Sprintf("%s %s in %s", p.ChangeType, p.ElementID, p.File))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "CONSOLIDATED COVERAGE: these BPMN changes are implemented by the single consolidated proposal of the named file and are not listed separately; count them as covered by it and judge them through its edits and acceptance checks: " + strings.Join(lines, "; ") + ". "
+}
+
 // consolidationGroups returns, per file in first-draft order, the draft
 // indices of MODIFY/ADD implementation plans from at least two different BPMN
 // changes. Documentation, historical migrations and existing pointers are

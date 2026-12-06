@@ -361,6 +361,11 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 		}
 		lines = append(lines, fmt.Sprintf("FILE-LEVEL PLAN: %s is the source owner for %d BPMN changes of ONE process revision: %s. Return exactly ONE plan, for change_type=%s element_id=%s file=%s%s, that implements every listed change together in this file; the host links the other changes to that plan, so return no separate item for them. Use one consistent set of names, error values, status values and audit codes across all edits, follow the cited source and the schema facts in related_proposals, keep unchanged sibling branches unchanged, name every listed change (by its BPMN name) in at least one proposed change and one acceptance check (combine related ones rather than dropping any), and stay within 8 proposed_changes, 8 acceptance_checks and 20 steps.", p.File, len(decisions), strings.Join(items, "; "), p.ChangeType, p.ElementID, p.File, symbol))
 	}
+	if norm := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/")); primary.Layer == "test" || strings.HasSuffix(norm, "_test.go") {
+		// validateTestCrossFileEdit rejects a test plan that tells the reader to
+		// edit production code; say so before the first turn, not after it.
+		lines = append(lines, fmt.Sprintf("TEST FILE SCOPE: %s holds tests only. Plan only test code in this file: fixtures and setup, the call to the existing entry point, and the asserted outcomes. The production behavior is planned in a separate production-file proposal (see related_proposals); refer to it as the behavior under test and never write that a production file is to be modified, edited, updated or implemented.", p.File))
+	}
 	seen := map[string]bool{}
 	for _, d := range decisions {
 		check, ok := changeTypeChecklist[d.ChangeType]

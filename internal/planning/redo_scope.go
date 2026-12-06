@@ -42,6 +42,11 @@ var (
 	redoRequestVerbRe  = regexp.MustCompile(`(?i)\brequest\s+(submit|publish|confirm|create|approve|release|post|send|archive|close)\b`)
 	redoActionVerbRe   = regexp.MustCompile(`(?i)\b(submit|publish|confirm|create|approve|release|post|archive|close|dispatch)\b`)
 	redoCreateIndoCue  = regexp.MustCompile(`(?i)\b(?:pembuatan|buat|catat)\b`)
+	// skipRequestCue matches a step that withholds the action request
+	// ("do not call the API", "without sending the request", "ensuring they do
+	// not trigger API calls").
+	skipRequestCue = regexp.MustCompile(`(?i)\b(?:do\s+not|does\s+not|don't|never|without|skip|instead\s+of)\s+(?:\w+\s+){0,2}(?:call(?:ing)?|send(?:ing)?|mak(?:e|ing)|trigger(?:ing)?|hit(?:ting)?|issu(?:e|ing))\s+(?:\w+\s+){0,2}(?:api|request|post|server|endpoint)s?\b`)
+	automaticCue   = regexp.MustCompile(`(?i)\bauto(?:matic(?:ally)?|-)`)
 )
 
 // redoRetryFlows returns new or rerouted sequence flows that close a retry
@@ -270,7 +275,7 @@ func clientRetryReviewerInstructionFor(pc *domain.ProcessContext) string {
 		retryAct = "retry"
 	}
 	if c.HasVersionRetry {
-		return fmt.Sprintf(" In a client-side retry loop where zero server write/commit serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and read/list endpoints (reloading the same record ID, requiring %s status and a newer version before manual %s, stopping recovery if missing/status changed/unchanged-version/reload-error, and never offering retry on HTTP 403); do not require backend error-contract changes or mark NO_ACTION server/domain/backend-test files REVISE.",
+		return fmt.Sprintf(" In a client-side retry loop where zero server write/commit serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and read/list endpoints (reloading the same record ID, requiring %s status and a newer version before manual %s, detecting staleness only from the server's 409 and never from a client-side version comparison that withholds the request, stopping recovery if missing/status changed/unchanged-version/reload-error, and never offering retry on HTTP 403); do not require backend error-contract changes or mark NO_ACTION server/domain/backend-test files REVISE.",
 			preStatus, retryAct)
 	}
 	return fmt.Sprintf(" In a client-side correction/retry loop where zero server write/commit serviceTasks were added or removed, client UI recovery reuses existing HTTP 409 conflict responses and existing read/detail endpoints (reloading the same parent/target record ID on 409 during %s, checking %s status and valid correctable options before manual retry without auto-POST, stopping recovery on HTTP 403, reload error, ineligible status, or if the user switched selection while the reload was in flight); do not invent new backend error contracts or mark NO_ACTION server/domain/backend-test files REVISE.",
@@ -412,6 +417,9 @@ func validateClientRetryLoopRouting(pc *domain.ProcessContext, plan FilePlan) er
 	}
 	allSteps := append(append([]string{}, plan.ProposedChanges...), plan.Steps...)
 	for _, step := range allSteps {
+		if c.HasVersionRetry && redoVersionDocCue.MatchString(step) && skipRequestCue.MatchString(step) && !automaticCue.MatchString(step) {
+			return fmt.Errorf("%w: %q decides staleness on the client and withholds the request (offending text: %q); the client only holds the version it loaded, so a stale version is known only from the server's HTTP 409 — always send the existing %s request with the loaded version and start the reload/manual-retry recovery when it answers 409", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), retryAct)
+		}
 		if matchUnnegated(autoResubmitCue, step) {
 			return fmt.Errorf("%w: %q instructs automatic resubmission (offending text: %q); the BPMN retry loop requires manual user confirmation — reload and display the refreshed data/options, then wait for explicit manual user action to %s", ErrAgentPlanIncomplete, plan.File, compactSnippet(step, 150), retryAct)
 		}
