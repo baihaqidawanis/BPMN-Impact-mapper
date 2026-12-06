@@ -92,8 +92,50 @@ func dropPipelineMeta(s string) string {
 	return s
 }
 
+// spokenIndexRef matches a numbered prompt slot written out, such as
+// "Evidence indices 5 and 6", "evidence_index 3" or "the target index 0".
+var spokenIndexRef = regexp.MustCompile(`(?i)\b(?:the\s+)?(?:candidate[ _])?(evidence|target)[ _]ind(ex|ices)\s*[:=#]?\s*\d+(?:\s*(?:,\s*(?:and\s+)?|and\s+)\d+)*`)
+
+var (
+	sentenceStartRef = regexp.MustCompile(`(^|[.!?]\s+)(the cited source|this target|these targets)`)
+	slotNumber       = regexp.MustCompile(`\d+`)
+)
+
+// plainIndexRefs drops a parenthetical that cites a prompt slot and rewrites
+// a slot named inside a sentence as a plain reference ("The cited source
+// shows ..."), because the sentence around it usually still describes the
+// source.
+func plainIndexRefs(s string) string {
+	if !spokenIndexRef.MatchString(s) {
+		return s
+	}
+	s = parenthetical.ReplaceAllStringFunc(s, func(p string) string {
+		if spokenIndexRef.MatchString(p) {
+			return ""
+		}
+		return p
+	})
+	s = spokenIndexRef.ReplaceAllStringFunc(s, func(m string) string {
+		sub := spokenIndexRef.FindStringSubmatch(m)
+		plural := strings.EqualFold(sub[2], "ices") || len(slotNumber.FindAllString(m, -1)) > 1
+		switch {
+		case strings.EqualFold(sub[1], "target") && plural:
+			return "these targets"
+		case strings.EqualFold(sub[1], "target"):
+			return "this target"
+		case plural:
+			return "the cited source lines"
+		}
+		return "the cited source"
+	})
+	return sentenceStartRef.ReplaceAllStringFunc(s, func(m string) string {
+		sub := sentenceStartRef.FindStringSubmatch(m)
+		return sub[1] + strings.ToUpper(sub[2][:1]) + sub[2][1:]
+	})
+}
+
 func tidyPlanText(s string) string {
-	return dropPipelineMeta(internalIndexRef.ReplaceAllString(closeCutText(s), ""))
+	return dropPipelineMeta(plainIndexRefs(internalIndexRef.ReplaceAllString(closeCutText(s), "")))
 }
 
 // closeCutPlanText tidies every free-text field of a decoded plan.
