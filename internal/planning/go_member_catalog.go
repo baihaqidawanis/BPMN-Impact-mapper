@@ -327,7 +327,7 @@ func goMemberIssues(p FilePlan, idx *GoMemberIndex) []string {
 			continue
 		}
 		seen[name+"."+member] = true
-		if proposesMember(text, member) {
+		if proposesMember(text, member, info.Name) {
 			continue
 		}
 		members := make([]string, 0, len(info.Members))
@@ -343,10 +343,14 @@ func goMemberIssues(p FilePlan, idx *GoMemberIndex) []string {
 	return issues
 }
 
-func proposesMember(text, member string) bool {
+// proposesMember reports whether a sentence adds member to the type: it names
+// the member, uses an add verb, and names the type or calls the member a
+// field or method. "Add d.Reason to the UPDATE" only uses the member.
+func proposesMember(text, member, typeName string) bool {
 	word := regexp.MustCompile(`\b` + regexp.QuoteMeta(member) + `\b`)
+	owner := regexp.MustCompile(`(?i)\b(?:` + regexp.QuoteMeta(typeName) + `|fields?|members?|methods?|propert(?:y|ies))\b`)
 	for _, sentence := range planSentences(text) {
-		if word.MatchString(sentence) && goAddVerb.MatchString(sentence) {
+		if word.MatchString(sentence) && goAddVerb.MatchString(sentence) && owner.MatchString(sentence) {
 			return true
 		}
 	}

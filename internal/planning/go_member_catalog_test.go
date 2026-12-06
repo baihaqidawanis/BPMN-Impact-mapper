@@ -74,6 +74,9 @@ func TestGoMemberIssuesRejectsMissingField(t *testing.T) {
 	if len(issues) != 1 {
 		t.Fatalf("issues = %#v, want one", issues)
 	}
+	if got := goMemberIssues(goMemberPlan("Add d.Reason to the UPDATE statement."), idx); len(got) != 1 {
+		t.Fatalf("using a member with an add verb is not adding it: %#v", got)
+	}
 	for _, want := range []string{"d is app.Document", "no field or method Reason", "Approve, ID, Status"} {
 		if !strings.Contains(issues[0], want) {
 			t.Fatalf("issue %q lacks %q", issues[0], want)
