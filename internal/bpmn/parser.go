@@ -156,7 +156,9 @@ func Parse(data []byte, limits Limits) (*domain.Graph, error) {
 				if err != nil {
 					return nil, err
 				}
-				if currentElement := topElement(elementStack); currentElement != nil {
+				if currentFlow != nil {
+					currentFlow.Documentation = strings.TrimSpace(documentation)
+				} else if currentElement := topElement(elementStack); currentElement != nil {
 					currentElement.Documentation = strings.TrimSpace(documentation)
 				}
 				depth--

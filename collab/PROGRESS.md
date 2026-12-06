@@ -4,6 +4,12 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 6 Desember 2026 (sore) · Claude · Rule book τ prime, keputusan RRF k = 60, kebijakan metrik
+
+- **Rule book invisible prime task** ([invisible.go](../internal/diff/invisible.go), saklar `BPMN_IMPACT_TAU_CONTEXT=1`, default mati). R1 skip, R2 redo, R3 switch, dan R4 untuk kotak "τ"/"t"/"tau"/kosong. Hanya untuk flow baru atau yang dialihkan. XOR→AND/OR (stack non-prime, wilayah Bima) tidak dilabeli. Label dan nama aktivitas di sekitar τ masuk ke query BM25/Semantic, bundle agent (`invisible_task`), dan laporan web (baris "Invisible task (τ)"). Dengan multi-level, task L3 dari callActivity di sekitar τ ikut masuk. Untuk skip, aktivitas yang dilompati hanya diambil dari cabang yang kondisinya berlawanan (berbagi kata keputusan, misalnya "selisih"), bukan dari cabang gagal. 17 test rule book: 3 fixture τ terlabel benar, 8 fixture bertask-nama termasuk NFC tetap tanpa label, 5 batas R3, stack non-prime, dan cabang gagal. `go test ./...` PASS, `tsc` lolos. Benchmark mendukung `multi_level` per skenario.
+- **RRF k = 60 dikunci.** Sweep k = 20/60/80 lengkap untuk 7 kasus. k = 10/40/100 dihentikan setelah dua kali crash karena memori. Hybrid hanya bergeser ≤ 0,01 MAP dan Recall@5 tetap. Laporan dan alasannya ada di [RINGKASAN.md](../outputs/rrf-k-sweep-poc7-2026-12-05/RINGKASAN.md), dengan kolom BM25, Semantic, Fusion, dan Hybrid terpisah.
+- **Kebijakan metrik planning (keputusan Haqi):** angka utama di Bab IV adalah **precision, recall, dan F1 per skenario proses**, yaitu gabungan file unik seluruh rencana dibandingkan dengan acuan skenario. Angka per perubahan (per gateway atau task) tidak dijadikan angka utama; cukup di lampiran sebagai transparansi. Metrik retrieval (MAP/MRR/Recall@k) tetap per perubahan berlabel karena itu metrik peringkat.
+
 ### 6 Desember 2026 · Claude · Ringkasan untuk handoff (Gemini/Codex)
 
 **Yang dikerjakan 5 Desember (rincian ada di entri di bawah):**

@@ -387,6 +387,9 @@ func queryFor(change domain.Change) ([]string, []string) {
 		raw = append(raw, change.Context.BranchTerms...)
 		// A changed callActivity is implemented by its called process.
 		raw = append(raw, change.Context.CalledProcessTerms()...)
+		// An invisible task has no name of its own; the activities it skips,
+		// repeats or switches between carry its meaning.
+		raw = append(raw, change.Context.InvisibleTaskTerms()...)
 		for _, element := range append(append([]domain.ElementContext{}, change.Context.Predecessors...), change.Context.Successors...) {
 			raw = append(raw, element.Name)
 		}

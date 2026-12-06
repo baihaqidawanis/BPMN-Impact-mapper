@@ -207,6 +207,9 @@ func (strategy Strategy) queryText(change domain.Change) string {
 	if terms := change.Context.CalledProcessTerms(); len(terms) > 0 {
 		query += ". Called process: " + strings.Join(nonEmpty(terms), ", ")
 	}
+	if change.Context != nil && change.Context.InvisibleTask != nil {
+		query += ". Invisible " + change.Context.InvisibleTask.Kind + " task: " + strings.Join(nonEmpty(change.Context.InvisibleTaskTerms()), ", ")
+	}
 	if strategy.UseBaselineAnchors && change.Context != nil {
 		for _, anchor := range change.Context.BaselineAnchors {
 			if anchor.Name != "" && !strings.Contains(strings.ToLower(query), strings.ToLower(anchor.Name)) {

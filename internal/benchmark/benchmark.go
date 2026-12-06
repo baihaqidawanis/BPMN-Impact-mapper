@@ -43,6 +43,9 @@ type Scenario struct {
 	GroundTruthSHA256        string `json:"ground_truth_sha256"`
 	TruthScope               string `json:"truth_scope,omitempty"`
 	ExpectedInputFingerprint string `json:"expected_input_fingerprint,omitempty"`
+	// MultiLevel resolves callActivities against the repository's process
+	// models, as the analysis option of the same name.
+	MultiLevel bool `json:"multi_level,omitempty"`
 }
 
 type Analyzer interface {
@@ -205,7 +208,7 @@ func (runner Runner) Run(ctx context.Context, manifest Manifest) (Report, Timing
 			var firstMetrics evaluation.Metrics
 			reproducible := true
 			for repetition := 1; repetition <= manifest.Repetitions; repetition++ {
-				request := app.Request{RepositoryPath: scenario.RepositoryPath, RepositoryName: scenario.RepositoryName, Revision: scenario.Revision, OldBPMNPath: scenario.OldBPMNPath, NewBPMNPath: scenario.NewBPMNPath, Method: method, Retrieval: mapping.Options{TopK: manifest.TopK}}
+				request := app.Request{RepositoryPath: scenario.RepositoryPath, RepositoryName: scenario.RepositoryName, Revision: scenario.Revision, OldBPMNPath: scenario.OldBPMNPath, NewBPMNPath: scenario.NewBPMNPath, Method: method, Retrieval: mapping.Options{TopK: manifest.TopK}, MultiLevel: scenario.MultiLevel}
 				if method == domain.MethodConfiguration {
 					request.MappingConfigPath = scenario.MappingConfigPath
 				}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { planningContextURL, reportDownloadURL } from "@/lib/api";
 import { groupResults, independentChanges, matchesCategory, type ResultCategory } from "@/lib/report-results";
 import { fusionCalculation, hasFusion, rankingExplanation, traceExplanation, usesCodeEvidence } from "@/lib/report-explanation";
-import type { AnalysisMethod, Change, Impact, ProcessRef, Report, ScoreBreakdown } from "@/lib/types";
+import type { AnalysisMethod, Change, Impact, InvisibleTask, ProcessRef, Report, ScoreBreakdown } from "@/lib/types";
 import { ExportAction } from "./ExportAction";
 import { FadeContent } from "./motion/FadeContent";
 import styles from "./ReportView.module.css";
@@ -309,6 +309,14 @@ function ChangeCard({
               <div><dt>Directly after</dt><dd>{change.context.successors?.map(item => item.name || item.id).join(", ") || "Not recorded"}</dd></div>
               <div><dt>Branch conditions / labels</dt><dd>{change.context.branch_terms?.join("; ") || "Not recorded"}</dd></div>
               <div><dt>Related flow IDs</dt><dd>{change.context.related_flow_ids?.join(", ") || "Not recorded"}</dd></div>
+              {change.context.invisible_task && (
+                <div>
+                  <dt>Invisible task (τ)</dt>
+                  <dd>
+                    {invisibleTaskLabel(change.context.invisible_task)}
+                  </dd>
+                </div>
+              )}
               {change.context.called_process && (
                 <div>
                   <dt>Called process</dt>
@@ -551,6 +559,20 @@ function scoreLabel(name: keyof ScoreBreakdown): string {
 
 function levelLabel(process: ProcessRef): string {
   return process.level >= 0 ? `L${process.level}` : "level unknown";
+}
+
+const invisibleRoles: Record<string, string> = { skipped: "skips", repeated: "repeats", from: "leaves", to: "enters", before: "after" };
+
+/** One line per role, e.g. "τ skip (R1): after Submit adjustment · skips Review dan cek snapshot, Post selisih". */
+function invisibleTaskLabel(tau: InvisibleTask): string {
+  const groups = new Map<string, string[]>();
+  for (const activity of tau.activities ?? []) {
+    const names = groups.get(activity.role) ?? [];
+    names.push(activity.name || activity.id);
+    groups.set(activity.role, names);
+  }
+  const parts = [...groups].map(([role, names]) => `${invisibleRoles[role] ?? role} ${names.join(", ")}`);
+  return `τ ${tau.kind} (${tau.rule})${parts.length ? `: ${parts.join(" · ")}` : ""}`;
 }
 
 function processLabel(process: ProcessRef): string {

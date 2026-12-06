@@ -86,6 +86,20 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 			}
 			input.CalledProcess = &called
 		}
+		if change.Context != nil && change.Context.InvisibleTask != nil {
+			tau := *change.Context.InvisibleTask
+			tau.Description = boundedContext(tau.Description, 512, &input.ContextTruncated)
+			tau.Activities = nil
+			for _, activity := range change.Context.InvisibleTask.Activities {
+				activity.Name = boundedContext(activity.Name, 160, &input.ContextTruncated)
+				if len(activity.CalledTasks) > 8 {
+					activity.CalledTasks = activity.CalledTasks[:8]
+					input.ContextTruncated = true
+				}
+				tau.Activities = append(tau.Activities, activity)
+			}
+			input.InvisibleTask = &tau
+		}
 		if change.ChangeType == domain.ModifyGatewayCondition && len(input.BranchChanges) == 0 {
 			input.ContextIncomplete = true
 		}

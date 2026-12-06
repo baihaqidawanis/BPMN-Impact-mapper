@@ -77,6 +77,9 @@ type ChangeInput struct {
 	// CalledProcess is the repository process a changed callActivity invokes
 	// (multi-level BPMN); nil for other elements.
 	CalledProcess *domain.CalledProcess `json:"called_process,omitempty"`
+	// InvisibleTask labels an invisible prime task (skip, redo, switch)
+	// recognised by the rule book, with the activities around it.
+	InvisibleTask *domain.InvisibleTask `json:"invisible_task,omitempty"`
 	Candidates    []Candidate           `json:"candidates"`
 }
 

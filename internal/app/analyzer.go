@@ -47,7 +47,11 @@ type Analyzer struct {
 	Hierarchy func(root string, oldGraph, newGraph *domain.Graph, changes []domain.Change, inputs ...string) (*domain.ProcessHierarchy, []domain.Warning, string)
 	// BaselineContextHops enables bounded research-only context expansion. Zero is production.
 	BaselineContextHops int
-	Resolver            mapping.Resolver
+	// InvisibleTaskContext labels invisible prime tasks (skip, redo, switch)
+	// drawn as direct flows or τ tasks, and adds the activities around them
+	// to retrieval and planning context.
+	InvisibleTaskContext bool
+	Resolver             mapping.Resolver
 	// Indexers optionally supplies language adapters at the composition boundary.
 	Indexers *index.Registry
 }
@@ -102,6 +106,9 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	indexed := registry.Build(inventory)
 	artifacts, indexWarnings := indexed.Artifacts, indexed.Warnings
 	changes := diff.Compare(oldGraph, newGraph)
+	if analyzer.InvisibleTaskContext {
+		diff.AnnotateInvisibleTasks(oldGraph, newGraph, changes)
+	}
 	if analyzer.BaselineContextHops < 0 || analyzer.BaselineContextHops > 4 {
 		return domain.Report{}, errors.New("baseline context hops must be between zero and four")
 	}
@@ -190,6 +197,9 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	methodMetadata["change_policy"] = "gateway-condition-flow-grouping-v6-reroute-context"
 	if analyzer.IncludeSourceCallers {
 		methodMetadata["source_caller_policy"] = "top5-unique-name2-reverse3-cap128-related3-v1"
+	}
+	if analyzer.InvisibleTaskContext {
+		methodMetadata["invisible_task_policy"] = diff.InvisibleRuleVersion()
 	}
 	if analyzer.ConditionDeltaQueries {
 		methodMetadata["condition_query_policy"] = "per-flow-token-delta-gateway-label-v1-full-fallback"

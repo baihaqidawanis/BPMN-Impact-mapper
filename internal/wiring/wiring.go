@@ -32,7 +32,22 @@ func NewAnalyzerWithSemanticEmbedder(embedder semantic.Embedder) app.Analyzer {
 	registry := index.SourceContextRegistry()
 	analyzer := app.Analyzer{Resolver: strategyResolver{semanticEmbedder: embedder}, Indexers: &registry, IncludeSourceCallers: true, SourceCallers: relationprobe.CallerFiles}
 	analyzer.Hierarchy = hierarchy.Resolve
+	analyzer.InvisibleTaskContext = InvisibleTaskContextFromEnvironment()
 	return analyzer
+}
+
+// InvisibleTaskEnvironment switches on the invisible prime task rule book
+// (skip, redo, switch drawn as direct flows or τ tasks). Unset or "0" keeps
+// the frozen analysis identities; "1", "on" or "true" enables it.
+const InvisibleTaskEnvironment = "BPMN_IMPACT_TAU_CONTEXT"
+
+// InvisibleTaskContextFromEnvironment reads InvisibleTaskEnvironment.
+func InvisibleTaskContextFromEnvironment() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(InvisibleTaskEnvironment))) {
+	case "1", "on", "true", "yes":
+		return true
+	}
+	return false
 }
 
 type strategyResolver struct{ semanticEmbedder semantic.Embedder }

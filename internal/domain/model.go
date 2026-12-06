@@ -122,6 +122,9 @@ type Flow struct {
 	SourceRef string `json:"source_ref"`
 	TargetRef string `json:"target_ref"`
 	Condition string `json:"condition,omitempty"`
+	// Documentation is read for invisible-task context only; flow change
+	// detection compares endpoints, label and condition.
+	Documentation string `json:"documentation,omitempty"`
 }
 
 type Graph struct {
@@ -214,6 +217,57 @@ type ChangeContext struct {
 	// CalledProcess is set when the changed element is a callActivity whose
 	// calledElement resolves to a process model in the repository.
 	CalledProcess *CalledProcess `json:"called_process,omitempty"`
+	// InvisibleTask is set when the change introduces an invisible prime task
+	// (skip, redo or switch) recognised from the activity-graph structure.
+	InvisibleTask *InvisibleTask `json:"invisible_task,omitempty"`
+}
+
+// Invisible prime task kinds (Sungkono et al.). Non-prime stacks are not
+// labelled here.
+const (
+	InvisibleSkip   = "skip"
+	InvisibleRedo   = "redo"
+	InvisibleSwitch = "switch"
+)
+
+// InvisibleActivity is a named activity an invisible task routes around,
+// back to, from or into. Role is skipped, repeated, from, to or before.
+type InvisibleActivity struct {
+	ElementContext
+	Role          string `json:"role"`
+	CalledElement string `json:"called_element,omitempty"`
+	// CalledTasks are the task names of the process a callActivity invokes,
+	// filled when multi-level BPMN resolution is enabled.
+	CalledTasks []string `json:"called_tasks,omitempty"`
+}
+
+// InvisibleTask describes one invisible prime task: a direct sequence flow
+// (or an unnamed / "τ" task) between a choice and a point that no named
+// activity connects it to.
+type InvisibleTask struct {
+	Kind        string              `json:"kind"`
+	Rule        string              `json:"rule"`
+	FlowIDs     []string            `json:"flow_ids"`
+	Source      ElementContext      `json:"source"`
+	Target      ElementContext      `json:"target"`
+	Description string              `json:"description,omitempty"`
+	Activities  []InvisibleActivity `json:"activities,omitempty"`
+}
+
+// InvisibleTaskTerms returns the names that give an unnamed invisible task
+// its meaning: the flow description, the activities around it and, when
+// resolved, the tasks of called processes.
+func (context *ChangeContext) InvisibleTaskTerms() []string {
+	if context == nil || context.InvisibleTask == nil {
+		return nil
+	}
+	tau := context.InvisibleTask
+	terms := []string{tau.Description}
+	for _, activity := range tau.Activities {
+		terms = append(terms, activity.Name)
+		terms = append(terms, activity.CalledTasks...)
+	}
+	return terms
 }
 
 type BaselineAnchor struct {

@@ -51,6 +51,18 @@ export interface ChangeContext {
 	successors?: ElementRef[];
 	related_flow_ids?: string[];
 	called_process?: CalledProcess;
+	invisible_task?: InvisibleTask;
+}
+
+/** Invisible prime task (τ) recognised by the backend rule book. */
+export interface InvisibleTask {
+	kind: "skip" | "redo" | "switch" | string;
+	rule: string;
+	flow_ids: string[];
+	source: ElementRef;
+	target: ElementRef;
+	description?: string;
+	activities?: (ElementRef & { role: string; called_element?: string; called_tasks?: string[] })[];
 }
 
 export interface Evidence {

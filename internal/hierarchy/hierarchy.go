@@ -321,6 +321,19 @@ func (index *Index) AnnotateChanges(oldGraph, newGraph *domain.Graph, changes []
 		return nil
 	}
 	for i := range changes {
+		// Invisible tasks that skip or switch around callActivities borrow the
+		// called processes' task names.
+		if context := changes[i].Context; context != nil && context.InvisibleTask != nil {
+			for j := range context.InvisibleTask.Activities {
+				activity := &context.InvisibleTask.Activities[j]
+				if activity.CalledElement == "" {
+					continue
+				}
+				if called := index.Called(activity.CalledElement); called.Resolved {
+					activity.CalledTasks = append([]string{called.Name}, called.Tasks...)
+				}
+			}
+		}
 		element := changes[i].NewElement
 		if element == nil || element.Type != "callActivity" {
 			element = changes[i].OldElement
