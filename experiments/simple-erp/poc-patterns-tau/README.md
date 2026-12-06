@@ -5,9 +5,10 @@ Folder ini berisi varian dari [poc-patterns](../poc-patterns/README.md) dengan p
 | Kasus | Yang diubah dari fixture bertask-nama | Bentuk τ | Acuan |
 |---|---|---|---|
 | [switch](switch/after.bpmn) | `PrepareInactiveReason` dihapus; `SwitchToRejection` langsung ke `RejectionJoin` | panah gateway → gateway lintas cabang (approve → penolakan) | sama: `ApprovalProductDecision` → `store.go`, `operations_test.go` |
+| [skip-l2](skip-l2/after.bpmn) | Before = BPMN Level 2 adjustment Simple-ERP apa adanya; After menambah `SkipReviewAndPost` dari gateway `Adjustment SUBMITTED?` langsung ke merge akhir | panah gateway → gateway yang melewati tahap Review dan Post | `MODIFY_SEQUENCE_FLOW / SkipReviewAndPost` → inventory `store.go`, `operations_test.go` |
 | [redo-pr-submit](redo-pr-submit/after.bpmn) | `RefreshDraftPR` dihapus; `RetryStalePR` kembali langsung ke `Kirim PR untuk review` | panah balik dari gateway ke pendahulu | `MODIFY_SEQUENCE_FLOW / RetryStalePR` → `purchase-request-panel.tsx` |
 
-Perilaku yang sebelumnya tertulis di dokumentasi task yang dihapus dipindah ke dokumentasi sequence flow. Before tidak berubah. Skip belum dibuat: langkah `CloseWithoutAdjustment` menyimpan status `NO_ADJUSTMENT`, jadi itu aktivitas nyata. Bentuk τ untuk Skip memerlukan keputusan perilaku terlebih dahulu.
+Perilaku yang sebelumnya tertulis di dokumentasi task yang dihapus dipindah ke dokumentasi sequence flow. Before tidak berubah. Skip dibuat di Level 2, bukan Level 3. Pada fixture Level 3, `CloseWithoutAdjustment` menyimpan `NO_ADJUSTMENT` sehingga merupakan aktivitas nyata. Pada Level 2, yang dilewati adalah tahap Review dan Post, dan perubahan status menjadi bagian dari tahap Submit yang sudah ada. Di level inilah pengguna bisnis menggambar "lewati approval".
 
 Bangun ulang dan validasi dari root repository:
 
@@ -16,4 +17,4 @@ python -B experiments/tools/build_tau_variants.py
 go run ./cmd/bpmn-check --path experiments/simple-erp/poc-patterns-tau --research-convention
 ```
 
-Analisis BM25 awal pada Redo τ: untuk `RetryStalePR`, `purchase-request-panel.tsx` tidak masuk lima kandidat teratas. Hasil Hybrid dan Fast planning belum dijalankan.
+Analisis BM25 awal: pada Redo τ, `purchase-request-panel.tsx` tidak masuk lima kandidat teratas untuk `RetryStalePR`. Pada Skip τ, kandidat teratas untuk `SkipReviewAndPost` adalah file dashboard frontend, sedangkan `Store.TransitionAdjustment` baru muncul di unit gateway `Adjustment SUBMITTED?`. Hasil Hybrid dan Fast planning belum dijalankan.

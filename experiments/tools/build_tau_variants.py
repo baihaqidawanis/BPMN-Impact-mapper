@@ -115,7 +115,73 @@ def build(case: str) -> None:
     print(f"{case}: removed {task}, {flow} now -> {target}")
 
 
+SIMPLE_ERP = Path("C:/Simple-ERP")
+L2_ADJUSTMENT = "docs/bpm-haqi/roles/staff/inventory/level-2/role-staff-l2-inv-adjustment.bpmn"
+P = "role_staff_l2_inv_adjustment_"
+SKIP_FLOW = "SkipReviewAndPost"
+
+
+def build_skip_l2() -> None:
+    """Skip as an invisible task on the Level 2 adjustment flow.
+
+    Before is the Simple-ERP Level 2 diagram as-is. After adds one sequence
+    flow from gateway `Adjustment SUBMITTED?` straight to the result merge, so
+    an adjustment whose lines all have zero difference skips the Review and
+    Post stages. No activity sits on that branch: the reduction inserts a skip
+    tau between the two gateways. The state change belongs to the existing
+    Submit stage, described in its documentation.
+    """
+    out = DST / "skip-l2"
+    out.mkdir(parents=True, exist_ok=True)
+    source = SIMPLE_ERP / L2_ADJUSTMENT
+    shutil.copy2(source, out / "before.bpmn")
+    xml = source.read_text(encoding="utf-8")
+
+    stage1 = f'<bpmn:callActivity id="{P}stage1" name="Submit adjustment" calledElement="c1:Process_role_staff_l3_adj_submit">'
+    if stage1 not in xml:
+        raise SystemExit("stage1 not found")
+    xml = xml.replace(
+        stage1,
+        stage1 + "\n      <bpmn:documentation>Jika selisih setiap baris nol, submit menyimpan status NO_ADJUSTMENT, "
+        "versi baru, dan audit dalam transaksi submit, tanpa masuk antrean review. Satu baris nonnol, "
+        "termasuk pasangan selisih berlawanan, tetap menjadi SUBMITTED.</bpmn:documentation>",
+        1,
+    )
+    gate_out = f'      <bpmn:outgoing>{P}Flow_6</bpmn:outgoing>\n'
+    xml = xml.replace(gate_out, gate_out + f"      <bpmn:outgoing>{SKIP_FLOW}</bpmn:outgoing>\n", 1)
+    merge_out = f'      <bpmn:outgoing>{P}result_joined</bpmn:outgoing>'
+    merge_block = re.search(rf'<bpmn:exclusiveGateway id="{P}result_merge".*?</bpmn:exclusiveGateway>', xml, flags=re.S).group(0)
+    xml = xml.replace(merge_block, merge_block.replace(merge_out, f"      <bpmn:incoming>{SKIP_FLOW}</bpmn:incoming>\n" + merge_out), 1)
+    old6 = f'<bpmn:sequenceFlow id="{P}Flow_6" name="Ya" sourceRef="{P}gate1" targetRef="{P}stage2">\n      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>'
+    new6 = old6.replace('name="Ya"', 'name="Ya; ada selisih nonnol"').replace(">Ya<", ">Ya; ada baris dengan selisih nonnol<")
+    if old6 not in xml:
+        raise SystemExit("Flow_6 not found")
+    xml = xml.replace(old6, new6, 1)
+    anchor = f'    <bpmn:sequenceFlow id="{P}Flow_7"'
+    skip = (
+        f'    <bpmn:sequenceFlow id="{SKIP_FLOW}" name="Ya; semua selisih nol" sourceRef="{P}gate1" targetRef="{P}result_merge">\n'
+        "      <bpmn:documentation>Adjustment NO_ADJUSTMENT melewati tahap Review dan Post. Stok tidak berubah dan tidak ada "
+        "stock movement.</bpmn:documentation>\n"
+        '      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya; semua baris berselisih nol</bpmn:conditionExpression>\n'
+        "    </bpmn:sequenceFlow>\n"
+    )
+    xml = xml.replace(anchor, skip + anchor, 1)
+    edge = (
+        f'      <bpmndi:BPMNEdge id="{SKIP_FLOW}_di" bpmnElement="{SKIP_FLOW}">\n'
+        '        <di:waypoint x="1022" y="173"/>\n        <di:waypoint x="1022" y="60"/>\n'
+        '        <di:waypoint x="3144" y="60"/>\n        <di:waypoint x="3144" y="218"/>\n'
+        "      </bpmndi:BPMNEdge>\n"
+    )
+    plane_end = "    </bpmndi:BPMNPlane>"
+    if plane_end not in xml:
+        raise SystemExit("BPMNPlane end not found")
+    xml = xml.replace(plane_end, edge + plane_end, 1)
+    (out / "after.bpmn").write_text(xml, encoding="utf-8")
+    print(f"skip-l2: {SKIP_FLOW} gate1 -> result_merge (skips Review and Post)")
+
+
 if __name__ == "__main__":
     DST.mkdir(parents=True, exist_ok=True)
     for name in VARIANTS:
         build(name)
+    build_skip_l2()
