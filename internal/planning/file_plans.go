@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -273,6 +274,72 @@ func changeTitle(b EvidenceBundle, changeType domain.ChangeType, elementID strin
 	return elementID
 }
 
+// documentedRuleLines quotes the documentation that each changed element or
+// flow adds or rewrites (at most four sentences per change). The text comes
+// from the BPMN input, so it is the modeller's own statement of the change,
+// not an evaluation reference.
+func documentedRuleLines(b EvidenceBundle, decisions []CandidateDecision) []string {
+	seen := map[string]bool{}
+	var out []string
+	total := 0
+	for _, d := range decisions {
+		key := string(d.ChangeType) + "\x00" + d.ElementID
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		var rules []string
+		for _, sentence := range planSentences(changedDocumentation(b, d.ChangeType, d.ElementID)) {
+			sentence = strings.TrimSpace(sentence)
+			if sentence != "" && len(rules) < 4 {
+				rules = append(rules, strconv.Quote(strings.TrimSuffix(sentence, ".")+"."))
+			}
+		}
+		if len(rules) == 0 {
+			continue
+		}
+		line := changeTitle(b, d.ChangeType, d.ElementID) + ": " + strings.Join(rules, " ")
+		if total+len(line) > 1200 {
+			break
+		}
+		total += len(line)
+		out = append(out, line+";")
+	}
+	return out
+}
+
+// changedDocumentation returns the after-revision documentation of a changed
+// element or flow when the change adds it or rewrites it; unchanged text is
+// existing behaviour and returns "".
+func changedDocumentation(b EvidenceBundle, changeType domain.ChangeType, elementID string) string {
+	var before, after string
+	for _, c := range b.Changes {
+		if c.ChangeType != changeType || c.ElementID != elementID {
+			continue
+		}
+		if c.Before != nil {
+			before = c.Before.Documentation
+		}
+		if c.After != nil {
+			after = c.After.Documentation
+		}
+		break
+	}
+	// A changed flow's element input carries its label or condition; its
+	// documentation lives on the flow in the process graphs.
+	if pc := b.ProcessContext; pc != nil && pc.After != nil && pc.After.Flows[elementID] != nil {
+		after = pc.After.Flows[elementID].Documentation
+		before = ""
+		if pc.Before != nil && pc.Before.Flows[elementID] != nil {
+			before = pc.Before.Flows[elementID].Documentation
+		}
+	}
+	if strings.TrimSpace(after) == strings.TrimSpace(before) {
+		return ""
+	}
+	return after
+}
+
 // changeTypeChecklist lists what a plan for each change type must settle.
 // It names obligations of the BPMN change type, never project-specific code.
 var changeTypeChecklist = map[domain.ChangeType]string{
@@ -378,6 +445,9 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 		}
 		seen[key] = true
 		lines = append(lines, fmt.Sprintf("CHECKLIST %s %s: %s", d.ChangeType, changeTitle(b, d.ChangeType, d.ElementID), check))
+	}
+	if rules := documentedRuleLines(b, decisions); len(rules) > 0 {
+		lines = append(lines, "BPMN DOCUMENTED RULES (documentation that the changed elements add or rewrite): "+strings.Join(rules, " ")+" Each quoted statement is a requirement of its change. Cover every statement this file owns in proposed_changes and acceptance_checks; when a statement names a failure and its outcome, plan that outcome and check it. Leave a statement that another file owns to that file's proposal.")
 	}
 	if facts := sourceWriteFacts(primary.Evidence); len(facts) > 0 {
 		lines = append(lines, fmt.Sprintf("SOURCE WRITE FACTS: the cited SQL in %s writes %s. Do not state that one of these columns is not written or not recorded on a path that runs this statement; say what each changed path writes.", primary.File, strings.Join(facts, "; ")))
