@@ -3,7 +3,10 @@ package wiring
 import (
 	"context"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/fusion"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/mapping"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/retrieval"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/semantic"
 	"testing"
 )
 
@@ -56,6 +59,37 @@ func TestBothRankFilterRejectsAbsentAndDoesNotTrustHighConfidence(t *testing.T) 
 		impact := domain.Impact{Confidence: 1, Evidence: []domain.Evidence{{Type: "RRF_FUSION", Excerpt: item.excerpt}}}
 		if hasBothRanksWithin(impact, 10) != item.want {
 			t.Fatal(item.excerpt)
+		}
+	}
+}
+func TestProductionAblationsSwitchOffOneComponent(t *testing.T) {
+	base, err := NewContextStudyAnalyzer(identityOnlyEmbedder{}, "production")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, baseIdentity, err := base.Resolver.Resolve(domain.MethodHybrid, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{string(baseIdentity): true}
+	for _, mode := range []string{"prod-no-context", "prod-plain-bm25", "prod-plain-semantic", "prod-artifact-fusion"} {
+		analyzer, err := NewContextStudyAnalyzer(identityOnlyEmbedder{}, mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !analyzer.IncludeSourceCallers || analyzer.Indexers == nil {
+			t.Fatal("production ablation lost the production indexers", mode)
+		}
+		strategy, identity, err := analyzer.Resolver.Resolve(domain.MethodHybrid, "")
+		if err != nil || seen[string(identity)] {
+			t.Fatal("duplicate/missing ablation identity", mode, err)
+		}
+		seen[string(identity)] = true
+		combined := strategy.(contextStudyStrategy).inner.(fusion.Strategy)
+		_, plainLeft := combined.Left.(retrieval.BM25Only)
+		processContext := combined.Right.(semantic.Strategy).IncludeProcessContext
+		if plainLeft != (mode == "prod-plain-bm25") || processContext != (mode != "prod-plain-semantic") || combined.FileLevelFusion != (mode != "prod-artifact-fusion") {
+			t.Fatal("ablation changed more than one component", mode)
 		}
 	}
 }

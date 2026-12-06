@@ -23,6 +23,14 @@ func NewContextStudyAnalyzer(embedder semantic.Embedder, mode string) (app.Analy
 	if mode == "production" {
 		return NewAnalyzerWithSemanticEmbedder(embedder), nil
 	}
+	// Component ablations of the production Hybrid: each switches off exactly
+	// one component and keeps the production indexers and source callers.
+	switch mode {
+	case "prod-no-context", "prod-plain-bm25", "prod-plain-semantic", "prod-artifact-fusion":
+		analyzer := NewAnalyzerWithSemanticEmbedder(embedder)
+		analyzer.Resolver = contextStudyResolver{strategyResolver{embedder}, mode}
+		return analyzer, nil
+	}
 	switch mode {
 	case "full", "no-context", "no-start-end", "both-top10", "multi-hop4", "condition-focus", "generic-windows", "code-windows", "source-callers":
 	default:
@@ -73,6 +81,16 @@ func (resolver contextStudyResolver) Resolve(method domain.AnalysisMethod, path 
 		right.UseBaselineAnchors = true
 		combined.Right = right
 	}
+	switch resolver.mode {
+	case "prod-plain-bm25":
+		combined.Left = retrieval.BM25Only{}
+	case "prod-plain-semantic":
+		right := combined.Right.(semantic.Strategy)
+		right.IncludeProcessContext = false
+		combined.Right = right
+	case "prod-artifact-fusion":
+		combined.FileLevelFusion = false
+	}
 	wrapped := contextStudyStrategy{inner: combined, mode: resolver.mode}
 	config, err := json.Marshal(struct {
 		Base  json.RawMessage `json:"base"`
@@ -94,7 +112,7 @@ func (strategy contextStudyStrategy) MethodMetadata() map[string]string {
 }
 func (strategy contextStudyStrategy) Attach(ctx context.Context, changes []domain.Change, artifacts []domain.Artifact, options mapping.Options) ([]domain.Change, []domain.Warning, error) {
 	input := append([]domain.Change(nil), changes...)
-	if strategy.mode == "no-context" {
+	if strategy.mode == "no-context" || strategy.mode == "prod-no-context" {
 		for index := range input {
 			input[index].Context = nil
 		}

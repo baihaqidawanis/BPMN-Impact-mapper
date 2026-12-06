@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -35,14 +36,24 @@ func closeCutText(s string) string {
 	return trimmed + "…"
 }
 
+// internalIndexRef matches a parenthesised prompt index such as
+// "(target_index 1)": the slot number means nothing to a developer reading
+// the plan, so it is dropped from plan text.
+var internalIndexRef = regexp.MustCompile(`\s*\((?:candidate_)?(?:target|evidence)_ind(?:ex|ices)\s*[:=]?\s*\d+(?:\s*,\s*\d+)*\)`)
+
+func tidyPlanText(s string) string {
+	return internalIndexRef.ReplaceAllString(closeCutText(s), "")
+}
+
+// closeCutPlanText tidies every free-text field of a decoded plan.
 func closeCutPlanText(p *planning.FilePlan) {
-	p.CurrentBehavior = closeCutText(p.CurrentBehavior)
-	p.TargetBehavior = closeCutText(p.TargetBehavior)
-	p.DesignRationale = closeCutText(p.DesignRationale)
-	p.Summary = closeCutText(p.Summary)
+	p.CurrentBehavior = tidyPlanText(p.CurrentBehavior)
+	p.TargetBehavior = tidyPlanText(p.TargetBehavior)
+	p.DesignRationale = tidyPlanText(p.DesignRationale)
+	p.Summary = tidyPlanText(p.Summary)
 	for _, list := range [][]string{p.Steps, p.ProposedChanges, p.AcceptanceChecks, p.Assumptions} {
 		for i := range list {
-			list[i] = closeCutText(list[i])
+			list[i] = tidyPlanText(list[i])
 		}
 	}
 }

@@ -25,3 +25,16 @@ func TestCloseCutTextEndsAtLastSentence(t *testing.T) {
 		t.Fatal("cut without a sentence boundary not marked")
 	}
 }
+
+func TestTidyPlanTextDropsPromptIndexes(t *testing.T) {
+	cases := map[string]string{
+		"The file `store.go` (target_index 1) contains the method.":    "The file `store.go` contains the method.",
+		"See the test (evidence_indices 0, 3) for the current guard.":  "See the test for the current guard.",
+		"Keep the target index scope (a sentence about scope) intact.": "Keep the target index scope (a sentence about scope) intact.",
+	}
+	for in, want := range cases {
+		if got := tidyPlanText(in); got != want {
+			t.Fatalf("tidyPlanText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
