@@ -167,6 +167,8 @@ func TestValidatePlanSchemaRejectsInventedColumns(t *testing.T) {
 		"update set":     "UPDATE purchase_requests SET status='REJECTED', rejection_note=$2 WHERE id=$1",
 		"insert cols":    "INSERT INTO audit_logs (action, entity_id, actor_name) VALUES ($1,$2,$3)",
 		"backticked":     "Assert the `review_reason` contains the automatic message.",
+		"named table":    "For each line, query the `products` table to check if the product is active (e.g., `status = 'ACTIVE'`).",
+		"from clause":    "Read the rows FROM products where status = 'INACTIVE'.",
 	}
 	for name, step := range cases {
 		err := validatePlanSchema(schemaPlan(step), tools, "")
@@ -190,6 +192,10 @@ func TestValidatePlanSchemaAcceptsRealReferences(t *testing.T) {
 		"Keep the purchase request status = 'SUBMITTED' precondition.",
 		"Add a migration: ALTER TABLE purchase_requests ADD COLUMN review_reason text; then set purchase_requests.review_reason.",
 		"Use the helper `is_inactive` and the new flag `auto_rejected_flag`.",
+		"Query the `products` table for active = true and keep status = 'SUBMITTED' on the request.",
+		"Reject the request with inactive products and set status = 'REJECTED' in the `products` check branch.",
+		"Join `products` and `purchase_requests`, then require status = 'SUBMITTED'.",
+		"Check the products of every line; status = 'SUBMITTED' stays the precondition.",
 	}
 	for _, step := range valid {
 		if err := validatePlanSchema(schemaPlan(step), tools, ""); err != nil {

@@ -711,6 +711,28 @@ func schemaReferenceIssues(p FilePlan, tables []SchemaTable, known func(string) 
 			}
 		}
 	}
+	for _, sentence := range planSentences(strings.NewReplacer("e.g.", "eg", "i.e.", "ie").Replace(text)) {
+		lower := strings.ToLower(sentence)
+		if !strings.Contains(lower, "'") {
+			continue
+		}
+		var named []string
+		for _, t := range tables {
+			if tableNamedAsCode(lower, t.Name) {
+				named = append(named, t.Name)
+			}
+		}
+		if len(named) != 1 {
+			continue
+		}
+		for _, m := range sqlBareComparison.FindAllStringSubmatch(lower, -1) {
+			col := m[2]
+			if strings.TrimSpace(m[1]) == "set" || !allColumns[col] || hasColumn(named, col) || createsColumn(col) || namesOtherOwner(lower, col, tables) {
+				continue
+			}
+			report(named[0], col)
+		}
+	}
 	if known != nil {
 		for _, m := range backtickIdent.FindAllStringSubmatch(text, -1) {
 			ident := m[1]
@@ -726,6 +748,56 @@ func schemaReferenceIssues(p FilePlan, tables []SchemaTable, known func(string) 
 	}
 	sort.Strings(issues)
 	return issues
+}
+
+// sqlBareComparison matches column = 'literal' without a table qualifier;
+// group 1 is the preceding word so assignments (SET col = ...) are skipped.
+var sqlBareComparison = regexp.MustCompile("(?:^|([a-z]+)\\s+|[^a-z0-9_.\\s])`?([a-z][a-z0-9_]*)`?\\s*(?:=|==|!=|<>)\\s*'")
+
+// namesOtherOwner reports whether a sentence also refers, even in plain words,
+// to a table that has the column: "keep the request status = 'SUBMITTED'" or
+// "the PR status" next to a named products table is then ambiguous and left to
+// the reviewer. Word forms come from the table name itself: the name, its
+// singular, its last segment and the initials of a multi-segment name.
+func namesOtherOwner(lower, column string, tables []SchemaTable) bool {
+	for _, t := range tables {
+		if _, ok := t.column(column); !ok {
+			continue
+		}
+		for _, form := range tableWordForms(t.Name) {
+			if strings.Contains(lower, form) && regexp.MustCompile(`\b`+regexp.QuoteMeta(form)+`\b`).MatchString(lower) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func tableWordForms(name string) []string {
+	singular := strings.TrimSuffix(name, "s")
+	segments := strings.Split(singular, "_")
+	forms := []string{name, singular, strings.ReplaceAll(singular, "_", " "), segments[len(segments)-1]}
+	if len(segments) > 1 {
+		initials := ""
+		for _, s := range segments {
+			if s != "" {
+				initials += s[:1]
+			}
+		}
+		forms = append(forms, initials)
+	}
+	return forms
+}
+
+// tableNamedAsCode reports whether a sentence names a table as code: in
+// backticks, as "<name> table" / "table <name>", or after FROM/JOIN. A plain
+// English word such as "products" alone does not count.
+func tableNamedAsCode(lower, table string) bool {
+	if !strings.Contains(lower, table) {
+		return false
+	}
+	q := regexp.QuoteMeta(table)
+	return regexp.MustCompile("`" + q + "`" + `|\b` + q + `\s+table\b|\btable\s+` + q + `\b|\b(?:from|join)\s+` + q + `\b`).MatchString(lower)
 }
 
 var fileExtensionWords = map[string]bool{"go": true, "ts": true, "tsx": true, "js": true, "jsx": true, "sql": true, "md": true, "json": true, "yaml": true, "yml": true, "py": true, "txt": true, "html": true, "css": true}

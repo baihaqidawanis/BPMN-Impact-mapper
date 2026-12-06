@@ -31,7 +31,10 @@ func TestPatternDetectionMatrix(t *testing.T) {
 		"poc-patterns/switch-ap-payment-holdout": {"", "switch_http_boundary"},
 		"poc-patterns/non-free-choice":           {"", "nfc_stored_route"},
 		"poc-patterns/non-free-choice-l2":        {"", ""},
-		// The high-value branch enters Set PR APPROVED of the standard branch directly: a cross-branch switch.
+		// SecondTierRejected jumps from the high-value approval path to the review's
+		// rejection task: a switch. SecondTierApproved into Set PR APPROVED is also
+		// labelled, although that task can be read as an implicit merge of both value
+		// branches. No gateway feeds another gateway directly, so there is no stack.
 		"poc-patterns/xor-and-stack":      {"switch", ""},
 		"poc-patterns-tau/redo-pr-submit": {"redo", "redo_client_retry"},
 		"poc-patterns-tau/switch":         {"switch", "switch_server_commit"},
