@@ -45,3 +45,33 @@ func TestTestFileGroupIsToldNotToEditProduction(t *testing.T) {
 		t.Fatalf("production file got the test scope rule: %q", lines)
 	}
 }
+
+func TestTestFilePlannerSeesProductionChecks(t *testing.T) {
+	prod := FilePlan{ChangeType: domain.AddTask, ElementID: "CheckItems", File: "backend/internal/orders/store.go", Layer: "adapter", Action: domain.ActionModify,
+		TargetBehavior: "Approve with an inactive item commits REJECTED.", AcceptanceChecks: []string{"Approve with an inactive item returns 200 and stores REJECTED."}}
+	other := FilePlan{ChangeType: domain.AddTask, ElementID: "CheckItems", File: "backend/test/integration/orders_test.go", Layer: "test", Action: domain.ActionModify,
+		AcceptanceChecks: []string{"The test expects REJECTED."}}
+	related := BuildProposalContracts([]FilePlan{prod, other}, nil)
+	if len(related[0].AcceptanceChecks) != 0 {
+		t.Fatal("plain contracts must stay without acceptance checks")
+	}
+	got := withProductionChecks(related, []FilePlan{prod, other})
+	if len(got[0].AcceptanceChecks) != 1 || got[0].AcceptanceChecks[0] != prod.AcceptanceChecks[0] {
+		t.Fatalf("production contract checks = %#v", got[0].AcceptanceChecks)
+	}
+	if len(got[1].AcceptanceChecks) != 0 || len(related[0].AcceptanceChecks) != 0 {
+		t.Fatalf("test contract got checks or input was modified: %#v / %#v", got[1].AcceptanceChecks, related[0].AcceptanceChecks)
+	}
+	for _, c := range []Candidate{{File: "frontend/tests/panel.test.tsx", Module: "frontend"}, {File: "backend/test/integration/orders_test.go"}} {
+		if !testPlanTarget(c) {
+			t.Fatalf("%s is a test target", c.File)
+		}
+	}
+	if testPlanTarget(Candidate{File: "backend/internal/orders/store.go", Layer: "adapter"}) {
+		t.Fatal("store.go is not a test target")
+	}
+	lines := strings.Join(fileGroupFeedback(EvidenceBundle{}, []CandidateDecision{{File: other.File}}, Candidate{File: other.File, Layer: "test"}), "\n")
+	if !strings.Contains(lines, "never expect an error where it returns success") {
+		t.Fatalf("test scope lacks the outcome rule: %s", lines)
+	}
+}

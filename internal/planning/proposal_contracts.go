@@ -13,6 +13,9 @@ type ProposalContract struct {
 	TargetBehavior  string                `json:"target_behavior"`
 	ProposedChanges []string              `json:"proposed_changes"`
 	Assumptions     []string              `json:"assumptions,omitempty"`
+	// AcceptanceChecks is filled only for a test-file planner, from the
+	// production proposals it tests (see withProductionChecks).
+	AcceptanceChecks []string `json:"acceptance_checks,omitempty"`
 }
 
 // BuildProposalContracts retains other targets, with the latest version of an

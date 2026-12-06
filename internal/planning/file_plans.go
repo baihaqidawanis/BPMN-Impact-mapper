@@ -274,6 +274,33 @@ func changeTitle(b EvidenceBundle, changeType domain.ChangeType, elementID strin
 	return elementID
 }
 
+// testPlanTarget reports whether a planning target holds tests only.
+func testPlanTarget(c Candidate) bool {
+	role := lightFileRole(c.File, c.Module, c.Layer)
+	return role == "test" || role == "frontend_test"
+}
+
+// withProductionChecks gives a test-file planner the acceptance checks of the
+// production proposals it tests, so its assertions follow the outcomes those
+// proposals state. Other planners and reviewers keep the shorter contracts.
+func withProductionChecks(related []ProposalContract, plans []FilePlan) []ProposalContract {
+	checks := map[string][]string{}
+	for _, p := range plans {
+		if p.Action == domain.ActionNoAction || testPlanTarget(Candidate{File: p.File, Module: p.Module, Layer: p.Layer}) {
+			continue
+		}
+		key := string(p.ChangeType) + "\x00" + p.ElementID + "\x00" + p.File + "\x00" + p.Symbol
+		checks[key] = cleanStrings(p.AcceptanceChecks)
+	}
+	out := append([]ProposalContract(nil), related...)
+	for i, c := range out {
+		if list := checks[string(c.ChangeType)+"\x00"+c.ElementID+"\x00"+c.File+"\x00"+c.Symbol]; len(list) > 0 {
+			out[i].AcceptanceChecks = append([]string(nil), list...)
+		}
+	}
+	return out
+}
+
 // documentedRuleLines quotes the documentation that each changed element or
 // flow adds or rewrites (at most four sentences per change). The text comes
 // from the BPMN input, so it is the modeller's own statement of the change,
@@ -431,10 +458,10 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 		}
 		lines = append(lines, fmt.Sprintf("FILE-LEVEL PLAN: %s is the source owner for %d BPMN changes of ONE process revision: %s. Return exactly ONE plan, for change_type=%s element_id=%s file=%s%s, that implements every listed change together in this file; the host links the other changes to that plan, so return no separate item for them. Use one consistent set of names, error values, status values and audit codes across all edits, follow the cited source and the schema facts in related_proposals, keep unchanged sibling branches unchanged, name every listed change (by its BPMN name) in at least one proposed change and one acceptance check (combine related ones rather than dropping any), and stay within 8 proposed_changes, 8 acceptance_checks and 20 steps.", p.File, len(decisions), strings.Join(items, "; "), p.ChangeType, p.ElementID, p.File, symbol))
 	}
-	if norm := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/")); primary.Layer == "test" || strings.HasSuffix(norm, "_test.go") {
+	if testPlanTarget(primary) {
 		// validateTestCrossFileEdit rejects a test plan that tells the reader to
 		// edit production code; say so before the first turn, not after it.
-		lines = append(lines, fmt.Sprintf("TEST FILE SCOPE: %s holds tests only. Plan only test code in this file: fixtures and setup, the call to the existing entry point, and the asserted outcomes. The production behavior is planned in a separate production-file proposal (see related_proposals); refer to it as the behavior under test and never write that a production file is to be modified, edited, updated or implemented.", p.File))
+		lines = append(lines, fmt.Sprintf("TEST FILE SCOPE: %s holds tests only. Plan only test code in this file: fixtures and setup, the call to the existing entry point, and the asserted outcomes. The production behavior is planned in a separate production-file proposal (see related_proposals); refer to it as the behavior under test and never write that a production file is to be modified, edited, updated or implemented. Assert the outcome that proposal states for each scenario (success or error, status code, stored state, audit), as listed in its target_behavior and acceptance_checks; never expect an error where it returns success, or the reverse.", p.File))
 	}
 	seen := map[string]bool{}
 	for _, d := range decisions {
@@ -600,6 +627,9 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 		}
 	}
 	related := BuildProposalContracts(append(others, e.planningContextPlans(input)...), nil)
+	if testPlanTarget(cand) {
+		related = withProductionChecks(related, others)
+	}
 	budget := AgentBudget{MaxTurns: 4, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0}
 	run := func(in EvidenceBundle, childID string) (AgentSession, error) {
 		var child AgentSession
