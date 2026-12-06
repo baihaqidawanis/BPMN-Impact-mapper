@@ -482,6 +482,22 @@ func fileGroupFeedback(b EvidenceBundle, decisions []CandidateDecision, primary 
 	return lines
 }
 
+// directCallTestLine tells the planner of a Go test file without an HTTP layer
+// what its assertions can observe. Production proposals often state the HTTP
+// status a handler returns; a test that calls the store or service directly
+// sees only the returned error.
+func directCallTestLine(file string) string {
+	return fmt.Sprintf("TEST LAYER FACT (parsed from source): no Go file in the package of %s imports net/http or an HTTP framework, so its tests call Go functions and methods directly and receive their returned values and errors; no HTTP response or status code exists in this file. Assert a failure as a returned error (err != nil, errors.Is, or the error message) together with the unchanged stored state, and a success as a nil error with the returned or stored result. Where a related proposal states an HTTP status for a scenario, assert the error or success that produces it instead of the status code.", file)
+}
+
+// directCallTestNote is the reviewer's form of the same fact.
+func directCallTestNote(files []string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("TEST LAYER FACT (parsed from source): %s call Go functions directly and have no HTTP layer; a returned error (or nil) with the stored state is the complete outcome there, and it agrees with a production proposal's HTTP status for the same scenario when the error-or-success outcome matches. Do not ask these tests to assert HTTP status codes. ", quotedList(files))
+}
+
 func pointerEvidenceIDs(c Candidate, d CandidateDecision) []string {
 	have := map[string]bool{}
 	for _, e := range c.Evidence {
@@ -620,6 +636,9 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	}
 	input.ContextID, _ = ComputeContextID(input)
 	feedback := fileGroupFeedback(s.Bundle, decisions, cand)
+	if catalog, ok := e.Tools.(GoMemberCatalog); ok && testPlanTarget(cand) && catalog.GoMemberIndex().DirectCallTest(filepathSlash(cand.File)) {
+		feedback = append(feedback, directCallTestLine(cand.File))
+	}
 	var others []FilePlan
 	for _, p := range s.Draft {
 		if p.File != primary.File {

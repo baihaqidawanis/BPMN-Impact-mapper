@@ -59,6 +59,26 @@ type FullRepositoryEngine struct {
 	// HTTPErrors are the error classes source HTTP clients throw, shown to
 	// the file reviewer next to the schema facts.
 	HTTPErrors []HTTPErrorContract
+	// GoMembers, when set, tells reviewers which Go test files call code
+	// directly (no HTTP layer), so they do not demand status-code assertions.
+	GoMembers *GoMemberIndex
+}
+
+// directCallTests lists the Go test files among plans with an edit whose
+// package has no HTTP layer.
+func (e FullRepositoryEngine) directCallTests(plans []FilePlan) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range plans {
+		file := filepathSlash(p.File)
+		if p.Action == domain.ActionNoAction || seen[file] || !e.GoMembers.DirectCallTest(file) {
+			continue
+		}
+		seen[file] = true
+		out = append(out, file)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (e FullRepositoryEngine) Run(ctx context.Context, id string, original EvidenceBundle) (AgentSession, error) {

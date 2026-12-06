@@ -423,6 +423,9 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	if catalog, ok := e.Tools.(HTTPErrorCatalog); ok {
 		auditor.HTTPErrors = catalog.HTTPErrorContracts()
 	}
+	if catalog, ok := e.Tools.(GoMemberCatalog); ok {
+		auditor.GoMembers = catalog.GoMemberIndex()
+	}
 	review, turns, err := auditor.reviewCombinedPlan(ctx, id, s)
 	s.Turns += turns
 	// Fast runs the combined review once; its issues are reported, not revised.

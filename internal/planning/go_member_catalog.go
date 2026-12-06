@@ -23,6 +23,9 @@ type GoMemberIndex struct {
 	// vars maps file -> variable name -> type key. An empty key means the name
 	// is declared with an unknown, external or conflicting type in that file.
 	vars map[string]map[string]string
+	// httpDirs marks package directories where some Go file imports net/http
+	// (or a subpackage) or an HTTP framework or client library.
+	httpDirs map[string]bool
 }
 
 type goTypeInfo struct {
@@ -57,7 +60,7 @@ func ParseGoMembers(files map[string]string) *GoMemberIndex {
 			modules = append(modules, goModule{path: strings.Trim(m[1], `"`), root: path.Dir(file)})
 		}
 	}
-	idx := &GoMemberIndex{types: map[string]*goTypeInfo{}, vars: map[string]map[string]string{}}
+	idx := &GoMemberIndex{types: map[string]*goTypeInfo{}, vars: map[string]map[string]string{}, httpDirs: map[string]bool{}}
 	methods := map[string][]string{}
 	names := make([]string, 0, len(files))
 	for file := range files {
@@ -75,6 +78,11 @@ func ParseGoMembers(files map[string]string) *GoMemberIndex {
 		dir := path.Dir(file)
 		external := strings.HasSuffix(f.Name.Name, "_test")
 		imports := goFileImports(f, modules)
+		for _, spec := range f.Imports {
+			if p, err := strconv.Unquote(spec.Path.Value); err == nil && goHTTPImport(p) {
+				idx.httpDirs[dir] = true
+			}
+		}
 		keyOf := func(expr ast.Expr) string { return goTypeKey(expr, dir, imports) }
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
@@ -205,6 +213,27 @@ func ParseGoMembers(files map[string]string) *GoMemberIndex {
 		}
 	}
 	return idx
+}
+
+var goHTTPLibrary = regexp.MustCompile(`(?:^|/)(?:gin-gonic/gin|labstack/echo|gofiber/fiber|go-resty/resty|gavv/httpexpect|valyala/fasthttp)(?:/|$)`)
+
+// goHTTPImport reports whether an import path gives a package an HTTP layer:
+// a server, recorder or client that produces or reads status codes.
+func goHTTPImport(p string) bool {
+	return p == "net/http" || strings.HasPrefix(p, "net/http/") || goHTTPLibrary.MatchString(p)
+}
+
+// DirectCallTest reports whether file is a parsed Go test file whose package
+// has no HTTP layer. Its tests call Go functions directly and observe their
+// returned values and errors, never an HTTP status code.
+func (idx *GoMemberIndex) DirectCallTest(file string) bool {
+	if idx == nil || !strings.HasSuffix(file, "_test.go") {
+		return false
+	}
+	if _, parsed := idx.vars[file]; !parsed {
+		return false
+	}
+	return !idx.httpDirs[path.Dir(file)]
 }
 
 func goFileImports(f *ast.File, modules []goModule) map[string]string {

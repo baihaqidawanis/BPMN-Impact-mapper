@@ -114,3 +114,56 @@ func TestGoMemberIssuesSkipsTheTypesOwnPackageAndNonEdits(t *testing.T) {
 		t.Fatalf("no action: %#v", issues)
 	}
 }
+
+func TestDirectCallTestNeedsAPackageWithoutHTTP(t *testing.T) {
+	files := goMemberFixture()
+	files["backend/test/integration/orders_test.go"] = "package integration\n\nimport (\n\t\"testing\"\n\n\t\"example.com/shop/internal/orders/store\"\n)\n\nfunc TestLoad(t *testing.T) { _ = store.Load(nil) }\n"
+	files["backend/internal/orders/http/handler.go"] = "package http\n\nimport \"net/http\"\n\nfunc Serve(w http.ResponseWriter, r *http.Request) {}\n"
+	files["backend/internal/orders/http/handler_test.go"] = "package http\n\nimport \"testing\"\n\nfunc TestServe(t *testing.T) {}\n"
+	files["backend/internal/orders/api/gin_test.go"] = "package api\n\nimport (\n\t\"testing\"\n\n\t\"github.com/gin-gonic/gin\"\n)\n\nfunc TestGin(t *testing.T) { _ = gin.New() }\n"
+	files["backend/internal/orders/broken/broken_test.go"] = "package broken\n\nfunc {"
+	idx := ParseGoMembers(files)
+	cases := map[string]bool{
+		"backend/test/integration/orders_test.go":       true,
+		"backend/internal/orders/http/handler_test.go":  false, // a sibling file imports net/http
+		"backend/internal/orders/api/gin_test.go":       false,
+		"backend/internal/orders/store/store.go":        false, // not a test
+		"backend/internal/orders/broken/broken_test.go": false, // unparsed
+		"backend/test/integration/missing_test.go":      false,
+	}
+	for file, want := range cases {
+		if got := idx.DirectCallTest(file); got != want {
+			t.Errorf("DirectCallTest(%s) = %v, want %v", file, got, want)
+		}
+	}
+	var none *GoMemberIndex
+	if none.DirectCallTest("backend/test/integration/orders_test.go") {
+		t.Fatal("nil index must not classify files")
+	}
+}
+
+func TestReviewersSeeDirectCallTests(t *testing.T) {
+	files := goMemberFixture()
+	files["backend/test/integration/orders_test.go"] = "package integration\n\nimport \"testing\"\n\nfunc TestLoad(t *testing.T) {}\n"
+	e := FullRepositoryEngine{GoMembers: ParseGoMembers(files)}
+	plans := []FilePlan{
+		{File: "backend/internal/orders/store/store.go", Action: domain.ActionModify},
+		{File: "backend/test/integration/orders_test.go", Action: domain.ActionModify},
+		{File: "backend/test/integration/orders_test.go", Action: domain.ActionModify},
+	}
+	got := e.directCallTests(plans)
+	if len(got) != 1 || got[0] != "backend/test/integration/orders_test.go" {
+		t.Fatalf("direct-call tests = %v", got)
+	}
+	note := directCallTestNote(got)
+	if !strings.Contains(note, "`backend/test/integration/orders_test.go`") || !strings.Contains(note, "Do not ask these tests to assert HTTP status codes") {
+		t.Fatalf("note = %q", note)
+	}
+	if directCallTestNote(nil) != "" || len((FullRepositoryEngine{}).directCallTests(plans)) != 0 {
+		t.Fatal("no index or no files must add nothing")
+	}
+	line := directCallTestLine("backend/test/integration/orders_test.go")
+	if !strings.Contains(line, "no HTTP response or status code exists in this file") {
+		t.Fatalf("line = %q", line)
+	}
+}
