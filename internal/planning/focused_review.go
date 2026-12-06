@@ -159,6 +159,10 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 	if catalog, ok := e.Tools.(GoMemberCatalog); ok {
 		goMembers = catalog.GoMemberIndex()
 	}
+	var httpErrors []HTTPErrorContract
+	if catalog, ok := e.Tools.(HTTPErrorCatalog); ok {
+		httpErrors = catalog.HTTPErrorContracts()
+	}
 	changeMap := make(map[string]ChangeInput, len(s.Bundle.Changes))
 	for _, ch := range s.Bundle.Changes {
 		changeMap[planKey(ch.ChangeType, ch.ElementID, "", "")] = ch
@@ -178,6 +182,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		out = append(out, crossRequestNFCPolishIssues(s.Bundle.ProcessContext, p, headContracts)...)
 		out = append(out, schemaReferenceIssues(p, schemaTables, knownIdent)...)
 		out = append(out, goMemberIssues(p, goMembers)...)
+		out = append(out, httpErrorIssues(p, httpErrors)...)
 		return cleanStrings(out)
 	}
 	evalFieldHits := func(p FilePlan) int {

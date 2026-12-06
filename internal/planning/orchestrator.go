@@ -249,6 +249,9 @@ func validatePlansWithTools(bundle EvidenceBundle, decisions []CandidateDecision
 		if err := validatePlanGoMembers(plan, tools); err != nil {
 			return fmt.Errorf("target %q: %w", key, err)
 		}
+		if err := validatePlanHTTPErrors(plan, tools); err != nil {
+			return fmt.Errorf("target %q: %w", key, err)
+		}
 		if plan.Action == domain.ActionNoAction {
 			if err := validateNoChangePlan(plan); err != nil {
 				return err

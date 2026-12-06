@@ -20,6 +20,9 @@ type HTTPErrorContract struct {
 	StatusField string   `json:"status_field"`
 	Throwers    []string `json:"throwers,omitempty"`
 	Importers   []string `json:"importers,omitempty"`
+	// DirectTransport lists importers that also call a transport (fetch,
+	// axios, XMLHttpRequest) themselves, so a response object can exist there.
+	DirectTransport []string `json:"direct_transport,omitempty"`
 }
 
 // HTTPErrorCatalog is optionally implemented by SourceTools.
@@ -107,9 +110,13 @@ func ParseHTTPErrorContracts(files map[string]string) []HTTPErrorContract {
 		for file, src := range files {
 			if jsSourceFile(file) && filepathSlash(file) != out[i].File && importsModule(filepathSlash(file), src, out[i].File) {
 				out[i].Importers = append(out[i].Importers, filepathSlash(file))
+				if jsDirectTransport.MatchString(src) {
+					out[i].DirectTransport = append(out[i].DirectTransport, filepathSlash(file))
+				}
 			}
 		}
 		sort.Strings(out[i].Importers)
+		sort.Strings(out[i].DirectTransport)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if len(out[i].Importers) != len(out[j].Importers) {
@@ -186,6 +193,62 @@ func HTTPErrorContextPlans(bundle EvidenceBundle, contracts []HTTPErrorContract)
 		}
 	}
 	return out
+}
+
+var (
+	jsDirectTransport  = regexp.MustCompile(`\bfetch\s*\(|\baxios\b|\bXMLHttpRequest\b|\$\.ajax\b`)
+	transportStatusRef = regexp.MustCompile(`\b(?:response|res|resp)\.(?:status|statusCode|ok)\b`)
+)
+
+// httpErrorIssues reports plan text that reads a transport response status in
+// a file whose only HTTP client throws an error class instead of returning the
+// response. A sentence that names the error class or a thrower describes the
+// client itself and is left alone.
+func httpErrorIssues(p FilePlan, contracts []HTTPErrorContract) []string {
+	if p.Action != domain.ActionModify && p.Action != domain.ActionAdd {
+		return nil
+	}
+	file := filepathSlash(p.File)
+	fields := append([]string{p.Summary, p.TargetBehavior, p.DesignRationale}, p.Steps...)
+	fields = append(fields, p.ProposedChanges...)
+	fields = append(fields, p.AcceptanceChecks...)
+	text := strings.Join(fields, "\n")
+	for _, c := range contracts {
+		if !containsString(c.Importers, file) || containsString(c.DirectTransport, file) {
+			continue
+		}
+		for _, sentence := range planSentences(text) {
+			ref := transportStatusRef.FindString(sentence)
+			if ref == "" || strings.Contains(sentence, c.Class) || namesAny(sentence, c.Throwers) {
+				continue
+			}
+			return []string{fmt.Sprintf("HTTP error contract mismatch (%s): this file imports %s from `%s`, which throw `%s` when a request fails, so no transport response reaches this code. Replace `%s` with the `%s` member of the caught `%s` (for example `err instanceof %s && err.%s === 409`).",
+				p.File, quotedList(c.Throwers), c.File, c.Class, ref, c.StatusField, c.Class, c.Class, c.StatusField)}
+		}
+	}
+	return nil
+}
+
+func namesAny(sentence string, names []string) bool {
+	for _, n := range names {
+		if regexp.MustCompile(`(?:^|[^\w$])` + regexp.QuoteMeta(n) + `\s*(?:<[^>]*>)?\s*\(`).MatchString(sentence) {
+			return true
+		}
+	}
+	return false
+}
+
+// validatePlanHTTPErrors rejects a plan that reads a transport response status
+// where the source HTTP client throws instead.
+func validatePlanHTTPErrors(p FilePlan, tools SourceTools) error {
+	catalog, ok := tools.(HTTPErrorCatalog)
+	if !ok {
+		return nil
+	}
+	if issues := httpErrorIssues(p, catalog.HTTPErrorContracts()); len(issues) > 0 {
+		return fmt.Errorf("%w: %s", ErrAgentPlanIncomplete, strings.Join(issues, " "))
+	}
+	return nil
 }
 
 func quotedList(items []string) string {

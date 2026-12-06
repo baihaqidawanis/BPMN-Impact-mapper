@@ -3,6 +3,8 @@ package planning
 import (
 	"strings"
 	"testing"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
 )
 
 func TestParseHTTPErrorContractsFindsThrownStatusErrors(t *testing.T) {
@@ -52,5 +54,40 @@ func TestHTTPErrorContextPlansOnlyForImportingCandidates(t *testing.T) {
 	plans := HTTPErrorContextPlans(with, contracts)
 	if len(plans) != 1 || plans[0].File != "web/lib/http.ts" || !strings.Contains(plans[0].Assumptions[0], "`RequestFailure`") || !strings.Contains(plans[0].Assumptions[0], "`status` member") || !strings.Contains(plans[0].TargetBehavior, "read-only") {
 		t.Fatalf("unexpected context %+v", plans)
+	}
+}
+
+func TestHTTPErrorIssuesRejectTransportStatusInThrowingClientCallers(t *testing.T) {
+	contracts := []HTTPErrorContract{{File: "web/lib/http.ts", Class: "RequestFailure", StatusField: "status", Throwers: []string{"call"},
+		Importers: []string{"web/features/orders/panel.tsx", "web/features/orders/raw.tsx"}, DirectTransport: []string{"web/features/orders/raw.tsx"}}}
+	plan := FilePlan{File: "web/features/orders/panel.tsx", Action: domain.ActionModify, Summary: "Handle the conflict.",
+		Steps: []string{"In the submit handler, add a check for `response.status === 409` and reload the order."}}
+	issues := httpErrorIssues(plan, contracts)
+	if len(issues) != 1 || !strings.Contains(issues[0], "`RequestFailure`") || !strings.Contains(issues[0], "`response.status`") {
+		t.Fatalf("issues = %#v", issues)
+	}
+	for name, mutate := range map[string]func(*FilePlan){
+		"direct transport file": func(p *FilePlan) { p.File = "web/features/orders/raw.tsx" },
+		"not an importer":       func(p *FilePlan) { p.File = "web/features/billing/panel.tsx" },
+		"describes the client":  func(p *FilePlan) { p.Steps = []string{"`call()` throws when response.ok is false, so catch it."} },
+		"names the error class": func(p *FilePlan) { p.Steps = []string{"Catch RequestFailure instead of reading response.status."} },
+		"no action":             func(p *FilePlan) { p.Action = domain.ActionNoAction },
+		"uses the error member": func(p *FilePlan) { p.Steps = []string{"Catch the error and check err.status === 409."} },
+	} {
+		p := plan
+		p.Steps = append([]string(nil), plan.Steps...)
+		mutate(&p)
+		if got := httpErrorIssues(p, contracts); len(got) != 0 {
+			t.Errorf("%s: unexpected issues %#v", name, got)
+		}
+	}
+	files := map[string]string{
+		"web/lib/http.ts": "export class RequestFailure extends Error {\n  constructor(public readonly status: number) { super(); }\n}\nexport async function call(p: string) { const r = await fetch(p); if (!r.ok) throw new RequestFailure(r.status); }\n",
+		"web/a/panel.tsx": `import { call } from "@/lib/http";`,
+		"web/a/raw.tsx":   "import { call } from \"@/lib/http\";\nconst r = await fetch(\"/x\");",
+	}
+	got := ParseHTTPErrorContracts(files)
+	if len(got) != 1 || strings.Join(got[0].DirectTransport, ",") != "web/a/raw.tsx" {
+		t.Fatalf("direct transport = %+v", got)
 	}
 }
