@@ -38,3 +38,20 @@ func TestTidyPlanTextDropsPromptIndexes(t *testing.T) {
 		}
 	}
 }
+
+func TestTidyPlanTextDropsPipelineMeta(t *testing.T) {
+	cases := map[string]string{
+		"Pass the reason to the submit call (currently missing based on feedback).":                                              "Pass the reason to the submit call.",
+		"Return an error when the reason is empty. This aligns with the feedback rejecting signature changes.":                   "Return an error when the reason is empty.",
+		"Keep the approval path. The previous draft incorrectly suggested an error; commit REJECTED instead. Audit the outcome.": "Keep the approval path. Audit the outcome.",
+		"Verify the retry as defined in the `related_proposals` for the component. Reload the list on 409.":                      "Verify the retry as defined in the related proposals for the component. Reload the list on 409.",
+		"The `run` function (evidence_index 0, 2) handles the POST. The target_index 0 points to the Go file.":                   "The `run` function handles the POST.",
+		"Show visual feedback when the reason field is empty. Reload the draft version from store.go before retrying.":           "Show visual feedback when the reason field is empty. Reload the draft version from store.go before retrying.",
+		"Based on feedback, change it.": "Based on feedback, change it.",
+	}
+	for in, want := range cases {
+		if got := tidyPlanText(in); got != want {
+			t.Errorf("tidyPlanText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
