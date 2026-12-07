@@ -4,6 +4,8 @@ The system is frozen at git tag `freeze-eval-v3`. Every evaluation run below
 uses the binary built from that tag (`provenance.mapper_commit` equal to the
 tagged commit and `mapper_dirty == "false"`). The run list was fixed before
 the first run, so cases cannot be added or dropped after seeing results.
+Commits after the tag change only documents, tests and evaluation tooling;
+the binary stays built from the tag.
 
 `freeze-eval-v1` and `freeze-eval-v2` were superseded before any evaluation
 run. v1 still read cue words in its Redo and Switch detectors; v2 still held
@@ -20,7 +22,7 @@ v1 or v2.
 | Case study | `C:\Simple-ERP` at `c9344971a573d5c44d9d4e58f23657eda4d18a86`, read-only |
 | Model | Ollama `qwen3.5:35b-a3b` Q4, digest `3460ffeede54…` (recorded per run in `provenance.model_digest`) |
 | Retrieval | Hybrid (BPMN-context BM25 + semantic, RRF k=60), Top 10 |
-| Planning | Fast strategy, protocol `focused-ultra-light-v10-fast`, seed 42 |
+| Planning | Fast strategy, protocol `focused-ultra-light-v10-fast`, profile `coding` (temperature 0.6), seeds 42–46 (`--agent-seed`) |
 | Pattern rules | on (`--pattern-rules=on`) for main runs, off for the ablation runs |
 | τ context | on (`--tau-context=on`) |
 
@@ -135,26 +137,85 @@ The named held-outs (Redo GR create, Switch AP payment) draw their routing
 step as a real activity. They hold no τ and test the generic pipeline on
 unseen cases.
 
-## Run list
+## Experiments
 
-Each case gets a fresh analysis on the frozen build (Hybrid, Top 10), then one
-Fast planning run. Score with
-`go run ./cmd/eval-plan -plan .data/plans/<id>/change-plan.json -truth <reference.json>`
-plus the Change Plan rubric in `METHODOLOGY.md`.
+The evaluation has three experiments. The first two are deterministic and run
+as tests; the third runs the model.
 
-| # | Group | Case | Reference |
+| Experiment | Measures | Ground truth | Metric |
 |---|---|---|---|
-| 1 | Pattern | Skip L2 τ | `experiments/simple-erp/poc-patterns-tau/skip-l2/reference.json` |
-| 2 | Pattern | Redo τ | `experiments/simple-erp/poc-patterns-tau/redo-pr-submit/reference.json` |
-| 3 | Pattern | Switch τ | `experiments/simple-erp/poc-patterns-tau/switch/reference.json` |
-| 4 | Pattern | NFC L3 | `experiments/simple-erp/poc-patterns/non-free-choice/reference.json` |
-| 5 | Held-out, generic path | Redo GR create (named) | `experiments/simple-erp/poc-patterns/redo-gr-create-holdout/reference.json` |
-| 6 | Held-out, generic path | Switch AP payment (named) | `experiments/simple-erp/poc-patterns/switch-ap-payment-holdout/reference.json` |
-| 7 | Generic | Add task | `experiments/simple-erp/current-staff-v2/add-task/reference.json` |
-| 8 | Generic | Add XOR | `experiments/simple-erp/current-staff-v2/add-xor/reference.json` |
-| 9 | Generic | Combined | `experiments/simple-erp/current-staff-v2/combined/reference.json` |
-| 10 | Generic | Unchanged control | `experiments/simple-erp/current-staff-v2/unchanged-control/reference.json` |
-| 11-14 | Ablation | Cases 1-4 with `--pattern-rules=off` | as above |
+| **E1** Pattern detection | Which pattern detector fires on each BPMN pair | Manual annotation of the 25 current pairs in `experiments/` (`expectedPatterns` in `internal/planning/detection_scores_test.go`) | Precision, recall, F1 per pattern |
+| **E2** Change detection | Whether the diff reports every change a reference scores, and none on an unchanged control | `cases` of every `reference.json` | Recall over reference cases |
+| **E3** Plan quality | The Change Plan the model writes | `reference.json` (files) and the Change Plan rubric in `METHODOLOGY.md` (content) | File precision, recall, F1; rubric score and critical errors; pattern rules on vs off |
+
+E1 and E2 at the freeze (`go test -run TestDetectionScores -v ./internal/planning/`):
+
+| Pattern | TP | FP | FN | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Skip | 3 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| Redo | 2 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| Switch | 3 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| NFC | 2 | 0 | 1 | 1.00 | 0.67 | 0.80 |
+
+The NFC miss is NFC L2 (see "Known limitations"). The diff reports all 27
+reference cases, and the unchanged control reports no change.
+
+## Run list (E3)
+
+A run is a fresh analysis of one case (Hybrid, Top 10) and one Fast planning
+session on the frozen binary. The backend is started for one mode and one seed
+at a time:
+
+```
+bin/mapper-server.exe --agent-url http://127.0.0.1:11435 --agent-model qwen3.5:35b-a3b-q4_K_M --agent-profile coding --agent-fold-retargets --agent-seed <seed> --pattern-rules <on|off>
+```
+
+Seeds 42 to 46 give five repetitions. Each seed is used in both modes, so on
+and off can be compared seed by seed.
+
+| Block | Cases | Mode | Seeds | Runs |
+|---|---|---|---|---:|
+| Pattern | Skip L2 τ, Redo τ, Switch τ, NFC L3 | on | 42–46 | 20 |
+| Ablation | the same four | off | 42–46 | 20 |
+| Held-out, generic path | Redo GR create (named), Switch AP payment (named) | on | 42–44 | 6 |
+| Generic | Add task, Add XOR, Combined, Unchanged control | on | 42–44 | 12 |
+| | | | **Total** | **58** |
+
+Pattern rules do not fire on the held-out and generic cases, so they run in
+one mode only.
+
+| Case key | Group | Fixture and reference |
+|---|---|---|
+| `skip` | Pattern | `experiments/simple-erp/poc-patterns-tau/skip-l2` |
+| `redo` | Pattern | `experiments/simple-erp/poc-patterns-tau/redo-pr-submit` |
+| `switch` | Pattern | `experiments/simple-erp/poc-patterns-tau/switch` |
+| `nfc` | Pattern | `experiments/simple-erp/poc-patterns/non-free-choice` |
+| `redo-holdout` | Held-out | `experiments/simple-erp/poc-patterns/redo-gr-create-holdout` |
+| `switch-holdout` | Held-out | `experiments/simple-erp/poc-patterns/switch-ap-payment-holdout` |
+| `add-task` | Generic | `experiments/simple-erp/current-staff-v2/add-task` |
+| `add-xor` | Generic | `experiments/simple-erp/current-staff-v2/add-xor` |
+| `combined` | Generic | `experiments/simple-erp/current-staff-v2/combined` |
+| `unchanged` | Generic | `experiments/simple-erp/current-staff-v2/unchanged-control` |
+
+`experiments/tools/eval_v3.py` drives and scores the runs:
+
+1. `run --mode <on|off> --seed <n> --cases <keys>` creates the analysis,
+   starts the session, waits for it and appends the run to
+   `experiments/eval-v3/runs.csv`. The mode and seed must match the backend.
+2. `score` checks every plan's provenance (freeze commit, clean build, case
+   study revision, Fast strategy, seed, pattern rules), runs `eval-plan`, and
+   writes `results.md` and `results.json`. A run whose provenance does not
+   match is listed as excluded, never scored.
+3. `blind` copies the plans under random codes to `experiments/eval-v3/blind/`
+   for rubric scoring. The code-to-run key stays in `.data/`, so the graders
+   see the case but not the mode. Two graders score `rubric.csv`
+   independently and reconcile, as `METHODOLOGY.md` requires; `score` then
+   adds the rubric.
+
+On vs off is tested with an exact two-sided Mann-Whitney U test per case and
+over the four pattern cases together, for file F1 and for the rubric score.
+A run that fails or pauses is kept in `runs.csv` and reported; it is not
+re-run to get a better result.
 
 ## Changes from v2
 

@@ -4,6 +4,15 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (malam, 4) · Claude · Desain evaluasi B: E1–E3, 58 run, kampanye otomatis
+
+Keputusan Haqi: evaluasi versi B ("yang maksimal"). Kode sistem tidak berubah; binary tetap build dari tag `freeze-eval-v3` (`222c91f`). Commit sesudah tag hanya dokumen, tes, dan alat evaluasi.
+
+- **E1/E2 deterministik** (`TestDetectionScores`, [detection_scores_test.go](../internal/planning/detection_scores_test.go)). Anotasi manual 25 pasangan BPMN terkini. F1 deteksi pola: Skip 1,00, Redo 1,00, Switch 1,00, NFC 0,80 (satu FN: NFC L2, batasan). Deteksi perubahan: 27/27 kasus acuan dilaporkan diff; kontrol tanpa perubahan melaporkan 0.
+- **E3 (58 run).** Empat kasus pola × seed 42–46 dengan pattern rules on (20) dan off (20); dua held-out dan empat kasus generik × seed 42–44, on (18). Profil `coding` (temperatur 0,6) supaya seed benar-benar memberi variasi. On vs off diuji Mann-Whitney U eksak dua sisi, per kasus dan gabungan, untuk F1 file dan skor rubrik. Rincian di [EVALUATION-FREEZE.md](../docs/EVALUATION-FREEZE.md).
+- **Alat** [eval_v3.py](../experiments/tools/eval_v3.py). `campaign` menjalankan seluruh daftar run: menyalin binary beku ke `eval-v3-server.exe` (port 18080, jadi `mapper-server.exe` tidak disentuh), satu backend per mode+seed, cek model sebelum tiap blok, bisa dilanjutkan (run yang sudah tercatat dilewati). `score` cek provenance (commit, dirty, revisi Simple-ERP, strategi, seed, pattern rules) lalu `eval-plan`, tulis `experiments/eval-v3/results.md`. `blind` menyalin plan dengan kode acak untuk rubrik; kuncinya di `.data/eval-v3-blind-key.json` (di luar git).
+- **Berikutnya.** Buka tunnel SSH ke lab (`ssh -N -L 127.0.0.1:11435:127.0.0.1:11434 mci@10.28.83.127`), lalu `python -B experiments/tools/eval_v3.py campaign`. Sesudah selesai: `score`, `blind`, rubrik dua penilai, `score` lagi.
+
 ### 7 Desember 2026 (malam, 3) · Claude · NFC generik, semua τ sejenis direncanakan, sistem dibekukan `freeze-eval-v3`
 
 Permintaan Haqi: tutup semua celah yang masih saya lihat setelah v2. `freeze-eval-v2` gugur sebelum ada run; semua run memakai `freeze-eval-v3`.

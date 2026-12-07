@@ -1,0 +1,197 @@
+package planning
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/bpmn"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/diff"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+)
+
+// expectedPatterns is the manual annotation of every BPMN pair in
+// experiments/: the pattern a modeller reading the diagram would name. A pair
+// that is not listed holds no pattern (an ordinary change or a control).
+// Named routes are real activities, not τ, so they hold no pattern; NFC L2
+// carries its dependency in labels only and is annotated as NFC, so the
+// detector's known miss is counted as a false negative.
+var expectedPatterns = map[string]string{
+	"simple-erp/poc-patterns/non-free-choice":    "nfc",
+	"simple-erp/poc-patterns/non-free-choice-l2": "nfc",
+	"simple-erp/poc-patterns/xor-and-stack":      "switch",
+	"simple-erp/poc-patterns-tau/redo-pr-submit": "redo",
+	"simple-erp/poc-patterns-tau/skip-l2":        "skip",
+	"simple-erp/poc-patterns-tau/switch":         "switch",
+	"pln-project-tracker/tau-skip":               "skip",
+	"pln-project-tracker/tau-skip-drawn":         "skip",
+	"pln-project-tracker/tau-redo":               "redo",
+	"pln-project-tracker/tau-switch":             "switch",
+	"pln-project-tracker/nfc-stored":             "nfc",
+}
+
+var detectorPattern = map[string]string{
+	"skip_invisible_bypass":   "skip",
+	"redo_invisible_loop":     "redo",
+	"switch_invisible_branch": "switch",
+	"nfc_stored_route":        "nfc",
+}
+
+type bpmnPair struct {
+	name          string
+	before, after *domain.Graph
+	dir           string
+}
+
+func experimentPairs(t *testing.T) []bpmnPair {
+	t.Helper()
+	root := filepath.Join("..", "..", "experiments")
+	var pairs []bpmnPair
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		b, errB := os.ReadFile(filepath.Join(p, "before.bpmn"))
+		a, errA := os.ReadFile(filepath.Join(p, "after.bpmn"))
+		if errB != nil || errA != nil {
+			return nil
+		}
+		bg, err := bpmn.Parse(b, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("%s before: %v", p, err)
+		}
+		ag, err := bpmn.Parse(a, bpmn.Limits{})
+		if err != nil {
+			t.Fatalf("%s after: %v", p, err)
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if strings.HasPrefix(rel, "history/") {
+			return nil // superseded copies of current fixtures
+		}
+		pairs = append(pairs, bpmnPair{name: rel, before: bg, after: ag, dir: p})
+		return nil
+	})
+	if len(pairs) == 0 {
+		t.Skip("no fixtures")
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].name < pairs[j].name })
+	return pairs
+}
+
+// TestDetectionScores is the detection experiment (the counterpart of E1/E2 in
+// the reference thesis): pattern detection precision, recall and F1 per
+// pattern against the manual annotation, and BPMN change detection recall
+// against the change cases of every reference.json. Run with -v for the
+// tables that go into the book.
+func TestDetectionScores(t *testing.T) {
+	pairs := experimentPairs(t)
+	for name := range expectedPatterns {
+		found := false
+		for _, p := range pairs {
+			found = found || p.name == name
+		}
+		if !found {
+			t.Fatalf("annotated pair %s is missing", name)
+		}
+	}
+	type score struct{ tp, fp, fn int }
+	scores := map[string]*score{}
+	for _, k := range []string{"skip", "redo", "switch", "nfc"} {
+		scores[k] = &score{}
+	}
+	var misses []string
+	for _, p := range pairs {
+		got := map[string]bool{}
+		for _, d := range ActivePatternDetectors(&domain.ProcessContext{Before: p.before, After: p.after}) {
+			if k, ok := detectorPattern[d]; ok {
+				got[k] = true
+			}
+		}
+		want := expectedPatterns[p.name]
+		for k, s := range scores {
+			switch {
+			case got[k] && want == k:
+				s.tp++
+			case got[k]:
+				s.fp++
+				misses = append(misses, fmt.Sprintf("FP %s on %s", k, p.name))
+			case want == k:
+				s.fn++
+				misses = append(misses, fmt.Sprintf("FN %s on %s", k, p.name))
+			}
+		}
+	}
+	ratio := func(a, b int) float64 {
+		if b == 0 {
+			return 1
+		}
+		return float64(a) / float64(b)
+	}
+	rows := []string{"| Pattern | TP | FP | FN | Precision | Recall | F1 |", "|---|---:|---:|---:|---:|---:|---:|"}
+	for _, k := range []string{"skip", "redo", "switch", "nfc"} {
+		s := scores[k]
+		pr, rc := ratio(s.tp, s.tp+s.fp), ratio(s.tp, s.tp+s.fn)
+		f1 := 0.0
+		if pr+rc > 0 {
+			f1 = 2 * pr * rc / (pr + rc)
+		}
+		rows = append(rows, fmt.Sprintf("| %s | %d | %d | %d | %.2f | %.2f | %.2f |", k, s.tp, s.fp, s.fn, pr, rc, f1))
+	}
+	t.Logf("pattern detection over %d pairs\n%s\nmisses: %v", len(pairs), strings.Join(rows, "\n"), misses)
+	// The only accepted miss is the documented NFC L2 limitation.
+	for _, m := range misses {
+		if m != "FN nfc on simple-erp/poc-patterns/non-free-choice-l2" {
+			t.Errorf("unexpected detection error: %s", m)
+		}
+	}
+
+	// Change detection: every change case a reference scores must be a
+	// change the diff reports, and an unchanged control reports none.
+	var refRows []string
+	totalCases, foundCases := 0, 0
+	for _, p := range pairs {
+		data, err := os.ReadFile(filepath.Join(p.dir, "reference.json"))
+		if err != nil {
+			continue
+		}
+		var ref struct {
+			Cases []struct {
+				ChangeType string `json:"change_type"`
+				ElementID  string `json:"element_id"`
+			} `json:"cases"`
+		}
+		if err := json.Unmarshal(data, &ref); err != nil {
+			t.Fatalf("%s reference: %v", p.name, err)
+		}
+		changes := diff.Compare(p.before, p.after)
+		reported := map[string]bool{}
+		for _, c := range changes {
+			for _, el := range []*domain.Element{c.NewElement, c.OldElement} {
+				if el != nil {
+					reported[string(c.ChangeType)+"/"+el.ID] = true
+				}
+			}
+		}
+		found := 0
+		for _, c := range ref.Cases {
+			if reported[c.ChangeType+"/"+c.ElementID] {
+				found++
+			} else {
+				t.Errorf("%s: reference case %s/%s not reported by the diff", p.name, c.ChangeType, c.ElementID)
+			}
+		}
+		if len(ref.Cases) == 0 && len(changes) != 0 {
+			t.Errorf("%s: unchanged control reports %d changes", p.name, len(changes))
+		}
+		totalCases += len(ref.Cases)
+		foundCases += found
+		refRows = append(refRows, fmt.Sprintf("| %s | %d | %d | %d |", p.name, len(changes), len(ref.Cases), found))
+	}
+	t.Logf("change detection: %d of %d reference cases reported\n| Pair | Diff changes | Reference cases | Reported |\n|---|---:|---:|---:|\n%s", foundCases, totalCases, strings.Join(refRows, "\n"))
+}
