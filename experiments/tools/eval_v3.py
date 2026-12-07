@@ -48,7 +48,7 @@ RUNS = OUT / "runs.csv"
 RUBRIC = OUT / "rubric.csv"
 BLIND = OUT / "blind"
 KEY = ROOT / ".data" / "eval-v3-blind-key.json"
-PLANS = ROOT / ".data" / "agent-plans"
+PLANS = ROOT / ".data" / "plans"
 SESSIONS = ROOT / ".data" / "agent-sessions"
 FREEZE_COMMIT = "222c91f4a25840e214e1bb58820b871b16c962cb"
 CASE_STUDY = "C:\\Simple-ERP"
@@ -142,6 +142,10 @@ def cmd_run(args):
                 time.sleep(args.poll)
                 _, view = request(base, "GET", f"/api/v1/agent-sessions/{session_id}", timeout=60)
             plan = view.get("plan") or {}
+            message = view.get("message") or ""
+            if view.get("status") == "FAILED" and "model unavailable" in message.lower():
+                # Infrastructure, not the method: do not record; the run is repeated on resume.
+                raise SystemExit(f"model became unreachable during run {run_no} ({case}); open the tunnel and resume")
             row = {
                 "run": run_no, "case": case, "mode": args.mode, "seed": args.seed,
                 "analysis_id": analysis_id, "session_id": session_id, "plan_id": plan.get("plan_id", ""),
@@ -159,12 +163,16 @@ OTHERS = ["redo-holdout", "switch-holdout", "add-task", "add-xor", "combined", "
 
 
 def planned_blocks():
-    """The run list of docs/EVALUATION-FREEZE.md as (mode, seed, cases)."""
+    """The run list of docs/EVALUATION-FREEZE.md as (mode, seed, cases).
+
+    The pattern cases come first, on and off seed by seed, so a partial
+    campaign already holds paired data for the ablation test."""
     blocks = []
     for seed in range(42, 47):
-        on = PATTERN + (OTHERS if seed <= 44 else [])
-        blocks.append(("on", seed, on))
+        blocks.append(("on", seed, list(PATTERN)))
         blocks.append(("off", seed, list(PATTERN)))
+    for seed in range(42, 45):
+        blocks.append(("on", seed, list(OTHERS)))
     return blocks
 
 

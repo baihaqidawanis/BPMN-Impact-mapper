@@ -19,12 +19,20 @@ v1 or v2.
 |---|---|
 | Code | tag `freeze-eval-v3` |
 | Binary | `go build -o bin/mapper-server.exe ./cmd/bpmn-impact-mapper-server` from the tag |
-| Case study | `C:\Simple-ERP` at `c9344971a573d5c44d9d4e58f23657eda4d18a86`, read-only |
+| Case study | `C:\Simple-ERP` at `c9344971a573d5c44d9d4e58f23657eda4d18a86`, read-only, with the working tree as it stood since 2026-11-18 (see below) |
 | Model | Ollama `qwen3.5:35b-a3b` Q4, digest `3460ffeede54…` (recorded per run in `provenance.model_digest`) |
 | Retrieval | Hybrid (BPMN-context BM25 + semantic, RRF k=60), Top 10 |
 | Planning | Fast strategy, protocol `focused-ultra-light-v10-fast`, profile `coding` (temperature 0.6), seeds 42–46 (`--agent-seed`) |
 | Pattern rules | on (`--pattern-rules=on`) for main runs, off for the ablation runs |
 | τ context | on (`--tau-context=on`) |
+
+The Simple-ERP working tree holds uncommitted changes from 2026-10-23 to
+2026-11-18: the BPMN documents under `docs/bpm-haqi/` were reorganised (about
+230 files), and `frontend/app/apple-theme.css` and `frontend/app/page.tsx`
+carry a theme change. The index reads the working tree, so these files are in
+the retrieval corpus of every run. None of them is a file in any reference,
+and the tree did not change during the evaluation. Provenance records the HEAD
+revision only.
 
 ## Rule policy
 
