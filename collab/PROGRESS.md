@@ -4,6 +4,12 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (sore) · Claude · Run Switch τ `02eeff25` lambat, perbaikan `80d44c9`
+
+- **Diagnosis (checkpoint dibaca saja).** Sesi `02eeff25` (analisis `73926700`, build `3b0459d`) memuat 8 perubahan (run `16d2fe52` hanya 6; tambahan MODIFY_SEQUENCE_FLOW Approve/Reject). Grup `store.go` berisi 7 perubahan. Planner menulis "set REJECTED dan return HTTP 409"; `validateServerSwitchRouting` menolak grup dan replan-nya (sekitar 2 menit masing-masing), lalu fallback per perubahan kena penolakan yang sama dua kali lagi. Validator anggota Go menolak satu kali (benar). Lebih dari 15 menit.
+- **Perbaikan `80d44c9`.** (1) `serverSwitchPlannerLine`: Planner file menerima SWITCH OUTCOME dari kontrak BPMN sejak giliran pertama (status alternatif, versi naik sekali, audit, commit, respons sukses; hanya gagal prasyarat/baca yang abort). (2) Grup multi-perubahan yang ditolak langsung dipecah per perubahan tanpa replan grup. Tes `TestServerSwitchPlannerLineStatesTheCommittedBranch`; `go test ./...` PASS. Binary `bin/mapper-server.exe` sudah di-build dari `80d44c9` (dirty=false); backend perlu di-restart.
+- **Berikutnya.** Run ulang Switch τ dan Redo τ; bandingkan durasi dengan `02eeff25`.
+
 ### 7 Desember 2026 (dini hari, 3) · Claude · Fakta lapisan tes Go, rujukan slot prompt yang dieja, catatan abstrak
 
 Commit (semua sudah di-push ke GitHub): `b4b873c` (catatan tangkapan layar), `b3832ee`, `3952cad`, `9006db1` (catatan), `145a357`, ditambah commit catatan ini.
