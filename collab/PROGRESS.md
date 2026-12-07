@@ -4,6 +4,16 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (malam) · Claude · Skip dari rule book τ, aturan isi-kasus dibuang, sistem dibekukan `freeze-eval-v1`
+
+Keputusan Haqi: hanya detektor τ (skip, redo, switch) dan NFC yang boleh berbasis aturan karena berasal dari teori; selain itu semuanya generik, sehingga perubahan biasa (add task, add gateway yang agak kompleks) tetap berjalan. Setelah itu sistem dikunci untuk evaluasi dan penulisan TA.
+
+- **`4df6e6b`.** Skip sebelumnya dikenali dari kalimat domain "semua selisih nol / all deltas zero" dan membawa aturan khusus kasus penyesuaian stok (per baris vs jumlah selisih, +2/-2, posting stok ditunda, tabel ledger `CHECK <> 0`, selisih dari payload, perhitungan snapshot di klien, konflik hasil selisih nol antarproposal). Semua dibuang (917 baris). Skip kini dideteksi oleh rule book τ R1 (`internal/diff/invisible.go`), dipasang ke planning lewat `wiring.InstallInvisibleTaskRuleBook()` di kedua binary (aturan arsitektur: planning tidak mengimpor diff). Planner/Analyst/reviewer menerima baris SKIP OUTCOME dari graf saja ([skip_scope.go](../internal/planning/skip_scope.go)): gateway keputusan, aktivitas yang dilewati, join tujuan, langkah sebelum keputusan beserta tipe BPMN-nya, dan token status pada flow skip. Nama detektor baru `skip_invisible_bypass`. Routing guard hanya menyisakan cek generik "return success tanpa menulis status".
+- **Survei 38 pasangan BPMN di `experiments/`.** 25 perubahan biasa: tanpa detektor. Skip L2 τ → `skip_invisible_bypass`; Redo τ/named/held-out → `redo_client_retry`; Switch τ/named → `switch_server_commit`; Switch held-out → `switch_http_boundary`; NFC L3 → `nfc_stored_route`. Skip named (`CloseWithoutAdjustment`) dan skip PLN (`KeepDailyProgress`) menggambar aktivitas nyata, jadi bukan τ dan lewat jalur generik. NFC L2 tetap tidak terdeteksi (batasan `callActivity`).
+- **Dampak yang perlu dicatat di buku.** Hasil Skip named dan Gateway lama (yang dibantu aturan selisih nol) tidak lagi mewakili build ini; angka Skip pada build beku kemungkinan turun dan itu yang dilaporkan. Detektor Redo masih memakai kata kunci retry di teks BPMN (keterbatasan). Bab III perlu menyebut pembagian aturan: detektor pola berbasis teori, sisanya generik.
+- **Pembekuan.** Protokol dan daftar run tetap di [EVALUATION-FREEZE.md](../docs/EVALUATION-FREEZE.md): 4 pola, 2 held-out, 4 perubahan generik, 4 ablasi `--pattern-rules=off`. Analisis baru untuk setiap kasus di build beku. Selama evaluasi tidak ada perubahan kode; bila harus diperbaiki, tag naik ke `freeze-eval-v2` dan semua run terdampak diulang.
+- **Berikutnya (Haqi).** Nyalakan backend dari `bin/mapper-server.exe` (build dari tag), jalankan daftar run berurutan, kirim context + plan tiap run untuk dinilai.
+
 ### 7 Desember 2026 (sore, 4) · Claude · Baris REDO OUTCOME, polish yang mengganti action, unggah level terkait
 
 Commit (sudah di-push): `ff9ec86`, `8c315c6`. Binary `bin/mapper-server.exe` di-build dari `8c315c6` (`vcs.modified=false`); backend tidak sedang jalan saat build, Haqi tinggal menyalakannya.
