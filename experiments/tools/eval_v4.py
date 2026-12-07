@@ -1,0 +1,481 @@
+"""Run, check and score the freeze-eval-v4 evaluation.
+
+The run list is in docs/EVALUATION-FREEZE.md. Every run is a fresh analysis
+(Hybrid, Top 10) of one case on the frozen backend, then one Fast planning
+session. The backend is started per (mode, seed) with
+    bin/mapper-server.exe --agent-seed <seed> --pattern-rules <on|off> ...
+and this script checks that the plan's provenance matches what the run claims.
+
+Commands (run from the repository root, Python 3.10+, standard library only):
+
+    python -B experiments/tools/eval_v4.py campaign
+    python -B experiments/tools/eval_v4.py run   --mode on --seed 42 --cases skip,redo,switch,nfc
+    python -B experiments/tools/eval_v4.py score
+    python -B experiments/tools/eval_v4.py blind
+
+`run` appends to experiments/eval-v4/runs.csv. `score` runs eval-plan on every
+recorded plan, checks provenance, reads the rubric scores in
+experiments/eval-v4/rubric.csv when present, and writes
+experiments/eval-v4/results.md and results.json with means, standard
+deviations and an exact two-sided Mann-Whitney U test (pattern rules on vs
+off). `blind` copies every plan's Markdown to experiments/eval-v4/blind/ under
+a random code and writes the code-to-run key to .data/eval-v4-blind-key.json,
+outside the folder the graders read; the rubric template lists codes and cases
+only, never the mode.
+"""
+
+import argparse
+import csv
+import itertools
+import json
+import math
+import mimetypes
+import os
+import secrets
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "experiments" / "eval-v4"
+RUNS = OUT / "runs.csv"
+RUBRIC = OUT / "rubric.csv"
+BLIND = OUT / "blind"
+KEY = ROOT / ".data" / "eval-v4-blind-key.json"
+PLANS = ROOT / ".data" / "plans"
+SESSIONS = ROOT / ".data" / "agent-sessions"
+FREEZE_TAG = "freeze-eval-v4"
+
+
+def _tag_commit(tag):
+    """The commit a freeze tag names; the binary and every plan must match it."""
+    out = subprocess.run(["git", "rev-parse", tag + "^{commit}"], cwd=ROOT, capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit(f"git tag {tag} is missing; create it on the frozen commit first")
+    return out.stdout.strip()
+
+
+FREEZE_COMMIT = _tag_commit(FREEZE_TAG)
+CASE_STUDY = "C:\\Simple-ERP"
+CASE_STUDY_REVISION = "c9344971a573d5c44d9d4e58f23657eda4d18a86"
+
+E = "experiments/simple-erp/"
+CASES = {
+    # key: (group, fixture folder)
+    "skip": ("pattern", E + "poc-patterns-tau/skip-l2"),
+    "redo": ("pattern", E + "poc-patterns-tau/redo-pr-submit"),
+    "switch": ("pattern", E + "poc-patterns-tau/switch"),
+    "nfc": ("pattern", E + "poc-patterns/non-free-choice"),
+    "redo-holdout": ("held-out", E + "poc-patterns/redo-gr-create-holdout"),
+    "switch-holdout": ("held-out", E + "poc-patterns/switch-ap-payment-holdout"),
+    "add-task": ("generic", E + "current-staff-v2/add-task"),
+    "add-xor": ("generic", E + "current-staff-v2/add-xor"),
+    "combined": ("generic", E + "current-staff-v2/combined"),
+    "unchanged": ("generic", E + "current-staff-v2/unchanged-control"),
+}
+FIELDS = ["run", "case", "mode", "seed", "analysis_id", "session_id", "plan_id", "status", "active_ms", "started_at", "note"]
+TERMINAL = {"COMPLETE", "NEEDS_REVIEW", "FAILED", "PAUSED"}
+
+
+# ---------------------------------------------------------------- HTTP
+
+def request(base, method, path, body=None, headers=None, timeout=900):
+    req = urllib.request.Request(base + path, data=body, method=method, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read() or b"null")
+    except urllib.error.HTTPError as err:
+        text = err.read().decode("utf-8", "replace")
+        raise SystemExit(f"{method} {path} -> {err.code}: {text[:400]}")
+
+
+def multipart(fields, files):
+    boundary = uuid.uuid4().hex
+    parts = []
+    for name, value in fields.items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    for name, path in files.items():
+        ctype = mimetypes.guess_type(path.name)[0] or "application/xml"
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{path.name}"\r\nContent-Type: {ctype}\r\n\r\n'
+        parts.append(head.encode() + path.read_bytes() + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+def read_runs():
+    if not RUNS.exists():
+        return []
+    with RUNS.open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def append_run(row):
+    OUT.mkdir(parents=True, exist_ok=True)
+    new = not RUNS.exists()
+    with RUNS.open("a", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+        if new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def cmd_run(args):
+    base = args.base.rstrip("/")
+    request(base, "GET", "/api/v1/health", timeout=10)
+    cases = [c.strip() for c in args.cases.split(",") if c.strip()]
+    for case in cases:
+        if case not in CASES:
+            raise SystemExit(f"unknown case {case}; known: {', '.join(CASES)}")
+    for case in cases:
+        for rep in range(args.repeat):
+            existing = read_runs()
+            run_no = len(existing) + 1
+            folder = ROOT / CASES[case][1]
+            started = time.strftime("%Y-%m-%dT%H:%M:%S")
+            print(f"[{run_no}] {case} mode={args.mode} seed={args.seed} rep={rep + 1}: analysis ...", flush=True)
+            body, headers = multipart(
+                {"repo_path": CASE_STUDY, "method": "hybrid", "top_k": "10"},
+                {"old_bpmn": folder / "before.bpmn", "new_bpmn": folder / "after.bpmn"},
+            )
+            _, analysis = request(base, "POST", "/api/v1/analyses", body, headers)
+            analysis_id = analysis.get("analysis_id") or analysis.get("id")
+            payload = json.dumps({"repository_path": CASE_STUDY, "change_index": -1, "mode": "ultra-light", "strategy": "fast"}).encode()
+            _, view = request(base, "POST", f"/api/v1/analyses/{analysis_id}/agent-sessions", payload, {"Content-Type": "application/json"})
+            session_id = view["session_id"]
+            print(f"    analysis {analysis_id[:8]} session {session_id[:8]} running ...", flush=True)
+            while view.get("status") not in TERMINAL:
+                time.sleep(args.poll)
+                _, view = request(base, "GET", f"/api/v1/agent-sessions/{session_id}", timeout=60)
+            plan = view.get("plan") or {}
+            message = view.get("message") or ""
+            if view.get("status") == "FAILED" and "model unavailable" in message.lower():
+                # Infrastructure, not the method: do not record; the run is repeated on resume.
+                raise SystemExit(f"model became unreachable during run {run_no} ({case}); open the tunnel and resume")
+            row = {
+                "run": run_no, "case": case, "mode": args.mode, "seed": args.seed,
+                "analysis_id": analysis_id, "session_id": session_id, "plan_id": plan.get("plan_id", ""),
+                "status": view.get("status"), "active_ms": view.get("active_ms") or "", "started_at": started,
+                "note": (view.get("message") or "")[:200],
+            }
+            append_run(row)
+            print(f"    -> {row['status']} plan {row['plan_id'][:8]} {int(row['active_ms'] or 0) / 60000:.1f} min", flush=True)
+
+
+# ---------------------------------------------------------------- campaign
+
+PATTERN = ["skip", "redo", "switch", "nfc"]
+OTHERS = ["redo-holdout", "switch-holdout", "add-task", "add-xor", "combined", "unchanged"]
+
+
+def planned_blocks():
+    """The run list of docs/EVALUATION-FREEZE.md as (mode, seed, cases).
+
+    The pattern cases come first, on and off seed by seed, so a partial
+    campaign already holds paired data for the ablation test."""
+    blocks = []
+    for seed in range(42, 47):
+        blocks.append(("on", seed, list(PATTERN)))
+        blocks.append(("off", seed, list(PATTERN)))
+    for seed in range(42, 45):
+        blocks.append(("on", seed, list(OTHERS)))
+    return blocks
+
+
+def model_ready(agent_url, model):
+    try:
+        with urllib.request.urlopen(agent_url.rstrip("/") + "/api/tags", timeout=10) as resp:
+            names = {m.get("name") for m in json.loads(resp.read()).get("models", [])}
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    return model in names
+
+
+def cmd_campaign(args):
+    binary = ROOT / "bin" / "mapper-server.exe"
+    if not binary.exists():
+        raise SystemExit("bin/mapper-server.exe is missing; build it from the freeze tag")
+    info = subprocess.run(["go", "version", "-m", str(binary)], capture_output=True, text=True).stdout
+    if f"vcs.revision={FREEZE_COMMIT}" not in info or "vcs.modified=false" not in info:
+        raise SystemExit("bin/mapper-server.exe is not a clean build of the freeze commit")
+    # A copy under another name, so stopping it never touches a running mapper-server.exe.
+    server = Path(tempfile.gettempdir()) / "eval-v4-server.exe"
+    shutil.copy2(binary, server)
+    logs = ROOT / ".data" / "eval-v4-logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    base = f"http://127.0.0.1:{args.port}"
+    for mode, seed, cases in planned_blocks():
+        done = [r for r in read_runs() if r["mode"] == mode and str(r["seed"]) == str(seed)]
+        todo = [c for c in cases if c not in {r["case"] for r in done}]
+        if not todo:
+            continue
+        if args.max_runs is not None and args.max_runs <= 0:
+            break
+        if args.max_runs is not None:
+            todo = todo[: args.max_runs]
+            args.max_runs -= len(todo)
+        if not model_ready(args.agent_url, args.agent_model):
+            raise SystemExit(f"model {args.agent_model} is not reachable at {args.agent_url}; open the SSH tunnel and resume")
+        flags = ["--addr", f"127.0.0.1:{args.port}", "--agent-url", args.agent_url, "--agent-model", args.agent_model,
+                 "--agent-profile", "coding", "--agent-fold-retargets", "--agent-seed", str(seed), "--pattern-rules", mode]
+        print(f"== mode={mode} seed={seed}: {', '.join(todo)}", flush=True)
+        log = (logs / f"server-{mode}-{seed}.log").open("a", encoding="utf-8")
+        proc = subprocess.Popen([str(server)] + flags, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(120):
+                try:
+                    request(base, "GET", "/api/v1/health", timeout=5)
+                    break
+                except (urllib.error.URLError, ConnectionError, OSError, SystemExit):
+                    if proc.poll() is not None:
+                        raise SystemExit(f"backend exited early; see {log.name}")
+                    time.sleep(2)
+            cmd_run(argparse.Namespace(base=base, mode=mode, seed=seed, cases=",".join(todo), repeat=1, poll=args.poll))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            log.close()
+    left = sum(len(c) for _, _, c in planned_blocks()) - len(read_runs())
+    print(f"campaign stop: {len(read_runs())} runs recorded, {max(left, 0)} left in the run list")
+
+
+# ---------------------------------------------------------------- scoring
+
+def load_plan(plan_id):
+    path = PLANS / plan_id / "change-plan.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def load_session(session_id):
+    path = SESSIONS / f"{session_id}.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data.get("session", data)
+
+
+def provenance_problems(row, plan, session):
+    prov = (plan or {}).get("provenance") or (session or {}).get("provenance") or {}
+    problems = []
+    if prov.get("mapper_commit") != FREEZE_COMMIT:
+        problems.append(f"commit {prov.get('mapper_commit', '?')[:8]} != freeze {FREEZE_COMMIT[:8]}")
+    if prov.get("mapper_dirty") != "false":
+        problems.append(f"dirty={prov.get('mapper_dirty')}")
+    if prov.get("repository_revision") not in (None, "", CASE_STUDY_REVISION):
+        problems.append(f"case study at {prov.get('repository_revision', '')[:8]}")
+    if prov.get("strategy") not in (None, "", "fast"):
+        problems.append(f"strategy {prov.get('strategy')}")
+    if str(prov.get("seed")) != str(row["seed"]):
+        problems.append(f"seed {prov.get('seed')} != {row['seed']}")
+    rules = prov.get("pattern_rules") or "on"
+    if rules != row["mode"]:
+        problems.append(f"pattern_rules {rules} != {row['mode']}")
+    return problems, prov
+
+
+def eval_plan_binary():
+    out = Path(tempfile.gettempdir()) / "bpmn-eval-plan-v4.exe"
+    subprocess.run(["go", "build", "-o", str(out), "./cmd/eval-plan"], cwd=ROOT, check=True)
+    return out
+
+
+def file_scores(binary, plan_id, case):
+    reference = ROOT / CASES[case][1] / "reference.json"
+    plan = PLANS / plan_id / "change-plan.json"
+    result = subprocess.run([str(binary), "-plan", str(plan), "-truth", str(reference), "-json"], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    whole = json.loads(result.stdout).get("whole_plan") or {}
+    return {k: whole.get(k) for k in ("precision", "recall", "f1", "mandatory_found", "true_positives", "false_positives", "false_negatives")}
+
+
+def read_rubric():
+    if not RUBRIC.exists() or not KEY.exists():
+        return {}
+    key = json.loads(KEY.read_text(encoding="utf-8"))
+    out = {}
+    with RUBRIC.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            if row.get("score", "").strip() == "":
+                continue
+            run = key.get(row["code"])
+            if run is not None:
+                out[str(run)] = {"rubric": float(row["score"]), "critical": row.get("critical", "").strip().lower() in ("1", "yes", "true", "ya")}
+    return out
+
+
+def mann_whitney(a, b):
+    """Two-sided Mann-Whitney U with an exact permutation p value (mid-ranks for ties)."""
+    if not a or not b:
+        return None, None
+    values = sorted(a + b)
+    def rank(v):
+        lo = values.index(v)
+        hi = len(values) - 1 - values[::-1].index(v)
+        return (lo + hi) / 2 + 1
+    ranks = [rank(v) for v in a + b]
+    n1 = len(a)
+    u1 = sum(ranks[:n1]) - n1 * (n1 + 1) / 2
+    mean_u = n1 * len(b) / 2
+    observed = abs(u1 - mean_u)
+    total = 0
+    extreme = 0
+    for combo in itertools.combinations(range(len(ranks)), n1):
+        u = sum(ranks[i] for i in combo) - n1 * (n1 + 1) / 2
+        total += 1
+        if abs(u - mean_u) >= observed - 1e-9:
+            extreme += 1
+        if total > 200000:
+            # Too many permutations: normal approximation.
+            sd = math.sqrt(n1 * len(b) * (len(ranks) + 1) / 12)
+            z = observed / sd if sd else 0
+            return u1, math.erfc(z / math.sqrt(2))
+    return u1, extreme / total
+
+
+def summary(values):
+    values = [v for v in values if v is not None]
+    if not values:
+        return "-"
+    if len(values) == 1:
+        return f"{values[0]:.3f} (n=1)"
+    return f"{statistics.mean(values):.3f} ± {statistics.stdev(values):.3f} (n={len(values)})"
+
+
+def cmd_score(args):
+    runs = read_runs()
+    if not runs:
+        raise SystemExit("no runs recorded yet")
+    binary = eval_plan_binary()
+    rubric = read_rubric()
+    scored = []
+    for row in runs:
+        plan = load_plan(row["plan_id"]) if row["plan_id"] else None
+        session = load_session(row["session_id"])
+        problems, prov = provenance_problems(row, plan, session)
+        item = dict(row)
+        item["problems"] = problems
+        item["detectors"] = prov.get("active_detectors") or []
+        item["files"] = file_scores(binary, row["plan_id"], row["case"]) if plan else None
+        item.update(rubric.get(str(row["run"]), {}))
+        scored.append(item)
+    valid = [s for s in scored if not s["problems"] and s["files"]]
+    lines = ["# Evaluation v4 results", "", f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze, plan scored): {len(valid)}.", ""]
+    bad = [s for s in scored if s["problems"] or not s["files"]]
+    if bad:
+        lines += ["## Excluded runs", "", "| Run | Case | Mode | Seed | Status | Reason |", "|---:|---|---|---:|---|---|"]
+        for s in bad:
+            reason = "; ".join(s["problems"]) or "no plan"
+            lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {reason} |")
+        lines.append("")
+    lines += ["## Per run", "", "| Run | Case | Mode | Seed | Status | File P | File R | File F1 | Rubric | Critical | Minutes | Detectors |",
+              "|---:|---|---|---:|---|---:|---:|---:|---:|---|---:|---|"]
+    for s in valid:
+        f = s["files"]
+        minutes = int(s["active_ms"]) / 60000 if s["active_ms"] else 0
+        lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {f['precision']:.2f} | {f['recall']:.2f} | {f['f1']:.2f} | "
+                     f"{s.get('rubric', '-')} | {'yes' if s.get('critical') else ('no' if 'rubric' in s else '-')} | {minutes:.1f} | {', '.join(s['detectors']) or '-'} |")
+    lines += ["", "## Per case and mode", "", "| Case | Mode | File F1 | File recall | Rubric | Minutes |", "|---|---|---|---|---|---|"]
+    groups = {}
+    for s in valid:
+        groups.setdefault((s["case"], s["mode"]), []).append(s)
+    for (case, mode), items in sorted(groups.items()):
+        lines.append(f"| {case} | {mode} | {summary([i['files']['f1'] for i in items])} | {summary([i['files']['recall'] for i in items])} | "
+                     f"{summary([i.get('rubric') for i in items])} | {summary([int(i['active_ms']) / 60000 for i in items if i['active_ms']])} |")
+    lines += ["", "## Pattern rules on vs off (Mann-Whitney U, exact two-sided)", "", "| Scope | Metric | On | Off | U | p |", "|---|---|---|---|---:|---:|"]
+    tests = {}
+    pattern_cases = [c for c, (g, _) in CASES.items() if g == "pattern"]
+    for scope in pattern_cases + ["all pattern cases"]:
+        members = pattern_cases if scope == "all pattern cases" else [scope]
+        for metric in ("f1", "rubric"):
+            def values(mode):
+                out = []
+                for s in valid:
+                    if s["case"] in members and s["mode"] == mode:
+                        v = s["files"]["f1"] if metric == "f1" else s.get("rubric")
+                        if v is not None:
+                            out.append(v)
+                return out
+            on, off = values("on"), values("off")
+            if not on or not off:
+                continue
+            u, p = mann_whitney(on, off)
+            tests[f"{scope}/{metric}"] = {"on": on, "off": off, "u": u, "p": p}
+            lines.append(f"| {scope} | {'file F1' if metric == 'f1' else 'rubric'} | {summary(on)} | {summary(off)} | {u:.1f} | {p:.4f} |")
+    lines.append("")
+    (OUT / "results.md").write_text("\n".join(lines), encoding="utf-8")
+    (OUT / "results.json").write_text(json.dumps({"runs": scored, "tests": tests}, indent=1, ensure_ascii=False), encoding="utf-8")
+    print("\n".join(lines))
+
+
+def cmd_blind(args):
+    runs = [r for r in read_runs() if r["plan_id"]]
+    key = json.loads(KEY.read_text(encoding="utf-8")) if KEY.exists() else {}
+    known = {str(v) for v in key.values()}
+    BLIND.mkdir(parents=True, exist_ok=True)
+    added = 0
+    for row in runs:
+        if str(row["run"]) in known:
+            continue
+        md = PLANS / row["plan_id"] / "change-plan.md"
+        if not md.exists():
+            continue
+        code = secrets.token_hex(3)
+        while code in key:
+            code = secrets.token_hex(3)
+        text = md.read_text(encoding="utf-8")
+        # Drop provenance lines that name the mode or the detectors.
+        kept = [ln for ln in text.splitlines() if not any(w in ln.lower() for w in ("pattern_rules", "pattern rules", "active_detectors", "detectors:", "provenance", "seed"))]
+        (BLIND / f"{code}.md").write_text(f"<!-- case: {row['case']} -->\n" + "\n".join(kept) + "\n", encoding="utf-8")
+        key[code] = int(row["run"])
+        added += 1
+    KEY.parent.mkdir(parents=True, exist_ok=True)
+    KEY.write_text(json.dumps(key, indent=1), encoding="utf-8")
+    case_of = {str(r["run"]): r["case"] for r in read_runs()}
+    existing = {}
+    if RUBRIC.exists():
+        with RUBRIC.open(encoding="utf-8", newline="") as fh:
+            existing = {r["code"]: r for r in csv.DictReader(fh)}
+    codes = sorted(key, key=lambda c: (case_of.get(str(key[c]), ""), c))
+    with RUBRIC.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["code", "case", "score", "critical", "notes"])
+        writer.writeheader()
+        for code in codes:
+            old = existing.get(code, {})
+            writer.writerow({"code": code, "case": case_of.get(str(key[code]), ""), "score": old.get("score", ""), "critical": old.get("critical", ""), "notes": old.get("notes", "")})
+    print(f"{added} plans added to {BLIND.relative_to(ROOT)}; rubric template {RUBRIC.relative_to(ROOT)} lists {len(codes)} codes (key kept in {KEY.relative_to(ROOT)}).")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--mode", choices=["on", "off"], required=True, help="must match the backend's --pattern-rules")
+    run.add_argument("--seed", type=int, required=True, help="must match the backend's --agent-seed")
+    run.add_argument("--cases", required=True, help="comma-separated: " + ",".join(CASES))
+    run.add_argument("--repeat", type=int, default=1)
+    run.add_argument("--base", default="http://127.0.0.1:8080")
+    run.add_argument("--poll", type=float, default=15)
+    camp = sub.add_parser("campaign", help="run the whole run list, one backend copy per mode and seed; resumes")
+    camp.add_argument("--port", type=int, default=18080)
+    camp.add_argument("--agent-url", default="http://127.0.0.1:11435")
+    camp.add_argument("--agent-model", default="qwen3.5:35b-a3b-q4_K_M")
+    camp.add_argument("--max-runs", type=int, default=None, help="stop after this many new runs")
+    camp.add_argument("--poll", type=float, default=15)
+    sub.add_parser("score")
+    sub.add_parser("blind")
+    args = parser.parse_args()
+    {"run": cmd_run, "campaign": cmd_campaign, "score": cmd_score, "blind": cmd_blind}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()

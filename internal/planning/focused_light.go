@@ -235,6 +235,9 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 	if !e.Light && !e.UltraLight {
 		return candidates, nil
 	}
+	// Reach facts come first, so no pattern or role rule below can seed a
+	// file the import graph shows production never reaches.
+	candidates, _ = reachFilter(e.Tools, candidates)
 	if hasSystemSwitch(pc) {
 		// In an invisible switch with no user step, seed the top non-domain
 		// backend owner, any static call-graph-verified production-called

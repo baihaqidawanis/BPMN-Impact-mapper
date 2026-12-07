@@ -341,6 +341,12 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 			s.Revisions++
 		}
 	}
+	// A schema prerequisite the polish left open is fully given by the
+	// schema facts, so the host writes it instead of leaving a warning.
+	s.Draft = hostSchemaPrerequisites(s.Bundle, s.Draft, func(p FilePlan) []ProposalContract {
+		rel := append([]ProposalContract(nil), headContracts...)
+		return append(rel, schemaFactContractsForPlan(s.Bundle.ProcessContext, p, schemaFacts)...)
+	})
 }
 
 // keepActionPolishFeedback builds the feedback for the single extra polish turn

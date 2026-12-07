@@ -37,6 +37,8 @@ type Snapshot struct {
 	goMembers  *planning.GoMemberIndex
 	identOnce  sync.Once
 	idents     map[string]bool
+	reachOnce  sync.Once
+	reachIdx   *reachIndex
 }
 
 func digest(v any) string {

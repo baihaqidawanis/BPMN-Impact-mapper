@@ -27,9 +27,9 @@ const (
 	StrategyStandard = "standard"
 	StrategyFast     = "fast"
 
-	UltraLightChangeProtocol = "focused-ultra-light-v9-pointer-evidence"
-	UltraLightFileProtocol   = "focused-ultra-light-v10-file-plans"
-	UltraLightFastProtocol   = "focused-ultra-light-v10-fast"
+	UltraLightChangeProtocol = "focused-ultra-light-v11-reach-facts"
+	UltraLightFileProtocol   = "focused-ultra-light-v11-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v11-fast"
 )
 
 // ValidStrategy reports whether s names an Ultra Light strategy.
@@ -948,6 +948,7 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 	batchIndex := s.FocusedReview.BatchesReviewed
 
 	s.Decisions = demoteJoinOnlyTargets(s.Bundle, s.Decisions)
+	s.Decisions = demoteUnreachedTargets(s.Bundle, s.Decisions, e.Tools)
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)
 	for gi, g := range groups {

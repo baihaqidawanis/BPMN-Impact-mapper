@@ -1,6 +1,6 @@
-# Evaluation freeze v3
+# Evaluation freeze v4
 
-The system is frozen at git tag `freeze-eval-v3`. Every evaluation run below
+The system is frozen at git tag `freeze-eval-v4`. Every evaluation run below
 uses the binary built from that tag (`provenance.mapper_commit` equal to the
 tagged commit and `mapper_dirty == "false"`). The run list was fixed before
 the first run, so cases cannot be added or dropped after seeing results.
@@ -10,19 +10,24 @@ the binary stays built from the tag.
 `freeze-eval-v1` and `freeze-eval-v2` were superseded before any evaluation
 run. v1 still read cue words in its Redo and Switch detectors; v2 still held
 Simple-ERP rules in its Non-Free-Choice module and planned only the first τ of
-each kind (see "Changes from v2" and "Changes from v1"). No result exists on
-v1 or v2.
+each kind. `freeze-eval-v3` ran 8 of its 58 runs (seed 42, the four pattern
+cases in both modes; `experiments/eval-v3/`). Those runs showed planned files
+that production never reaches and tests that reach none of the planned code;
+v4 removes both with generic import-graph facts and writes the schema
+prerequisite the runs left as a warning (see "Changes from v3"). The v3 runs
+are kept as the record that motivated v4 and are not mixed with v4 results;
+the v4 run list starts from the first run.
 
 ## What is frozen
 
 | Item | Value |
 |---|---|
-| Code | tag `freeze-eval-v3` |
+| Code | tag `freeze-eval-v4` |
 | Binary | `go build -o bin/mapper-server.exe ./cmd/bpmn-impact-mapper-server` from the tag |
 | Case study | `C:\Simple-ERP` at `c9344971a573d5c44d9d4e58f23657eda4d18a86`, read-only, with the working tree as it stood since 2026-11-18 (see below) |
 | Model | Ollama `qwen3.5:35b-a3b` Q4, digest `3460ffeede54…` (recorded per run in `provenance.model_digest`) |
 | Retrieval | Hybrid (BPMN-context BM25 + semantic, RRF k=60), Top 10 |
-| Planning | Fast strategy, protocol `focused-ultra-light-v10-fast`, profile `coding` (temperature 0.6), seeds 42–46 (`--agent-seed`) |
+| Planning | Fast strategy, protocol `focused-ultra-light-v11-fast`, profile `coding` (temperature 0.6), seeds 42–46 (`--agent-seed`) |
 | Pattern rules | on (`--pattern-rules=on`) for main runs, off for the ablation runs |
 | τ context | on (`--tau-context=on`) |
 
@@ -82,9 +87,44 @@ What the detectors drive is derived from the graph, not from a case:
   widens the match.
 
 Every other change, for example an added task or gateway, goes through the
-generic pipeline: retrieval, Analyst, Planner, the generic validators (schema
-facts, migration numbering, Go struct members, HTTP error classes, test-layer
-facts, scope) and review. No rule may name a domain concept of the case study.
+generic pipeline: retrieval, reach facts, Analyst, Planner, the generic
+validators (schema facts, migration numbering, Go struct members, HTTP error
+classes, test-layer facts, scope), the schema prerequisite and review. No rule
+may name a domain concept of the case study.
+
+### Reach facts (generic, both modes)
+
+The Go import graph of the snapshot (`internal/agenttools/reach.go`) gives two
+facts per file. Imports are exact language facts; call relations are not used
+here because they miss wiring through function values and interfaces (in
+Simple-ERP the router registers the idempotency middleware that no call
+relation reaches).
+
+- **Test-only code.** A production package that no production file outside it
+  imports, while tests do, is never reached by the running program. A
+  `package main` is an entry point. Such a file is not seeded for the Analyst
+  and a RELEVANT verdict on it is demoted to WEAK before file planning.
+- **Test reach.** A test reaches its own package and every package it imports,
+  directly or through the imports of production packages. A RELEVANT test
+  that reaches none of the production files still RELEVANT is demoted to WEAK.
+  A test that imports no package of its module (it checks files, HTTP or a
+  database from outside) has unknown reach and is kept.
+
+Files the graph does not hold (other languages, no `go.mod`) get no reach
+fact, so nothing changes for them. In Simple-ERP the test-only packages are
+the inventory, purchasing and sales `domain` packages; the rule reads imports,
+not folder names. Pattern rules off does not turn reach facts off.
+
+### Schema prerequisite (generic, both modes)
+
+When a plan writes a value that a CHECK constraint from the migrations
+rejects and no plan in the draft creates the forward migration, the host adds
+the step after the post-batch polish: a new forward migration with the next
+unused number that replaces the constraint so it also allows the value, the
+historical migration kept unchanged, and a `.down.sql` that blocks the
+rollback while rows still hold the value. Every part comes from the schema
+facts (table, column, constraint file, highest migration number), none from
+the case.
 
 ### Non-free-choice candidates
 
@@ -137,6 +177,12 @@ detection only.
   AND gateway, or one that crosses process levels (call activity to its called
   process), is not labelled. An activity drawn with a name is a real step, not
   a τ, even when it only routes.
+- **Reach facts cover Go.** The import graph is read for Go modules only. A
+  TypeScript or JavaScript file, or a test drawn as an end-to-end browser test,
+  gets no reach fact and is planned as before.
+- **Sibling files.** Nothing separates two files of the same layer and module
+  that both match the change, for example the panel of a sibling document type.
+  The Analyst and the Planner decide; the file F1 shows the cost.
 - **Live behaviour.** The detectors, texts and validators are tested
   deterministically. How the model follows them is what the run list
   measures; nothing in this freeze claims it in advance.
@@ -205,16 +251,19 @@ one mode only.
 | `combined` | Generic | `experiments/simple-erp/current-staff-v2/combined` |
 | `unchanged` | Generic | `experiments/simple-erp/current-staff-v2/unchanged-control` |
 
-`experiments/tools/eval_v3.py` drives and scores the runs:
+`experiments/tools/eval_v4.py` drives and scores the runs (it reads the commit
+of the tag `freeze-eval-v4` from git):
 
 1. `run --mode <on|off> --seed <n> --cases <keys>` creates the analysis,
    starts the session, waits for it and appends the run to
-   `experiments/eval-v3/runs.csv`. The mode and seed must match the backend.
+   `experiments/eval-v4/runs.csv`. The mode and seed must match the backend.
+   `campaign` runs the whole list, one backend per mode and seed, and resumes
+   where it stopped.
 2. `score` checks every plan's provenance (freeze commit, clean build, case
    study revision, Fast strategy, seed, pattern rules), runs `eval-plan`, and
    writes `results.md` and `results.json`. A run whose provenance does not
    match is listed as excluded, never scored.
-3. `blind` copies the plans under random codes to `experiments/eval-v3/blind/`
+3. `blind` copies the plans under random codes to `experiments/eval-v4/blind/`
    for rubric scoring. The code-to-run key stays in `.data/`, so the graders
    see the case but not the mode. Two graders score `rubric.csv`
    independently and reconcile, as `METHODOLOGY.md` requires; `score` then
@@ -224,6 +273,18 @@ On vs off is tested with an exact two-sided Mann-Whitney U test per case and
 over the four pattern cases together, for file F1 and for the rubric score.
 A run that fails or pauses is kept in `runs.csv` and reported; it is not
 re-run to get a better result.
+
+## Changes from v3
+
+- **Reach facts** (see "Reach facts"). Applied to the 8 v3 runs, they drop
+  only files outside the references: the purchasing `domain` entity and its
+  test, and the purchasing HTTP handler test, whose zero handler never reaches
+  the store. No reference file is test-only, and every reference test reaches
+  a reference production file.
+- **Schema prerequisite** (see "Schema prerequisite"). The v3 Skip run left
+  the missing `NO_ADJUSTMENT` migration as a review warning.
+- Detection (E1, E2) is unchanged: the detectors, the rule book and the diff
+  did not change.
 
 ## Changes from v2
 
@@ -258,6 +319,6 @@ re-run to get a better result.
 
 No code changes while the run list is open. A defect found during the runs is
 logged in `collab/PROGRESS.md` with the run that showed it. If it must be
-fixed, the fix gets a new tag (`freeze-eval-v4`) and every run affected by the
+fixed, the fix gets a new tag (`freeze-eval-v5`) and every run affected by the
 changed code is repeated on the new tag, not only the run that failed. Results
 from different tags are never mixed in one table.
