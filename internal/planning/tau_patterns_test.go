@@ -409,3 +409,55 @@ func TestPatternAssessmentGuidanceForEachTauPattern(t *testing.T) {
 		t.Fatalf("empty context guidance = %q", got)
 	}
 }
+
+// TestEveryTauOfAKindIsPlanned: a change with two switch τ gets a planner
+// line, guidance and reviewer check for each, and the routing check covers
+// both decisions.
+func TestEveryTauOfAKindIsPlanned(t *testing.T) {
+	pc := namedPatternContext(t, "xor-and-stack")
+	cs := switchContracts(pc)
+	if len(cs) < 2 {
+		t.Skipf("xor-and-stack holds %d switch τ", len(cs))
+	}
+	if cs[0].Decision == cs[1].Decision && cs[0].Target == cs[1].Target {
+		t.Fatalf("expected two distinct switches, got %#v", cs)
+	}
+	line := switchPlannerLine(pc)
+	if n := strings.Count(line, "SWITCH OUTCOME"); n != len(cs) {
+		t.Fatalf("expected %d planner lines, got %d: %s", len(cs), n, line)
+	}
+	for _, c := range cs {
+		for name, text := range map[string]string{"planner": line, "guidance": switchAssessmentGuidance(pc), "reviewer": switchReviewerInstruction(pc)} {
+			if !strings.Contains(text, "'"+c.Decision+"'") || !strings.Contains(text, "'"+c.Target+"'") {
+				t.Fatalf("%s text misses switch at %q -> %q: %s", name, c.Decision, c.Target, text)
+			}
+		}
+	}
+}
+
+// TestSwitchGuardMatchesTheLabelInAnyLanguage: a label the dictionary does not
+// know is still matched when the plan quotes it.
+func TestSwitchGuardMatchesTheLabelInAnyLanguage(t *testing.T) {
+	pc := fixtureServerSwitchProcessContext()
+	for _, f := range pc.After.Flows {
+		if strings.Contains(strings.ToLower(f.Name+" "+f.Condition), "inactive") {
+			f.Name, f.Condition = "Produkto malaktiva", ""
+		}
+	}
+	c := extractSwitchContract(pc)
+	if c.Condition != "Produkto malaktiva" {
+		t.Skipf("fixture switch label is %q", c.Condition)
+	}
+	bad := FilePlan{
+		File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify,
+		ProposedChanges: []string{"When 'Produkto malaktiva' holds, the store returns a conflict error and rolls back."},
+	}
+	if err := validateSwitchRouting(pc, bad); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected the quoted label to trigger the abort guard, got %v", err)
+	}
+	good := bad
+	good.ProposedChanges = []string{"When 'Produkto malaktiva' holds, the store sets REJECTED and commits."}
+	if err := validateSwitchRouting(pc, good); err != nil {
+		t.Fatalf("committed switch rejected: %v", err)
+	}
+}

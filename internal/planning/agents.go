@@ -878,20 +878,7 @@ func soleASTScopeOwner(evidence []EvidenceItem) string {
 // source is read; Fast gives it with the precollected source in the
 // Analyst's single turn. It is empty when no pattern detector fires.
 func patternAssessmentGuidance(pc *domain.ProcessContext) string {
-	if hasCrossRequestStoredRouteNFC(pc) {
-		return " Because this BPMN change is a cross-request stored-route authorization (Non-Free-Choice) flow reusing the existing review command, mark the live backend persistence store owner (and its integration test + historical schema migration as read-only schema evidence) RELEVANT — and mark frontend UI files, /domain/ files, and unrelated sibling modules WEAK or REJECT."
-	}
-	// Each invisible prime task kind the rule book finds adds its own
-	// graph-derived guidance; a change may hold more than one.
-	var out string
-	if hasInvisibleRedo(pc) {
-		out += redoAssessmentGuidance(pc)
-	}
-	if hasInvisibleSwitch(pc) {
-		out += switchAssessmentGuidance(pc)
-	}
-	if hasInvisibleSkip(pc) {
-		out += skipAssessmentGuidance(pc)
-	}
-	return out
+	// Each pattern the BPMN change holds adds its own graph-derived
+	// guidance; a change may hold more than one.
+	return nfcAssessmentGuidance(pc) + redoAssessmentGuidance(pc) + switchAssessmentGuidance(pc) + skipAssessmentGuidance(pc)
 }

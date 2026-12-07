@@ -81,307 +81,8 @@ func fixtureCrossRequestNFCProcessContext() *domain.ProcessContext {
 	}
 }
 
-func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
-	nfcPC := fixtureCrossRequestNFCProcessContext()
-	if !hasCrossRequestStoredRouteNFC(nfcPC) {
-		t.Fatal("expected hasCrossRequestStoredRouteNFC=true on NFC graph")
-	}
-	if hasInvisibleRedo(nfcPC) {
-		t.Fatal("expected hasInvisibleRedo=false on NFC graph")
-	}
-	if hasInvisibleSwitch(nfcPC) {
-		t.Fatal("expected hasInvisibleSwitch=false on NFC graph")
-	}
-	// Existing Redo & Switch graphs MUST return false on NFC detector.
-	if hasCrossRequestStoredRouteNFC(fixtureClientRetryProcessContext()) {
-		t.Fatal("expected hasCrossRequestStoredRouteNFC=false on Redo graph")
-	}
-	if hasCrossRequestStoredRouteNFC(fixtureServerSwitchProcessContext()) {
-		t.Fatal("expected hasCrossRequestStoredRouteNFC=false on Switch graph")
-	}
-
-	// Verify 4-way isolation on actual POC pattern BPMN files if present on disk.
-	pocRoot := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns")
-	cases := []struct {
-		dir       string
-		wantRetry bool
-		wantSw    bool
-		wantNFC   bool
-	}{
-		{dir: "skip", wantRetry: false, wantSw: false, wantNFC: false},
-		// The named redo and switch draw their route as a task, so the τ rule
-		// book labels nothing there; their τ variants are in the matrix test.
-		{dir: "redo-pr-submit", wantRetry: false, wantSw: false, wantNFC: false},
-		{dir: "switch", wantRetry: false, wantSw: false, wantNFC: false},
-		{dir: "non-free-choice", wantRetry: false, wantSw: false, wantNFC: true},
-	}
-	for _, tc := range cases {
-		beforeBytes, errB := os.ReadFile(filepath.Join(pocRoot, tc.dir, "before.bpmn"))
-		afterBytes, errA := os.ReadFile(filepath.Join(pocRoot, tc.dir, "after.bpmn"))
-		if errB != nil || errA != nil {
-			continue
-		}
-		beforeG, err := bpmn.Parse(beforeBytes, bpmn.Limits{})
-		if err != nil {
-			t.Fatalf("parse %s before: %v", tc.dir, err)
-		}
-		afterG, err := bpmn.Parse(afterBytes, bpmn.Limits{})
-		if err != nil {
-			t.Fatalf("parse %s after: %v", tc.dir, err)
-		}
-		pc := &domain.ProcessContext{Before: beforeG, After: afterG}
-		if got := hasInvisibleRedo(pc); got != tc.wantRetry {
-			t.Errorf("%s: hasInvisibleRedo=%v want %v", tc.dir, got, tc.wantRetry)
-		}
-		if got := hasInvisibleSwitch(pc); got != tc.wantSw {
-			t.Errorf("%s: hasInvisibleSwitch=%v want %v", tc.dir, got, tc.wantSw)
-		}
-		if got := hasCrossRequestStoredRouteNFC(pc); got != tc.wantNFC {
-			t.Errorf("%s: hasCrossRequestStoredRouteNFC=%v want %v", tc.dir, got, tc.wantNFC)
-		}
-	}
-
-	// Scope guardrails: frontend and /domain/ edits rejected on NFC.
-	uiEdit := FilePlan{File: "frontend/features/orders/order-panel.tsx", Layer: "frontend", Action: domain.ActionModify, ProposedChanges: []string{"Hide approve button in UI."}}
-	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: uiEdit.File}, uiEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected frontend MODIFY rejection on NFC, got %v", err)
-	}
-	domainEdit := FilePlan{File: "backend/internal/orders/domain/order.go", Layer: "domain", Action: domain.ActionModify, ProposedChanges: []string{"Add route constant."}}
-	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: domainEdit.File}, domainEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected /domain/ MODIFY rejection on NFC, got %v", err)
-	}
-	httpEdit := FilePlan{File: "backend/internal/orders/adapter/http/handler.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Route unknown role."}}
-	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: httpEdit.File}, httpEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected /http/ MODIFY rejection on NFC, got %v", err)
-	}
-	sharedAuthEdit := FilePlan{File: "backend/internal/platform/authorization/super_admin.go", Layer: "platform", Action: domain.ActionModify, ProposedChanges: []string{"Add route parameter to CanSelfReview."}}
-	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: sharedAuthEdit.File}, sharedAuthEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected shared /platform/authorization/ MODIFY rejection on NFC, got %v", err)
-	}
-
-	// Hard routing contradictions caught immediately.
-	badBoundary := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"If total <= threshold assign STANDARD; if total > threshold assign ESCALATED."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badBoundary); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected boundary reversal rejection, got %v", err)
-	}
-	badLegacyFallback := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"If a legacy record has a missing approval route, it defaults to STANDARD."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badLegacyFallback); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected legacy route fallback rejection, got %v", err)
-	}
-	badSkipReject := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"Check locked route only on 'approve' not 'reject'."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSkipReject); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected skip-reject rejection, got %v", err)
-	}
-	badSubmitRole := FilePlan{
-		File:             "backend/internal/orders/adapter/postgres/store.go",
-		Layer:            "adapter",
-		Action:           domain.ActionModify,
-		DesignRationale:  "Validate the stored route against the actor's role before allowing submission.",
-		AcceptanceChecks: []string{"When an order with route STANDARD is submitted by a Supervisor, status becomes SUBMITTED."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSubmitRole); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected reviewer-role-at-submit rejection, got %v", err)
-	}
-	badValidNoMutate := FilePlan{
-		File:             "backend/internal/orders/adapter/postgres/store.go",
-		Layer:            "adapter",
-		Action:           domain.ActionModify,
-		AcceptanceChecks: []string{"When a Supervisor attempts to approve/reject an order with route STANDARD, the operation succeeds without changing status/version."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badValidNoMutate); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected valid-review-without-mutation rejection, got %v", err)
-	}
-	badSameIDResubmit := FilePlan{
-		File:            "backend/test/integration/operations_test.go",
-		Layer:           "test",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"Ensure subsequent submissions of the same order ID retain the original route."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSameIDResubmit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected same-ID-resubmit rejection, got %v", err)
-	}
-	badFalseCurrentSubmit := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		CurrentBehavior: "TransitionOrder currently validates that the actor role matches the stored route before allowing transition to SUBMITTED.",
-		ProposedChanges: []string{"Remove the conditional logic that validates the actor's role against the stored route before setting status to SUBMITTED."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badFalseCurrentSubmit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected false-existing-role-at-submit rejection, got %v", err)
-	}
-	badValidRejectNoMutate := FilePlan{
-		File:             "backend/test/integration/operations_test.go",
-		Layer:            "test",
-		Action:           domain.ActionModify,
-		AcceptanceChecks: []string{"Verify that a valid 'reject' action by the matching role preserves the reviewer's provided rejection reason without changing status or version."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badValidRejectNoMutate); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected valid-reject-without-mutation rejection, got %v", err)
-	}
-	badStaffOnlySubmit := FilePlan{
-		File:             "backend/internal/orders/adapter/postgres/store.go",
-		Layer:            "adapter",
-		Action:           domain.ActionModify,
-		Summary:          "Enforce Staff-only submission and route computation before persisting SUBMITTED status.",
-		ProposedChanges:  []string{"Add a guard for the 'submit' action to verify the actor has Staff privileges; return an error if not."},
-		AcceptanceChecks: []string{"Submit DRAFT order by non-Staff actor: returns ErrConflict, status remains DRAFT."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badStaffOnlySubmit); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected single-role submit restriction rejection, got %v", err)
-	}
-	badSubmitStoredRoute := FilePlan{
-		File:           "backend/internal/orders/adapter/postgres/store.go",
-		Layer:          "adapter",
-		Action:         domain.ActionModify,
-		TargetBehavior: "The system must validate the actor's role against the stored approval route (STANDARD or ESCALATED) before transitioning a Purchase Request to SUBMITTED.",
-		AcceptanceChecks: []string{
-			"Submit a PR with a valid STANDARD route and Supervisor role: status becomes SUBMITTED, version increments.",
-			"Submit a PR with an invalid or missing route: transition fails, status remains DRAFT.",
-		},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSubmitStoredRoute); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected pre-existing stored-route check at submit rejection, got %v", err)
-	}
-	if issues := crossRequestNFCPolishIssues(nfcPC, badSubmitStoredRoute, nil); len(issues) == 0 {
-		t.Fatal("expected polish issue for pre-existing stored-route check before transitioning to SUBMITTED")
-	}
-	badReviewSetsSubmitted := FilePlan{
-		File:           "backend/internal/orders/adapter/postgres/store.go",
-		Layer:          "adapter",
-		Action:         domain.ActionModify,
-		TargetBehavior: "The system must validate the user's role against the locked route, update the status to SUBMITTED, and commit audit upon a valid approve/reject request.",
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badReviewSetsSubmitted); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected approve/reject-to-SUBMITTED rejection, got %v", err)
-	}
-	badSubmitBranchRoleCheck := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"Modify the 'submit' branch to calculate the route and validate that the actor's role matches the calculated route."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, badSubmitBranchRoleCheck); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected submit-branch role validation rejection, got %v", err)
-	}
-	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.TransitionRequest lines 130-199. Not a dependency proof."}}); got != "Store.TransitionRequest" {
-		t.Fatalf("expected sole AST owner Store.TransitionRequest, got %q", got)
-	}
-	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.Apply lines 3-8; Store.Undo lines 9-9. Not a dependency proof."}}); got != "" {
-		t.Fatalf("expected empty sole AST owner for multi-function scope, got %q", got)
-	}
-	// Regression: negative test describing approve/reject failing on missing route MUST NOT false-positive on validReviewNoMutateRe.
-	validFailTest := FilePlan{
-		File:            "backend/test/integration/operations_test.go",
-		Layer:           "test",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"Add TestRejectMissingRoute which attempts to approve/reject a record with a NULL or missing route and asserts the operation fails without changing status or version."},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, validFailTest); err != nil {
-		t.Fatalf("expected missing-route failure test to pass hard routing without false positive, got %v", err)
-	}
-	// Verify Markdown merges VERIFY + MODIFY proposals on the same file into (MODIFY), matching JSON.
-	mergedMD := string(Markdown(ChangePlan{
-		Status: StatusNeedsReview,
-		Plans: []FilePlan{
-			{ChangeType: domain.ModifySequenceFlow, ElementID: "f1", File: "backend/store.go", Action: domain.ActionVerify, Summary: "First check."},
-			{ChangeType: domain.AddTask, ElementID: "t1", File: "backend/store.go", Action: domain.ActionModify, Summary: "Update store."},
-		},
-	}))
-	if !strings.Contains(mergedMD, "### 1. `backend/store.go` (MODIFY)") {
-		t.Fatalf("expected Markdown heading to merge VERIFY+MODIFY into (MODIFY), got:\n%s", mergedMD)
-	}
-
-	// Polish checks catch missing migration, boundary, immutability, role mapping, missing route guard, and direct HTTP assertions.
-	headContracts := []ProposalContract{{File: "backend/migrations/000012_sales_invoice_review.up.sql", Action: domain.ActionNoAction}}
-	incompleteStore := FilePlan{
-		File:            "backend/internal/orders/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"Store the route on submit and check it on approve."},
-	}
-	if issues := crossRequestNFCPolishIssues(nfcPC, incompleteStore, headContracts); len(issues) < 5 {
-		t.Fatalf("expected >=5 polish issues on incomplete NFC store plan, got %d: %#v", len(issues), issues)
-	}
-
-	goodStore := FilePlan{
-		File:   "backend/internal/orders/adapter/postgres/store.go",
-		Layer:  "adapter",
-		Action: domain.ActionModify,
-		ProposedChanges: []string{
-			"Add a new forward SQL migration 000013_order_approval_route.up.sql (and paired .down.sql rollback script dropping the column) adding a nullable approval_route column with CHECK(approval_route IN ('STANDARD','ESCALATED')) without editing historical migrations.",
-			"Add a configurable threshold field on Store (loaded from app configuration / env var with a default and test override) and read it inside the 'submit' FOR UPDATE transaction to compute line-item total via SUM(quantity * estimated_price): < threshold locks STANDARD, >= threshold (including exact threshold) locks ESCALATED, persisted atomically with status='SUBMITTED' and version+1.",
-			"Changing the configured threshold later applies only to new submissions and never alters already-SUBMITTED records.",
-			"In BOTH 'approve' and 'reject' branches, look up the actor's role from the users table by actor ID and read the locked approval_route: allow STANDARD only for SUPERVISOR and ESCALATED only for SUPER_ADMIN; reject wrong roles or any missing/NULL/invalid legacy route without mutating status or version while preserving SUBMITTED, version, rejection reason, and maker-checker checks.",
-		},
-		AcceptanceChecks: []string{
-			"Submit below threshold locks STANDARD; submit at or above threshold (>=) locks ESCALATED atomically with SUBMITTED and version+1.",
-			"Threshold change after submit leaves existing SUBMITTED route unchanged while new records use the new threshold; BOTH approve and reject enforce SUPERVISOR on STANDARD and SUPER_ADMIN on ESCALATED, rejecting wrong roles or missing/NULL/invalid route without mutation.",
-		},
-	}
-	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, goodStore); err != nil {
-		t.Fatalf("expected good NFC store plan to pass hard routing, got %v", err)
-	}
-	if issues := crossRequestNFCPolishIssues(nfcPC, goodStore, headContracts); len(issues) != 0 {
-		t.Fatalf("expected 0 polish issues on goodStore, got %d: %#v", len(issues), issues)
-	}
-
-	// Same-ID resubmit wording must be flagged by polish.
-	sameIDStore := goodStore
-	sameIDStore.AcceptanceChecks = append([]string{}, goodStore.AcceptanceChecks...)
-	sameIDStore.AcceptanceChecks = append(sameIDStore.AcceptanceChecks, "Verify that subsequent submissions of the same request ID use the new threshold.")
-	if issues := crossRequestNFCPolishIssues(nfcPC, sameIDStore, headContracts); len(issues) == 0 {
-		t.Fatal("expected polish issue for claiming subsequent submissions of the same request ID")
-	}
-
-	goodTest := FilePlan{
-		File:   "backend/test/integration/operations_test.go",
-		Layer:  "test",
-		Action: domain.ActionModify,
-		ProposedChanges: []string{
-			"Add integration tests verifying submit below threshold locks STANDARD and submit at exact threshold (>=) locks ESCALATED.",
-			"Verify that changing the configured threshold after submit does not change an already-SUBMITTED record's locked route while a new record uses the updated threshold.",
-			"Verify on BOTH 'approve' and 'reject' that STANDARD allows only SUPERVISOR, ESCALATED allows only SUPER_ADMIN, valid manual reject preserves the reviewer's provided rejection reason, wrong roles fail with non-nil error without mutating status/version, and a legacy record with a missing/NULL/invalid route is rejected without mutation.",
-		},
-		AcceptanceChecks: []string{
-			"Direct store Transition calls return err == nil on valid role/route and non-nil error with unchanged DB status, version, and no new audit entry on mismatched role, stale version, wrong status, or missing/invalid route.",
-		},
-	}
-	if issues := crossRequestNFCPolishIssues(nfcPC, goodTest, headContracts); len(issues) != 0 {
-		t.Fatalf("expected 0 polish issues on goodTest, got %d: %#v", len(issues), issues)
-	}
-
-	leakTest := goodTest
-	leakTest.ProposedChanges = append([]string{"Implement a new function LoadRoute in the orders service layer and modify the TransitionOrder function to call it."}, goodTest.ProposedChanges...)
-	if issues := crossRequestNFCPolishIssues(nfcPC, leakTest, headContracts); len(issues) == 0 {
-		t.Fatal("expected polish issue for backend implementation instructions inside test file")
-	}
-
-	directHTTPTest := goodTest
-	directHTTPTest.AcceptanceChecks = []string{"Calling TransitionOrder with wrong role returns HTTP 403 without mutation."}
-	if issues := crossRequestNFCPolishIssues(nfcPC, directHTTPTest, headContracts); len(issues) == 0 {
-		t.Fatal("expected polish issue for asserting HTTP 403 on direct store TransitionOrder call")
-	}
-}
-
-func TestCrossRequestNFCDynamicCrossDomainAndRealBPMN(t *testing.T) {
-	// 1) Synthetic Sales Order NFC with REGULER/VIP, Manager/Director, confirm, accept/decline, PENDING_REVIEW.
-	salesPC := &domain.ProcessContext{
+func fixtureSalesNFCProcessContext() *domain.ProcessContext {
+	return &domain.ProcessContext{
 		Before: &domain.Graph{
 			ProcessNames: map[string]string{"Process_confirm_sales": "Confirm Sales Quote"},
 			Elements: map[string]*domain.Element{
@@ -444,68 +145,202 @@ func TestCrossRequestNFCDynamicCrossDomainAndRealBPMN(t *testing.T) {
 			},
 		},
 	}
+}
 
-	c := extractNFCContract(salesPC)
-	if c.PreStatus != "OPEN" || c.LockStatus != "PENDING_REVIEW" || c.SubmitAction != "confirm" || c.LowRoute != "REGULER" || c.HighRoute != "VIP" || !c.HasThreshold || len(c.RolePairs) != 2 {
-		t.Fatalf("unexpected extracted cross-domain NFC contract: %#v", c)
+// TestStoredChoiceNFCDetection: the detector reads the request boundary from
+// the graph, and no other pattern fires on it.
+func TestStoredChoiceNFCDetection(t *testing.T) {
+	nfcPC := fixtureCrossRequestNFCProcessContext()
+	if !hasCrossRequestStoredRouteNFC(nfcPC) {
+		t.Fatal("expected a stored-choice NFC on the NFC graph")
 	}
-
-	badSalesBoundary := FilePlan{
-		File:            "backend/internal/sales/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		ProposedChanges: []string{"If total <= limit assign REGULER; if total > limit assign VIP."},
+	if hasInvisibleRedo(nfcPC) || hasInvisibleSwitch(nfcPC) || hasInvisibleSkip(nfcPC) {
+		t.Fatal("expected no τ on the NFC graph")
 	}
-	err := validateRoutingPlanWithContext(salesPC, ChangeInput{}, badSalesBoundary)
-	if !errors.Is(err, ErrAgentPlanIncomplete) || !strings.Contains(err.Error(), "REGULER") || !strings.Contains(err.Error(), "VIP") || strings.Contains(err.Error(), "STANDARD") {
-		t.Fatalf("expected dynamic REGULER/VIP boundary rejection without STANDARD leak, got %v", err)
+	if hasCrossRequestStoredRouteNFC(fixtureClientRetryProcessContext()) {
+		t.Fatal("a redo graph is not a stored-choice NFC")
 	}
-	badSalesSingleRole := FilePlan{
-		File:            "backend/internal/sales/adapter/postgres/store.go",
-		Layer:           "adapter",
-		Action:          domain.ActionModify,
-		Summary:         "Enforce Clerk-only confirmation and route computation.",
-		ProposedChanges: []string{"Validate that the confirming actor is a Clerk member before locking the route."},
+	if hasCrossRequestStoredRouteNFC(fixtureServerSwitchProcessContext()) {
+		t.Fatal("a switch graph is not a stored-choice NFC")
 	}
-	if err := validateRoutingPlanWithContext(salesPC, ChangeInput{}, badSalesSingleRole); !errors.Is(err, ErrAgentPlanIncomplete) {
-		t.Fatalf("expected dynamic single-role confirm restriction rejection, got %v", err)
+	off := fixtureCrossRequestNFCProcessContext()
+	off.DisablePatternRules = true
+	if hasCrossRequestStoredRouteNFC(off) || nfcPlannerLine(off) != "" || nfcAssessmentGuidance(off) != "" {
+		t.Fatal("pattern rules off must switch the NFC detector off")
 	}
 
-	goodSalesStore := FilePlan{
-		File:   "backend/internal/sales/adapter/postgres/store.go",
-		Layer:  "adapter",
-		Action: domain.ActionModify,
+	// The send and user steps may already exist: only the recording step and
+	// the decision are new.
+	existing := fixtureCrossRequestNFCProcessContext()
+	for _, id := range []string{"receipt", "reqReview"} {
+		existing.Before.Elements[id] = existing.After.Elements[id]
+	}
+	if !hasCrossRequestStoredRouteNFC(existing) {
+		t.Fatal("expected a stored-choice NFC when the request boundary already exists")
+	}
+
+	// Without a request boundary the decision sees the choice directly: no NFC.
+	direct := fixtureCrossRequestNFCProcessContext()
+	direct.After.Flows["f5a"] = &domain.Flow{ID: "f5a", SourceRef: "eff1", TargetRef: "loadRoute"}
+	delete(direct.After.Flows, "f5b")
+	if hasCrossRequestStoredRouteNFC(direct) {
+		t.Fatal("no request boundary between the steps must not be an NFC")
+	}
+
+	// Without a new recording step there is no earlier choice to follow.
+	noRecord := fixtureCrossRequestNFCProcessContext()
+	noRecord.Before.Elements["lockRoute"] = noRecord.After.Elements["lockRoute"]
+	if hasCrossRequestStoredRouteNFC(noRecord) {
+		t.Fatal("a decision without a new recording step upstream must not be an NFC")
+	}
+
+	pocRoot := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns")
+	for _, tc := range []struct {
+		dir     string
+		wantNFC bool
+	}{
+		{dir: "skip"}, {dir: "redo-pr-submit"}, {dir: "switch"},
+		{dir: "non-free-choice", wantNFC: true},
+	} {
+		pc, ok := pocPair(t, filepath.Join(pocRoot, tc.dir))
+		if !ok {
+			continue
+		}
+		if got := hasCrossRequestStoredRouteNFC(pc); got != tc.wantNFC {
+			t.Errorf("%s: stored-choice NFC=%v want %v", tc.dir, got, tc.wantNFC)
+		}
+	}
+}
+
+func pocPair(t *testing.T, dir string) (*domain.ProcessContext, bool) {
+	t.Helper()
+	beforeBytes, errB := os.ReadFile(filepath.Join(dir, "before.bpmn"))
+	afterBytes, errA := os.ReadFile(filepath.Join(dir, "after.bpmn"))
+	if errB != nil || errA != nil {
+		return nil, false
+	}
+	beforeG, err := bpmn.Parse(beforeBytes, bpmn.Limits{})
+	if err != nil {
+		t.Fatalf("parse %s before: %v", dir, err)
+	}
+	afterG, err := bpmn.Parse(afterBytes, bpmn.Limits{})
+	if err != nil {
+		t.Fatalf("parse %s after: %v", dir, err)
+	}
+	return &domain.ProcessContext{Before: beforeG, After: afterG}, true
+}
+
+// TestStoredChoiceNFCContractComesFromTheGraph: names and choices come from the
+// diagram of each case, so no vocabulary of one case leaks into another.
+func TestStoredChoiceNFCContractComesFromTheGraph(t *testing.T) {
+	c := extractNFCContract(fixtureCrossRequestNFCProcessContext())
+	if c.Record != "Lock approval route" || c.Boundary != "Send submit confirmation" || c.Later != "Send approve or reject decision" ||
+		c.Decision != "Review allowed?" || c.Read != "Load locked route and check role" ||
+		!containsString(c.Values, "STANDARD") || !containsString(c.Values, "ESCALATED") || len(c.Branches) != 2 {
+		t.Fatalf("unexpected contract: %#v", c)
+	}
+
+	sales := fixtureSalesNFCProcessContext()
+	sc := extractNFCContract(sales)
+	if sc.Record != "Lock discount tier" || sc.Decision != "Allowed?" || !containsString(sc.Values, "REGULER") || !containsString(sc.Values, "VIP") {
+		t.Fatalf("unexpected sales contract: %#v", sc)
+	}
+	line := nfcPlannerLine(sales)
+	for _, want := range []string{"STORED CHOICE OUTCOME", "'Lock discount tier'", "'Verify locked tier'", "never recompute", "never decided by a default"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("planner line misses %q: %s", want, line)
+		}
+	}
+	for _, text := range []string{line, nfcAssessmentGuidance(sales), nfcReviewerInstruction(sales)} {
+		for _, leak := range []string{"STANDARD", "ESCALATED", "Supervisor", "threshold", "users table"} {
+			if strings.Contains(text, leak) {
+				t.Fatalf("text for another case leaks %q: %s", leak, text)
+			}
+		}
+	}
+	if g := patternAssessmentGuidance(sales); !strings.Contains(g, "non-free choice") || strings.Contains(g, "invisible") {
+		t.Fatalf("expected only the NFC guidance, got %q", g)
+	}
+
+	if pc, ok := pocPair(t, filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns", "non-free-choice")); ok {
+		rc := extractNFCContract(pc)
+		if rc.Record == "" || rc.Boundary == "" || rc.Later == "" || rc.Decision == "" {
+			t.Fatalf("real NFC L3 contract incomplete: %#v", rc)
+		}
+	}
+}
+
+// TestStoredChoiceNFCValidators: the checks follow from the theory (follow the
+// stored choice, no default for a missing one), not from one repository.
+func TestStoredChoiceNFCValidators(t *testing.T) {
+	nfcPC := fixtureCrossRequestNFCProcessContext()
+
+	domainEdit := FilePlan{File: "backend/internal/orders/domain/order.go", Layer: "domain", Action: domain.ActionModify, ProposedChanges: []string{"Add route constant."}}
+	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: domainEdit.File}, domainEdit); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected uncalled /domain/ MODIFY rejection, got %v", err)
+	}
+	handlerEdit := FilePlan{File: "backend/internal/orders/adapter/http/handler.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Pass the stored route to the review call."}}
+	if err := validatePlanScopeWithContext(nfcPC, Candidate{File: handlerEdit.File}, handlerEdit); err != nil {
+		t.Fatalf("a handler may own the read step in another repository, got %v", err)
+	}
+
+	defaulted := FilePlan{
+		File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify,
+		ProposedChanges: []string{"If a legacy record has a missing approval route, it defaults to STANDARD."},
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, defaulted); !errors.Is(err, ErrAgentPlanIncomplete) {
+		t.Fatalf("expected a default for a missing choice to be rejected, got %v", err)
+	}
+	failing := FilePlan{
+		File: "backend/test/integration/operations_test.go", Layer: "test", Action: domain.ActionModify,
+		ProposedChanges: []string{"Add a test that reviews a record with a missing stored route and asserts the operation fails without changing status or version."},
+	}
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, failing); err != nil {
+		t.Fatalf("a missing-choice failure test must pass, got %v", err)
+	}
+
+	good := FilePlan{
+		File: "backend/internal/orders/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify,
 		ProposedChanges: []string{
-			"Add forward migration 000014_quote_tier.up.sql and paired .down.sql rollback script adding a nullable route column with CHECK(route IN ('REGULER','VIP')).",
-			"Read configurable limit from Store config field (with a clear default value and test override) during 'confirm' and compute line-item total via SUM(quantity * unit_price): < limit locks REGULER and >= limit (at or above limit) locks VIP alongside PENDING_REVIEW + version+1.",
-			"Changing the configured limit later applies only to new confirmations and never alters already-PENDING_REVIEW records.",
-			"On BOTH 'accept' and 'decline', look up the actor's role from the users table and enforce REGULER only for MANAGER and VIP only for DIRECTOR; reject pre-existing legacy rows with missing/NULL/invalid route without mutating status or version.",
+			"Store the route with the order when it is submitted, in the same transaction as the status change.",
+			"On review, read the stored route and allow the decision only for the matching role; a record with a missing route stops without changes.",
 		},
 	}
-	if issues := crossRequestNFCPolishIssues(salesPC, goodSalesStore, nil); len(issues) != 0 {
-		t.Fatalf("expected 0 polish issues on cross-domain goodSalesStore, got %#v", issues)
+	if err := validateRoutingPlanWithContext(nfcPC, ChangeInput{}, good); err != nil {
+		t.Fatalf("expected the good plan to pass, got %v", err)
 	}
-	revInstr := crossRequestNFCReviewerInstructionFor(salesPC)
-	if !strings.Contains(revInstr, "REGULER") || !strings.Contains(revInstr, "VIP") || !strings.Contains(revInstr, "MANAGER") || strings.Contains(revInstr, "STANDARD") || strings.Contains(revInstr, "SUPERVISOR") {
-		t.Fatalf("expected dynamic reviewer instruction without Simple-ERP literals, got %q", revInstr)
+	if issues := crossRequestNFCPolishIssues(nfcPC, good, nil); len(issues) != 0 {
+		t.Fatalf("expected no polish issues, got %#v", issues)
 	}
+	vague := FilePlan{File: good.File, Layer: good.Layer, Action: domain.ActionModify, ProposedChanges: []string{"Update the review method."}}
+	if issues := crossRequestNFCPolishIssues(nfcPC, vague, nil); len(issues) != 1 || !strings.Contains(issues[0], "'Lock approval route'") {
+		t.Fatalf("expected one store/read issue, got %#v", issues)
+	}
+	readOnly := FilePlan{File: good.File, Layer: good.Layer, Action: domain.ActionModify, ProposedChanges: []string{"Read the stored route before the decision."}}
+	if issues := crossRequestNFCPolishIssues(nfcPC, readOnly, nil); len(issues) != 1 || !strings.Contains(issues[0], "missing-value") {
+		t.Fatalf("expected the missing-value issue, got %#v", issues)
+	}
+	ui := FilePlan{File: "frontend/features/orders/order-panel.tsx", Layer: "frontend", Action: domain.ActionModify, ProposedChanges: []string{"Show the route."}}
+	if issues := crossRequestNFCPolishIssues(nfcPC, ui, nil); len(issues) != 0 {
+		t.Fatalf("client plans get no backend polish, got %#v", issues)
+	}
+}
 
-	// 2) Verify dynamic extraction on real Simple-ERP NFC L3 BPMN XML when present on disk.
-	pocDir := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns", "non-free-choice")
-	beforeBytes, errB := os.ReadFile(filepath.Join(pocDir, "before.bpmn"))
-	afterBytes, errA := os.ReadFile(filepath.Join(pocDir, "after.bpmn"))
-	if errB == nil && errA == nil {
-		beforeG, err := bpmn.Parse(beforeBytes, bpmn.Limits{})
-		if err != nil {
-			t.Fatalf("parse NFC before: %v", err)
-		}
-		afterG, err := bpmn.Parse(afterBytes, bpmn.Limits{})
-		if err != nil {
-			t.Fatalf("parse NFC after: %v", err)
-		}
-		realC := extractNFCContract(&domain.ProcessContext{Before: beforeG, After: afterG})
-		if realC.PreStatus != "DRAFT" || realC.LockStatus != "SUBMITTED" || realC.SubmitAction != "submit" || realC.LowRoute != "STANDARD" || realC.HighRoute != "ESCALATED" || !realC.HasThreshold || len(realC.ReviewActions) != 2 || len(realC.RolePairs) != 2 {
-			t.Fatalf("real NFC L3 contract mismatch: %#v", realC)
-		}
+func TestSoleASTOwnerAndMarkdownMerge(t *testing.T) {
+	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.TransitionRequest lines 130-199. Not a dependency proof."}}); got != "Store.TransitionRequest" {
+		t.Fatalf("expected sole AST owner Store.TransitionRequest, got %q", got)
+	}
+	if got := soleASTScopeOwner([]EvidenceItem{{Type: "AST_SOURCE_SCOPE", Excerpt: "Go AST owners of inspected source spans: Store.Apply lines 3-8; Store.Undo lines 9-9. Not a dependency proof."}}); got != "" {
+		t.Fatalf("expected empty sole AST owner for multi-function scope, got %q", got)
+	}
+	mergedMD := string(Markdown(ChangePlan{
+		Status: StatusNeedsReview,
+		Plans: []FilePlan{
+			{ChangeType: domain.ModifySequenceFlow, ElementID: "f1", File: "backend/store.go", Action: domain.ActionVerify, Summary: "First check."},
+			{ChangeType: domain.AddTask, ElementID: "t1", File: "backend/store.go", Action: domain.ActionModify, Summary: "Update store."},
+		},
+	}))
+	if !strings.Contains(mergedMD, "### 1. `backend/store.go` (MODIFY)") {
+		t.Fatalf("expected Markdown heading to merge VERIFY+MODIFY into (MODIFY), got:\n%s", mergedMD)
 	}
 }

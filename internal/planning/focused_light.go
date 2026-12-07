@@ -132,12 +132,9 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 			} else if hasInvisibleSwitch(bundle.ProcessContext) && (role == "backend" || role == "test") {
 				sc := extractSwitchContract(bundle.ProcessContext)
 				parts = append([]string{c.Symbol, sc.Before}, sc.ConditionQueryTerms...)
-			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "test" {
+			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && (role == "backend" || role == "test") {
 				nc := extractNFCContract(bundle.ProcessContext)
-				parts = append([]string{nc.SubmitAction}, append(nc.ReviewActions, "self review")...)
-			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "backend" {
-				nc := extractNFCContract(bundle.ProcessContext)
-				parts = append([]string{c.Symbol, nc.SubmitAction}, append(nc.ReviewActions, "role version status")...)
+				parts = append([]string{c.Symbol, nc.Record, nc.Read, nc.Decision}, nc.Values...)
 			}
 			if role == "migration" {
 				parts = []string{processName, behavior, "create table alter constraint check status"}

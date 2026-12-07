@@ -172,19 +172,12 @@ func (e FullRepositoryEngine) reviewConsistencyPart(ctx context.Context, childID
 			break
 		}
 	}
-	if pc := s.Bundle.ProcessContext; hasCrossRequestStoredRouteNFC(pc) {
-		instruction += crossRequestNFCReviewerInstructionFor(pc)
-	} else {
-		if hasInvisibleRedo(pc) {
-			instruction += redoReviewerInstruction(pc)
-		}
-		if hasInvisibleSwitch(pc) {
-			instruction += switchReviewerInstruction(pc)
-		}
-		if hasInvisibleSkip(pc) {
-			instruction += skipReviewerInstruction(pc)
-		}
-	}
+	// Each pattern the BPMN change holds adds its own graph-derived check.
+	pc := s.Bundle.ProcessContext
+	instruction += nfcReviewerInstruction(pc)
+	instruction += redoReviewerInstruction(pc)
+	instruction += switchReviewerInstruction(pc)
+	instruction += skipReviewerInstruction(pc)
 	parts := []any{"consistency-v5-scoped-target-reviews", instruction, s.Binding, s.Bundle.ContextID, s.Draft, s.Decisions}
 	var contracts []ProposalContract
 	if len(related) > 0 && len(related[0]) > 0 {

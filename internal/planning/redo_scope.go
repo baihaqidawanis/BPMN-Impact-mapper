@@ -56,16 +56,39 @@ func hasInvisibleRedo(pc *domain.ProcessContext) bool {
 // person repeats the step, so the route back lives where that step is
 // presented and nothing is repeated automatically.
 func hasUserReentryRedo(pc *domain.ProcessContext) bool {
-	return hasInvisibleRedo(pc) && extractRedoContract(pc).UserReentry
+	return len(userReentryRedos(pc)) > 0
+}
+
+// redoContracts returns one contract per redo τ, in rule-book order.
+func redoContracts(pc *domain.ProcessContext) []redoContract {
+	var out []redoContract
+	for _, tau := range invisibleRedos(pc) {
+		out = append(out, redoContractOf(pc, tau))
+	}
+	return out
+}
+
+// userReentryRedos returns the redo contracts whose loop re-enters a user
+// activity.
+func userReentryRedos(pc *domain.ProcessContext) []redoContract {
+	var out []redoContract
+	for _, c := range redoContracts(pc) {
+		if c.UserReentry {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func extractRedoContract(pc *domain.ProcessContext) redoContract {
-	var c redoContract
-	redos := invisibleRedos(pc)
-	if len(redos) == 0 {
-		return c
+	if cs := redoContracts(pc); len(cs) > 0 {
+		return cs[0]
 	}
-	tau := redos[0]
+	return redoContract{}
+}
+
+func redoContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) redoContract {
+	var c redoContract
 	c.Decision = displayName(tau.Source)
 	f := tauFlow(pc, tau)
 	c.Condition = tauCondition(f)
@@ -98,10 +121,14 @@ func extractRedoContract(pc *domain.ProcessContext) redoContract {
 // redoPlannerLine states the redo route to the file planner before its first
 // turn, derived from the graph (and, for the version rule, from BPMN text).
 func redoPlannerLine(pc *domain.ProcessContext) string {
-	if !hasInvisibleRedo(pc) {
-		return ""
+	var lines []string
+	for _, c := range redoContracts(pc) {
+		lines = append(lines, c.plannerLine())
 	}
-	c := extractRedoContract(pc)
+	return strings.Join(lines, "\n")
+}
+
+func (c redoContract) plannerLine() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
@@ -136,22 +163,32 @@ func redoPlannerLine(pc *domain.ProcessContext) string {
 
 // redoAssessmentGuidance is the Analyst guidance for an invisible redo.
 func redoAssessmentGuidance(pc *domain.ProcessContext) string {
-	c := extractRedoContract(pc)
-	owner := stepOwner(c.Target, c.TargetType)
-	if c.UserReentry {
-		owner = fmt.Sprintf("the code that presents the user step '%s' and handles the answer of its server call", c.Target)
+	var out string
+	for _, c := range redoContracts(pc) {
+		owner := stepOwner(c.Target, c.TargetType)
+		if c.UserReentry {
+			owner = fmt.Sprintf("the code that presents the user step '%s' and handles the answer of its server call", c.Target)
+		}
+		others := "the implementations of the repeated system steps"
+		if len(c.RepeatedSystem) > 0 {
+			others = "the implementations of " + quoteNames(c.RepeatedSystem)
+		}
+		out += fmt.Sprintf(" Because this BPMN change adds an invisible redo (decision '%s' now returns to '%s'), mark RELEVANT %s, together with its test, when inspected source shows it; mark %s RELEVANT only when source shows they must change to report the new branch, otherwise WEAK.",
+			c.Decision, c.Target, owner, others)
 	}
-	others := "the implementations of the repeated system steps"
-	if len(c.RepeatedSystem) > 0 {
-		others = "the implementations of " + quoteNames(c.RepeatedSystem)
-	}
-	return fmt.Sprintf(" Because this BPMN change adds an invisible redo (decision '%s' now returns to '%s'), mark RELEVANT %s, together with its test, when inspected source shows it; mark %s RELEVANT only when source shows they must change to report the new branch, otherwise WEAK.",
-		c.Decision, c.Target, owner, others)
+	return out
 }
 
-// redoReviewerInstruction asks the reviewer to check the redo route.
+// redoReviewerInstruction asks the reviewer to check each redo route.
 func redoReviewerInstruction(pc *domain.ProcessContext) string {
-	c := extractRedoContract(pc)
+	var out string
+	for _, c := range redoContracts(pc) {
+		out += c.reviewerInstruction()
+	}
+	return out
+}
+
+func (c redoContract) reviewerInstruction() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
@@ -183,7 +220,15 @@ func validateRedoRouting(pc *domain.ProcessContext, plan FilePlan) error {
 	if !redoClientPlan(pc, plan) {
 		return nil
 	}
-	c := extractRedoContract(pc)
+	for _, c := range userReentryRedos(pc) {
+		if err := c.validateClientPlan(plan); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c redoContract) validateClientPlan(plan FilePlan) error {
 	if c.HasVersionRetry && c.VersionCheck != "" {
 		for _, text := range []string{plan.Summary, plan.CurrentBehavior, plan.DesignRationale} {
 			if falseNoVerCheckRe.MatchString(text) {
@@ -213,7 +258,14 @@ func redoPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
 	if !redoClientPlan(pc, plan) {
 		return nil
 	}
-	c := extractRedoContract(pc)
+	var issues []string
+	for _, c := range userReentryRedos(pc) {
+		issues = append(issues, c.polishIssues(plan)...)
+	}
+	return issues
+}
+
+func (c redoContract) polishIssues(plan FilePlan) []string {
 	stepsText := strings.Join(append(append([]string{}, plan.ProposedChanges...), plan.Steps...), "\n")
 	checksText := strings.Join(plan.AcceptanceChecks, "\n")
 	joined := stepsText + "\n" + checksText

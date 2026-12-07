@@ -150,6 +150,8 @@ func layer(relative, content string) string {
 	// extensions hold server code in Node repositories and UI code elsewhere.
 	if scriptFile(lower) {
 		switch {
+		case useClientCue.MatchString(content):
+			return "frontend"
 		case serverScriptCue.MatchString(content):
 			return "transport"
 		case uiScriptCue.MatchString(content):
@@ -159,9 +161,19 @@ func layer(relative, content string) string {
 	return "unknown"
 }
 
+// serverScriptPackages are server frameworks, database clients and ORMs of the
+// Node ecosystem: importing one places an otherwise unplaced script on the
+// server. uiScriptPackages are browser UI libraries. Both are package names,
+// not words of any case study.
+const (
+	serverScriptPackages = `next/server|next/headers|next-auth|next-auth/next|express|fastify|koa|@koa/[a-z-]+|@hapi/hapi|@nestjs/[a-z-]+|hono(?:/[^'"]*)?|@trpc/server|@remix-run/node|@prisma/client|prisma|mongoose|mongodb|sequelize|typeorm|drizzle-orm(?:/[^'"]*)?|knex|pg|mysql2(?:/[^'"]*)?|better-sqlite3|ioredis|redis|firebase-admin(?:/[^'"]*)?|node:http|node:fs|fs|http`
+	uiScriptPackages     = `react|react-dom|vue|svelte|@angular/core|solid-js|preact|lit|jquery|next/navigation|next/link|next/router|next/image|@remix-run/react|@tanstack/react-query|@tanstack/vue-query`
+)
+
 var (
-	serverScriptCue = regexp.MustCompile(`(?m)(?:from\s+['"](?:next/server|express|fastify|koa|@hapi/hapi|@nestjs/[a-z-]+|hono|@prisma/client)['"]|require\(\s*['"](?:express|fastify|koa|@hapi/hapi|@prisma/client)['"]\s*\)|^\s*export\s+(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE)\s*\(|\bhttp\.createServer\s*\(|^\s*['"]use server['"])`)
-	uiScriptCue     = regexp.MustCompile(`(?m)(?:from\s+['"](?:react|react-dom|vue|svelte|@angular/core|solid-js|preact)(?:/[^'"]*)?['"]|^\s*['"]use client['"]|\bdocument\.(?:getElementById|querySelector)\s*\()`)
+	serverScriptCue = regexp.MustCompile(`(?m)(?:from\s+['"](?:` + serverScriptPackages + `)['"]|require\(\s*['"](?:` + serverScriptPackages + `)['"]\s*\)|^\s*export\s+(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE)\s*\(|\bhttp\.createServer\s*\(|^\s*['"]use server['"])`)
+	useClientCue    = regexp.MustCompile(`(?m)^\s*['"]use client['"]`)
+	uiScriptCue     = regexp.MustCompile(`(?m)(?:from\s+['"](?:` + uiScriptPackages + `)(?:/[^'"]*)?['"]|^\s*['"]use client['"]|\bdocument\.(?:getElementById|querySelector)\s*\()`)
 )
 
 func scriptFile(lower string) bool {

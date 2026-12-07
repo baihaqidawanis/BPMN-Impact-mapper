@@ -13,6 +13,10 @@ the rule needs:
                     step on a stale version (R2)
     tau-switch      a new due-date decision on the accepted branch jumps into
                     the rejection branch (R3)
+    nfc-stored      a new step records a verification lane (FAST or FULL) while
+                    saving; after the response a supervisor verifies in a later
+                    request, and a new decision there must follow the stored
+                    lane (stored-choice non-free choice)
 
 They are detection fixtures only (no ground-truth file plans). Run from the
 repository root:
@@ -104,6 +108,27 @@ VARIANTS = {
             ("TargetDateChecked", "CheckTargetDate", "TargetDateOverdue", ""),
             ("TargetDateOnTime", "TargetDateOverdue", "SaveDailyProgress", "Masih on time"),
             ("TargetDateLate", "TargetDateOverdue", "PrepareProgressRejection", "Overdue, tolak saja"),
+        ]),
+    "nfc-stored": with_changes(
+        {
+            "MarkVerificationLane": ("serviceTask", "Tandai jalur verifikasi FAST atau FULL", 760, SYSTEM),
+            "VerifyProgress": ("userTask", "Verifikasi progres oleh atasan", 1790, USER),
+            "ReadStoredLane": ("serviceTask", "Baca jalur tersimpan", 1970, SYSTEM),
+            "LaneMatches": ("exclusiveGateway", "Jalur cocok?", 2150, SYSTEM),
+            "RecordVerification": ("serviceTask", "Catat hasil verifikasi", 2280, SYSTEM),
+            "RejectVerification": ("serviceTask", "Tolak tanpa perubahan", 2280, LOW),
+            "ProgressEnd": ("endEvent", "Hasil diterima", 2500, SYSTEM),
+        },
+        [
+            ("ProgressRequestAccepted", "ProgressRequestAllowed", "MarkVerificationLane", "Ya"),
+            ("VerificationLaneMarked", "MarkVerificationLane", "SaveDailyProgress", ""),
+            ("ProgressResponseSent", "SendProgressResponse", "VerifyProgress", ""),
+            ("ProgressVerified", "VerifyProgress", "ReadStoredLane", ""),
+            ("StoredLaneRead", "ReadStoredLane", "LaneMatches", ""),
+            ("LaneMatchesYes", "LaneMatches", "RecordVerification", "Cocok, lanjut"),
+            ("LaneMatchesNo", "LaneMatches", "RejectVerification", "Tidak cocok"),
+            ("VerificationRecorded", "RecordVerification", "ProgressEnd", ""),
+            ("VerificationRejected", "RejectVerification", "ProgressEnd", ""),
         ]),
 }
 

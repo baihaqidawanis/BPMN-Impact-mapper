@@ -80,16 +80,36 @@ func hasInvisibleSwitch(pc *domain.ProcessContext) bool {
 // after it: the BPMN change touches no user step, so the user interface needs
 // no change.
 func hasSystemSwitch(pc *domain.ProcessContext) bool {
-	return hasInvisibleSwitch(pc) && !extractSwitchContract(pc).UserStep
+	cs := switchContracts(pc)
+	if len(cs) == 0 {
+		return false
+	}
+	for _, c := range cs {
+		if c.UserStep {
+			return false
+		}
+	}
+	return true
+}
+
+// switchContracts returns one contract per switch τ, in rule-book order.
+func switchContracts(pc *domain.ProcessContext) []switchContract {
+	var out []switchContract
+	for _, tau := range invisibleSwitches(pc) {
+		out = append(out, switchContractOf(pc, tau))
+	}
+	return out
 }
 
 func extractSwitchContract(pc *domain.ProcessContext) switchContract {
-	var c switchContract
-	switches := invisibleSwitches(pc)
-	if len(switches) == 0 {
-		return c
+	if cs := switchContracts(pc); len(cs) > 0 {
+		return cs[0]
 	}
-	tau := switches[0]
+	return switchContract{}
+}
+
+func switchContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) switchContract {
+	var c switchContract
 	c.Decision = displayName(tau.Source)
 	f := tauFlow(pc, tau)
 	c.Condition = tauCondition(f)
@@ -126,6 +146,11 @@ func extractSwitchContract(pc *domain.ProcessContext) switchContract {
 	}
 	condText := c.Condition + " " + strings.TrimSuffix(strings.TrimSpace(tau.Source.Name), "?")
 	c.ConditionPatterns, c.ConditionQueryTerms = buildSwitchConditionPatterns(condText)
+	if label := strings.TrimSpace(c.Condition); len([]rune(label)) >= 3 {
+		// The planner line quotes the label as written, so a plan that
+		// copies it is matched in any language the dictionary lacks.
+		c.ConditionPatterns = append([]string{regexp.QuoteMeta(label)}, c.ConditionPatterns...)
+	}
 	return c
 }
 
@@ -211,10 +236,14 @@ func (c switchContract) outcomeText() string {
 // switchPlannerLine states the switch route to the file planner before its
 // first turn, derived from the graph alone.
 func switchPlannerLine(pc *domain.ProcessContext) string {
-	if !hasInvisibleSwitch(pc) {
-		return ""
+	var lines []string
+	for _, c := range switchContracts(pc) {
+		lines = append(lines, c.plannerLine())
 	}
-	c := extractSwitchContract(pc)
+	return strings.Join(lines, "\n")
+}
+
+func (c switchContract) plannerLine() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
@@ -241,7 +270,14 @@ func switchPlannerLine(pc *domain.ProcessContext) string {
 
 // switchAssessmentGuidance is the Analyst guidance for an invisible switch.
 func switchAssessmentGuidance(pc *domain.ProcessContext) string {
-	c := extractSwitchContract(pc)
+	var out string
+	for _, c := range switchContracts(pc) {
+		out += c.assessmentGuidance()
+	}
+	return out
+}
+
+func (c switchContract) assessmentGuidance() string {
 	owner := "the code that takes this decision"
 	if c.Before != "" {
 		owner = stepOwner(c.Before, c.BeforeTyp)
@@ -260,7 +296,14 @@ func switchAssessmentGuidance(pc *domain.ProcessContext) string {
 
 // switchReviewerInstruction asks the reviewer to check the switch route.
 func switchReviewerInstruction(pc *domain.ProcessContext) string {
-	c := extractSwitchContract(pc)
+	var out string
+	for _, c := range switchContracts(pc) {
+		out += c.reviewerInstruction()
+	}
+	return out
+}
+
+func (c switchContract) reviewerInstruction() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
@@ -288,7 +331,7 @@ func validateSwitchScopeWithCaller(pc *domain.ProcessContext, p FilePlan, domain
 		return nil
 	}
 	c := extractSwitchContract(pc)
-	if !c.UserStep && clientSideFile(p.File, p.Module, p.Layer) {
+	if hasSystemSwitch(pc) && clientSideFile(p.File, p.Module, p.Layer) {
 		return fmt.Errorf("%w: %q proposes client edits for an invisible switch at decision '%s' where no user step takes the decision or runs after it; return NO_CHANGE (NO_ACTION) with empty edits on client files and implement the switch where the decision is taken", ErrAgentPlanIncomplete, p.File, c.Decision)
 	}
 	lowerFile := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
@@ -301,10 +344,18 @@ func validateSwitchScopeWithCaller(pc *domain.ProcessContext, p FilePlan, domain
 // validateSwitchRouting rejects a plan that turns the switched branch into an
 // error, a rollback or an abort.
 func validateSwitchRouting(pc *domain.ProcessContext, plan FilePlan) error {
-	if plan.Action == domain.ActionNoAction || plan.Layer == "documentation" || !hasInvisibleSwitch(pc) {
+	if plan.Action == domain.ActionNoAction || plan.Layer == "documentation" {
 		return nil
 	}
-	c := extractSwitchContract(pc)
+	for _, c := range switchContracts(pc) {
+		if err := c.validateRouting(plan); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c switchContract) validateRouting(plan FilePlan) error {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the switch condition"
@@ -327,10 +378,17 @@ func validateSwitchRouting(pc *domain.ProcessContext, plan FilePlan) error {
 // switchPolishIssues returns non-fatal completeness issues for the post-batch
 // polish of a plan in an invisible switch.
 func switchPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
-	if (plan.Action != domain.ActionModify && plan.Action != domain.ActionAdd) || plan.Layer == "documentation" || !hasInvisibleSwitch(pc) {
+	if (plan.Action != domain.ActionModify && plan.Action != domain.ActionAdd) || plan.Layer == "documentation" {
 		return nil
 	}
-	c := extractSwitchContract(pc)
+	var issues []string
+	for _, c := range switchContracts(pc) {
+		issues = append(issues, c.polishIssues(plan)...)
+	}
+	return issues
+}
+
+func (c switchContract) polishIssues(plan FilePlan) []string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the switch condition"

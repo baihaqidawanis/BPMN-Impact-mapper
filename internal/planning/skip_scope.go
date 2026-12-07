@@ -30,22 +30,29 @@ func hasInvisibleSkip(pc *domain.ProcessContext) bool {
 	return len(invisibleSkips(pc)) > 0
 }
 
-func extractSkipContract(pc *domain.ProcessContext) skipContract {
-	var c skipContract
-	skips := invisibleSkips(pc)
-	if len(skips) == 0 {
-		return c
+// skipContracts returns one contract per skip τ, in rule-book order.
+func skipContracts(pc *domain.ProcessContext) []skipContract {
+	var out []skipContract
+	for _, tau := range invisibleSkips(pc) {
+		out = append(out, skipContractOf(pc, tau))
 	}
-	tau := skips[0]
+	return out
+}
+
+func extractSkipContract(pc *domain.ProcessContext) skipContract {
+	if cs := skipContracts(pc); len(cs) > 0 {
+		return cs[0]
+	}
+	return skipContract{}
+}
+
+func skipContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) skipContract {
+	var c skipContract
 	c.Decision = displayName(tau.Source)
 	c.Target = displayName(tau.Target)
-	for _, id := range tau.FlowIDs {
-		if f := pc.After.Flows[id]; f != nil {
-			c.Condition = strings.TrimSpace(firstNonBlank(f.Name, f.Condition))
-			c.Outcomes = extractUpperStatusTokens(f.Name + " " + f.Condition + " " + f.Documentation)
-			break
-		}
-	}
+	f := tauFlow(pc, tau)
+	c.Condition = tauCondition(f)
+	c.Outcomes = extractUpperStatusTokens(tauFlowText(f))
 	for _, a := range tau.Activities {
 		switch a.Role {
 		case "before":
@@ -53,6 +60,9 @@ func extractSkipContract(pc *domain.ProcessContext) skipContract {
 		case "skipped":
 			c.Skipped = append(c.Skipped, displayName(a.ElementContext))
 		}
+	}
+	if c.Before == "" {
+		c.Before, c.BeforeTyp = activityBefore(pc.After, tau.Source.ID)
 	}
 	return c
 }
@@ -63,21 +73,22 @@ func planMentionsMigration(p FilePlan) bool {
 	return forwardMigrationMention.MatchString(strings.Join(append(append([]string{}, p.ProposedChanges...), p.Steps...), "\n"))
 }
 
-// skipPlannerLine states the skip route to the file planner before its first
+// skipPlannerLine states each skip route to the file planner before its first
 // turn, derived from the graph alone.
 func skipPlannerLine(pc *domain.ProcessContext) string {
-	if !hasInvisibleSkip(pc) {
-		return ""
+	var lines []string
+	for _, c := range skipContracts(pc) {
+		lines = append(lines, c.plannerLine())
 	}
-	c := extractSkipContract(pc)
+	return strings.Join(lines, "\n")
+}
+
+func (c skipContract) plannerLine() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
 	}
-	skipped := quoteNames(c.Skipped)
-	if skipped == "" {
-		skipped = "the steps on the other branch"
-	}
+	skipped := c.skippedText("the steps on the other branch")
 	owner := ""
 	if c.Before != "" {
 		owner = fmt.Sprintf(" The decision is taken right after '%s', so it belongs in %s.", c.Before, stepOwner(c.Before, c.BeforeTyp))
@@ -90,27 +101,33 @@ func skipPlannerLine(pc *domain.ProcessContext) string {
 		c.Decision, cond, c.Target, skipped, c.Decision, owner, outcome)
 }
 
-// skipAssessmentGuidance is the Analyst guidance for an invisible skip.
-func skipAssessmentGuidance(pc *domain.ProcessContext) string {
-	c := extractSkipContract(pc)
-	skipped := quoteNames(c.Skipped)
-	if skipped == "" {
-		skipped = "the bypassed steps"
+func (c skipContract) skippedText(fallback string) string {
+	if s := quoteNames(c.Skipped); s != "" {
+		return s
 	}
-	owner := "the code that takes this decision"
-	if c.Before != "" {
-		owner = stepOwner(c.Before, c.BeforeTyp)
-	}
-	return fmt.Sprintf(" Because this BPMN change adds an invisible skip (decision '%s' now goes straight to '%s' past %s), mark RELEVANT %s, together with its test, when inspected source shows it; mark the implementations of %s RELEVANT only when source shows they must react to the new route, otherwise WEAK.",
-		c.Decision, c.Target, skipped, owner, skipped)
+	return fallback
 }
 
-// skipReviewerInstruction asks the reviewer to check the skip route.
-func skipReviewerInstruction(pc *domain.ProcessContext) string {
-	c := extractSkipContract(pc)
-	skipped := quoteNames(c.Skipped)
-	if skipped == "" {
-		skipped = "the bypassed steps"
+// skipAssessmentGuidance is the Analyst guidance for each invisible skip.
+func skipAssessmentGuidance(pc *domain.ProcessContext) string {
+	var out string
+	for _, c := range skipContracts(pc) {
+		skipped := c.skippedText("the bypassed steps")
+		owner := "the code that takes this decision"
+		if c.Before != "" {
+			owner = stepOwner(c.Before, c.BeforeTyp)
+		}
+		out += fmt.Sprintf(" Because this BPMN change adds an invisible skip (decision '%s' now goes straight to '%s' past %s), mark RELEVANT %s, together with its test, when inspected source shows it; mark the implementations of %s RELEVANT only when source shows they must react to the new route, otherwise WEAK.",
+			c.Decision, c.Target, skipped, owner, skipped)
 	}
-	return fmt.Sprintf(" In an invisible skip at decision '%s', verify that %s do not run and leave no effects on the skip branch, still run unchanged on the other branches, and that the decision is implemented where the step before it runs.", c.Decision, skipped)
+	return out
+}
+
+// skipReviewerInstruction asks the reviewer to check each skip route.
+func skipReviewerInstruction(pc *domain.ProcessContext) string {
+	var out string
+	for _, c := range skipContracts(pc) {
+		out += fmt.Sprintf(" In an invisible skip at decision '%s', verify that %s do not run and leave no effects on the skip branch, still run unchanged on the other branches, and that the decision is implemented where the step before it runs.", c.Decision, c.skippedText("the bypassed steps"))
+	}
+	return out
 }

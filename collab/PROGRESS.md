@@ -4,6 +4,20 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (malam, 3) · Claude · NFC generik, semua τ sejenis direncanakan, sistem dibekukan `freeze-eval-v3`
+
+Permintaan Haqi: tutup semua celah yang masih saya lihat setelah v2. `freeze-eval-v2` gugur sebelum ada run; semua run memakai `freeze-eval-v3`.
+
+- **NFC generik ([nfc_scope.go](../internal/planning/nfc_scope.go), 882 → 306 baris).** Detektor `nfc_stored_route` kini membaca bentuk dari teori: XOR baru D dan aktivitas sistem baru R di hulunya, dipisah batas request (R → sendTask B → user/manual/receive task U → D). B dan U boleh sudah ada; redo τ dikecualikan. Kontrak, baris STORED CHOICE OUTCOME (baru, masuk Planner file), panduan Analyst, dan instruksi reviewer menyebut R, B, U, D dan langkah pembaca sebelum D: simpan pilihan saat R, baca di D tanpa menghitung ulang, record tanpa pilihan tersimpan berhenti tanpa perubahan (tidak pakai default). Validator tinggal dua: tolak default untuk pilihan yang hilang, dan /domain/ tanpa pemanggil produksi. Aturan Simple-ERP (ambang, qty × harga, lookup role di tabel users, nomor migrasi, 403/409, filter path handler/authorization, aksi review) dibuang.
+- **Banyak τ sejenis.** Skip/Redo/Switch punya kontrak per τ (`skipContracts`, `redoContracts`, `switchContracts`); baris planner, panduan, instruksi reviewer, validator, dan polish berlaku untuk tiap τ. xor-and-stack (dua switch τ) kini direncanakan keduanya (`TestEveryTauOfAKindIsPlanned`). Panduan Analyst dan instruksi reviewer kini dijumlahkan untuk semua pola yang ada, termasuk NFC.
+- **Guard abort Switch lintas bahasa.** Label kondisi apa adanya ikut jadi pola, jadi label di luar kamus ID–EN tetap tertangkap bila plan mengutipnya (`TestSwitchGuardMatchesTheLabelInAnyLanguage`).
+- **Index.** Paket server/ORM/DB Node (mongoose, sequelize, typeorm, drizzle-orm, knex, pg, next/headers, dst.) dan UI (next/navigation, lit, jquery, dst.); direktif `"use client"` didahulukan. Diperiksa di seluruh `C:\Simple-ERP`: 0 file berubah lapisan, jadi embedding retrieval sama.
+- **Repo kedua untuk NFC.** Varian PLN `nfc-stored` (generator [build_pln_tau_variants.py](../experiments/tools/build_pln_tau_variants.py)) terdeteksi `nfc_stored_route`; varian lain tidak berubah byte-nya.
+- **Survei di build beku.** Sama dengan v2 untuk 38 pasangan + 4 varian τ PLN (25 perubahan biasa: tanpa detektor, tanpa kandidat NFC). `nfc-stored` memicu `nfc_stored_route` dan satu `NFC_CANDIDATE` yang memang benar. `go test ./...` PASS.
+- **Batasan yang dicatat di [EVALUATION-FREEZE.md](../docs/EVALUATION-FREEZE.md).** NFC berbasis data saja (L2); batas request lewat message event atau dua proses terpisah; rule book hanya XOR, tanpa τ lintas level; perilaku model hanya diukur lewat daftar run.
+- **Dampak untuk buku (belum diubah, perlu persetujuan).** Bab III: definisi struktural NFC stored-choice dan kontraknya; multi-τ. Bab IV: tabel deteksi dua repo kini mencakup NFC PLN. Bab V: batasan di atas.
+- **Berikutnya (Haqi).** Nyalakan backend dari `bin/mapper-server.exe` (build dari tag v3), jalankan daftar run berurutan dengan analisis baru, kirim context + plan tiap run untuk dinilai.
+
 ### 7 Desember 2026 (malam, 2) · Claude · Redo dan Switch dari rule book τ, kandidat NFC, varian τ PLN, sistem dibekukan `freeze-eval-v2`
 
 Permintaan Haqi: lima perbaikan agar repo ZIP baru + BPMN baru tetap terdeteksi bila memuat τ, sedangkan add task/gateway biasa lewat jalur generik. `freeze-eval-v1` gugur sebelum ada run; semua run memakai `freeze-eval-v2`.
