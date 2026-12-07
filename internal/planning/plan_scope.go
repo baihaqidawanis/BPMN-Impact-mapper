@@ -74,9 +74,6 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateTestCrossFileEdit(p); err != nil {
 		return err
 	}
-	if err := validateServerLaneFrontendCalculation(pc, p); err != nil {
-		return err
-	}
 	if err := validateCrossSubmoduleEntityMismatch(pc, candidate, p); err != nil {
 		return err
 	}
@@ -278,28 +275,6 @@ func validateFrontendBackendMismatch(p FilePlan) error {
 	}
 	if backendPrefixed == len(items) {
 		return fmt.Errorf("%w: frontend target %q contains only backend/test steps; return NO_CHANGE with empty edits if this UI file needs no code change", ErrAgentPlanIncomplete, p.File)
-	}
-	return nil
-}
-
-var clientSnapshotDeltaCue = regexp.MustCompile(`(?i)\b(?:client-side\s+(?:delta|snapshot|calculation)|compar(?:e|es|ing)\s+\w+\s+against\s+(?:a\s+|the\s+)?(?:stored\s+|current\s+|database\s+)?snapshot|calculate\s+(?:the\s+)?(?:stock\s+|line\s+|item\s+)?deltas?\b)`)
-
-func validateServerLaneFrontendCalculation(pc *domain.ProcessContext, p FilePlan) error {
-	if p.Action == domain.ActionNoAction || pc == nil || pc.Before == nil || pc.After == nil {
-		return nil
-	}
-	ext := strings.ToLower(path.Ext(p.File))
-	isFrontend := p.Layer == "frontend" || ext == ".tsx" || ext == ".jsx" || ext == ".vue" || ext == ".svelte"
-	if !isFrontend || strings.Contains(strings.ToLower(p.File), ".test.") || strings.Contains(strings.ToLower(p.File), ".spec.") {
-		return nil
-	}
-	if hasChangedUserTask(pc) {
-		return nil
-	}
-	for _, item := range append(append([]string{}, p.ProposedChanges...), p.Steps...) {
-		if matchUnnegated(clientSnapshotDeltaCue, item) {
-			return fmt.Errorf("%w: frontend target %q moves server-lane snapshot/delta computation into the client (offending text: %q); no userTask changed in the BPMN process — use NO_CHANGE unless a concrete client request payload field must change", ErrAgentPlanIncomplete, p.File, compactSnippet(item, 140))
-		}
 	}
 	return nil
 }

@@ -131,7 +131,7 @@ type schemaFixtureTools struct {
 func (t schemaFixtureTools) SchemaFacts() []SchemaFact { return t.facts }
 func (t schemaFixtureTools) MigrationHeads() []string  { return t.heads }
 
-func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
+func TestPostBatchPolishFixesIssuesAndFallsBackSafely(t *testing.T) {
 	pc := &domain.ProcessContext{
 		Before: &domain.Graph{
 			ProcessNames: map[string]string{"p1": "Submit stock adjustment"},
@@ -235,8 +235,8 @@ func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
 	// 2. Success path: model fixes stock_movements -> inventory_adjustment_lines and adds existing-row rollback strategy.
 	goodPolishModel := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
 		joinedFB := strings.Join(turn.Feedback, "\n")
-		if turn.Role != Planner || !strings.Contains(joinedFB, "inventory_adjustment_lines") || !strings.Contains(joinedFB, "Rollback strategy incomplete") {
-			t.Fatalf("expected Planner turn with line-table and rollback feedback, got role=%s fb=%s", turn.Role, joinedFB)
+		if turn.Role != Planner || !strings.Contains(joinedFB, "Rollback strategy incomplete") {
+			t.Fatalf("expected Planner turn with rollback feedback, got role=%s fb=%s", turn.Role, joinedFB)
 		}
 		clean := unpolished
 		clean.CurrentBehavior = "TransitionAdjustment validates DRAFT status and version, then unconditionally sets status to SUBMITTED."
@@ -279,7 +279,7 @@ func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
 			return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{flipped}}}, nil
 		}
 		joinedFB := strings.Join(turn.Feedback, "\n")
-		if !strings.Contains(joinedFB, "ACTION RETRY") || !strings.Contains(joinedFB, "action=MODIFY") || !strings.Contains(joinedFB, "Opposing +2/-2 lines stay SUBMITTED.") || !strings.Contains(joinedFB, "inventory_adjustment_lines") {
+		if !strings.Contains(joinedFB, "ACTION RETRY") || !strings.Contains(joinedFB, "action=MODIFY") || !strings.Contains(joinedFB, "Opposing +2/-2 lines stay SUBMITTED.") || !strings.Contains(joinedFB, "Rollback strategy incomplete") {
 			t.Fatalf("keep-action retry feedback incomplete: %s", joinedFB)
 		}
 		fixed := unpolished

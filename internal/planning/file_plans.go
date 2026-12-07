@@ -645,6 +645,9 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	if line := clientRetryPlannerLine(s.Bundle.ProcessContext); line != "" {
 		feedback = append(feedback, line)
 	}
+	if line := skipPlannerLine(s.Bundle.ProcessContext); line != "" {
+		feedback = append(feedback, line)
+	}
 	var others []FilePlan
 	for _, p := range s.Draft {
 		if p.File != primary.File {

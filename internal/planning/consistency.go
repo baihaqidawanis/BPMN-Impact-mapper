@@ -180,6 +180,8 @@ func (e FullRepositoryEngine) reviewConsistencyPart(ctx context.Context, childID
 		instruction += httpBoundarySwitchReviewerInstructionFor(s.Bundle.ProcessContext)
 	} else if hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
 		instruction += crossRequestNFCReviewerInstructionFor(s.Bundle.ProcessContext)
+	} else if hasInvisibleSkip(s.Bundle.ProcessContext) {
+		instruction += skipReviewerInstruction(s.Bundle.ProcessContext)
 	}
 	parts := []any{"consistency-v5-scoped-target-reviews", instruction, s.Binding, s.Bundle.ContextID, s.Draft, s.Decisions}
 	var contracts []ProposalContract

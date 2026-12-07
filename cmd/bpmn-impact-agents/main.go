@@ -19,6 +19,7 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/ingest"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/llm"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/wiring"
 )
 
 func main() {
@@ -29,6 +30,7 @@ func main() {
 }
 
 func run(args []string) error {
+	wiring.InstallInvisibleTaskRuleBook()
 	flags := flag.NewFlagSet("bpmn-impact-agents", flag.ContinueOnError)
 	repo := flags.String("repo", "", "read-only source repository")
 	input := flags.String("context", "", "exported planning context JSON")

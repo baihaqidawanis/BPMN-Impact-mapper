@@ -290,7 +290,7 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 				compactInput.ProcessContext = nil
 				compactInput.ContextID, _ = ComputeContextID(compactInput)
 				headContractsCompact := headContracts
-				if !hasEveryZeroDifference(s.Bundle.ProcessContext, singleChange) && !hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
+				if !planMentionsMigration(bestPlan) && !hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
 					headContractsCompact = nil
 				}
 				usedInput, usedRelated = compactInput, headContractsCompact

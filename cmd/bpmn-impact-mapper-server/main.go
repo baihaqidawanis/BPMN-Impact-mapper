@@ -34,6 +34,7 @@ func main() {
 }
 
 func run(arguments []string) error {
+	wiring.InstallInvisibleTaskRuleBook()
 	flags := flag.NewFlagSet("bpmn-impact-mapper-server", flag.ContinueOnError)
 	address := flags.String("addr", "127.0.0.1:8080", "HTTP listen address")
 	dataDirectory := flags.String("data-dir", ".data", "local report and temporary artifact directory")

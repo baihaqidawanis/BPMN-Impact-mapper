@@ -21,7 +21,9 @@ import (
 func TestPatternDetectionMatrix(t *testing.T) {
 	root := filepath.Join("..", "..", "experiments", "simple-erp")
 	want := map[string]struct{ tau, detectors string }{
-		"poc-patterns/skip": {"", "skip_zero_bypass"},
+		// The named skip draws CloseWithoutAdjustment as a real activity: no τ, so
+		// it runs through the generic pipeline like any added gateway and task.
+		"poc-patterns/skip": {"", ""},
 		// Request revision stores REVISION_REQUIRED on the server: not a client-only retry.
 		"poc-patterns/redo":                      {"", ""},
 		"poc-patterns/redo-pr-submit":            {"", "redo_client_retry"},
@@ -38,7 +40,7 @@ func TestPatternDetectionMatrix(t *testing.T) {
 		"poc-patterns/xor-and-stack":      {"switch", ""},
 		"poc-patterns-tau/redo-pr-submit": {"redo", "redo_client_retry"},
 		"poc-patterns-tau/switch":         {"switch", "switch_server_commit"},
-		"poc-patterns-tau/skip-l2":        {"skip", "skip_zero_bypass"},
+		"poc-patterns-tau/skip-l2":        {"skip", "skip_invisible_bypass"},
 	}
 	var names []string
 	for name := range want {

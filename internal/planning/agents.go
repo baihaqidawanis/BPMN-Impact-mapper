@@ -654,7 +654,7 @@ func (engine AgentEngine) apply(ctx context.Context, s *AgentSession, r AgentRep
 				}
 			}
 			if s.Tools > 0 {
-				reassess := "Reassess candidates together using the inspected source. When inspected source shows the live store/service/handler method for the affected entity and action (and it currently lacks the new BPMN branch or status), mark that owner RELEVANT — and mark any historical SQL migration defining its table/CHECK constraint RELEVANT as schema evidence. If find_callers shows a /domain/ method has only test callers or lacks the evaluated snapshot/item fields, mark it WEAK or REJECT rather than moving persistence logic there. Match argument positions to the declaration and trace the value from the caller or UI payload to the operation. An existing success test is affected if its input or outcome changes. Mark unrelated sibling modules REJECT and keep WEAK when source still does not establish a required edit."
+				reassess := "Reassess candidates together using the inspected source. When inspected source shows the live store/service/handler method for the affected entity and action (and it currently lacks the new BPMN branch or status), mark that owner RELEVANT — and mark any historical SQL migration defining its table/CHECK constraint RELEVANT as schema evidence. If find_callers shows a /domain/ method has only test callers or lacks the fields the decision evaluates, mark it WEAK or REJECT rather than moving persistence logic there. Match argument positions to the declaration and trace the value from the caller or UI payload to the operation. An existing success test is affected if its input or outcome changes. Mark unrelated sibling modules REJECT and keep WEAK when source still does not establish a required edit."
 				reassess += patternAssessmentGuidance(s.Bundle.ProcessContext)
 				s.Feedback = []string{reassess}
 				return nil
@@ -885,8 +885,8 @@ func patternAssessmentGuidance(pc *domain.ProcessContext) string {
 		return " Because this BPMN change is a server-lane cross-branch switch with zero changed userTasks, mark the live backend store/service transition owner (and its backend integration test file) RELEVANT — and mark frontend UI components (.tsx), frontend e2e specs (.spec.ts), and /domain/ entity or unit test files WEAK or REJECT."
 	case hasCrossRequestStoredRouteNFC(pc):
 		return " Because this BPMN change is a cross-request stored-route authorization (Non-Free-Choice) flow reusing the existing review command, mark the live backend persistence store owner (and its integration test + historical schema migration as read-only schema evidence) RELEVANT — and mark frontend UI files, /domain/ files, and unrelated sibling modules WEAK or REJECT."
-	case hasEveryZeroDifference(pc, ChangeInput{}):
-		return " Because this BPMN change lets a document whose every line difference is zero bypass the later review and posting stages, the bypass is a status the server writes when that document is submitted: mark the live backend store/service transition owner of the submit action (and its backend integration test file) RELEVANT — and mark frontend UI components (.tsx), frontend e2e specs (.spec.ts), and /domain/ entity or unit test files WEAK or REJECT."
+	case hasInvisibleSkip(pc):
+		return skipAssessmentGuidance(pc)
 	}
 	return ""
 }

@@ -17,8 +17,6 @@ var migrationStemPattern = regexp.MustCompile(`^[0-9]+_([a-z0-9_]+)\.(?:up|down)
 var sqlTableHeader = regexp.MustCompile(`(?i)\b(?:CREATE|ALTER)\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)`)
 var sqlCheckInConstraint = regexp.MustCompile(`(?i)\bCHECK\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+IN\s*\(([^)]+)\)\s*\)`)
 var sqlNonZeroCheck = regexp.MustCompile(`(?i)\bCHECK\s*\(\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(?:<>|!=)\s*0\s*\)`)
-var sqlQuantityColumn = regexp.MustCompile(`(?i)\b([a-z][a-z0-9_]*quantity[a-z0-9_]*)\b`)
-var requestPayloadDeltaCue = regexp.MustCompile(`(?i)\b(?:line(?:\s+items?)?|deltas?|quantities)\s+(?:in|from)\s+(?:the\s+)?(?:adjustment\s+)?request(?:\s+payload)?\b`)
 var sqlQuotedUpperToken = regexp.MustCompile(`'([A-Z][A-Z0-9_]{2,})'`)
 var upperEnumToken = regexp.MustCompile(`\b([A-Z][A-Z0-9_]{2,})\b`)
 var forwardMigrationMention = regexp.MustCompile(`(?i)\b(?:forward\s+migration|new\s+(?:\w+\s+){0,2}migration|(?:add|create|write|apply|introduce)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+|forward\s+|database\s+|sql\s+|schema\s+)?migration|migration\s+to\s+(?:allow|add|include|update|expand|alter)|alter\s+table)\b`)
@@ -194,7 +192,6 @@ func migrationPrerequisiteIssuesWithRelated(bundle EvidenceBundle, plans []FileP
 	constraints := extractSQLCheckConstraintsWithRelated(bundle, related)
 	introduced := introducedProcessUpperTokens(bundle.ProcessContext)
 	maxMigNum, maxMigWidth, existingMigFiles := maxExistingMigrationNumber(bundle, related)
-	nonZeroTables, lineTables, lineCols := extractLedgerAndLineTablesWithRelated(bundle, related)
 	var issues []string
 	reported := map[string]bool{}
 	for _, p := range plans {
@@ -217,52 +214,6 @@ func migrationPrerequisiteIssuesWithRelated(bundle EvidenceBundle, plans []FileP
 								reported[key] = true
 								issues = append(issues, fmt.Sprintf("Schema prerequisite invalid: %s proposes migration number %0*d which collides with existing migrations (highest observed: %0*d); use the next unused migration number (%0*d_...) instead.", p.File, maxMigWidth, n, maxMigWidth, maxMigNum, maxMigWidth, maxMigNum+1))
 							}
-						}
-					}
-				}
-			}
-		}
-		if len(lineTables) > 0 && hasEveryZeroDifference(bundle.ProcessContext, ChangeInput{}) {
-			lowerFile := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
-			submod := ""
-			if sm := internalSubmodulePath.FindStringSubmatch(lowerFile); len(sm) == 2 {
-				submod = sm[1]
-			}
-			prefixes := collectProcessWordPrefixes(bundle.ProcessContext)
-			matchingLine := ""
-			for _, lt := range lineTables {
-				if submod == "" || identifierMatchesScope(lt, submod, prefixes) {
-					matchingLine = lt
-					break
-				}
-			}
-			if matchingLine != "" {
-				colHint := ""
-				if cols := lineCols[matchingLine]; len(cols) >= 2 {
-					colHint = fmt.Sprintf(" (%s)", strings.Join(cols, " vs "))
-				}
-				for _, ledger := range nonZeroTables {
-					ledgerPattern := strings.ReplaceAll(regexp.QuoteMeta(ledger), "_", `[_ ]`)
-					queryLedger := regexp.MustCompile(`(?i)\b(?:query(?:ing)?|queries|select(?:s|ing)?|read(?:s|ing)?|fetch(?:es|ing)?|retriev(?:e|es|ing)|load(?:s|ing)?|inspect(?:s|ing)?|join(?:s|ing)?|iterate(?:s|ing)?\s+(?:through|over)|loop(?:s|ing)?\s+(?:through|over)|scan(?:s|ning)?|from)\b[^.;\n]{0,70}\b` + ledgerPattern + `\b`)
-					for _, group := range [][]string{{p.CurrentBehavior, p.DesignRationale}, p.ProposedChanges, p.Steps} {
-						for _, step := range group {
-							if !negationCue.MatchString(step) && queryLedger.MatchString(step) {
-								key := "ledger|" + p.File + "|" + ledger
-								if !reported[key] {
-									reported[key] = true
-									issues = append(issues, fmt.Sprintf("Schema source invalid: %s queries non-zero-only ledger table %q (CHECK <> 0) to evaluate per-line zero deltas before posting; query each line's quantities from %q%s instead.", p.File, ledger, matchingLine, colHint))
-								}
-							}
-						}
-					}
-				}
-				if p.Layer == "adapter" || strings.Contains(lowerFile, "/postgres/") {
-					joinedSteps := strings.Join(append([]string{}, append(p.ProposedChanges, p.Steps...)...), "\n")
-					if requestPayloadDeltaCue.MatchString(joinedSteps) && !strings.Contains(strings.ToLower(joinedSteps), matchingLine) {
-						key := "payload|" + p.File + "|" + matchingLine
-						if !reported[key] {
-							reported[key] = true
-							issues = append(issues, fmt.Sprintf("Schema source invalid: %s computes line deltas from the request payload instead of querying %q%s; query %q inside the transaction because the store transition method receives scalar identifiers rather than line items.", p.File, matchingLine, colHint, matchingLine))
 						}
 					}
 				}
@@ -362,106 +313,6 @@ func evidenceLineNumber(file, location string) (int, bool) {
 	}
 	n, err := strconv.Atoi(rest)
 	return n, err == nil
-}
-
-func extractLedgerAndLineTables(bundle EvidenceBundle) (nonZeroTables []string, lineTables []string, lineCols map[string][]string) {
-	return extractLedgerAndLineTablesWithRelated(bundle, nil)
-}
-
-func extractLedgerAndLineTablesWithRelated(bundle EvidenceBundle, related []ProposalContract) (nonZeroTables []string, lineTables []string, lineCols map[string][]string) {
-	seenNZ, seenLine := map[string]bool{}, map[string]bool{}
-	lineCols = map[string][]string{}
-	type headerAtLine struct {
-		line  int
-		table string
-	}
-	addQtyCols := func(ownerTbl, excerpt string) {
-		if !strings.HasSuffix(ownerTbl, "_lines") {
-			return
-		}
-		for _, qm := range sqlQuantityColumn.FindAllStringSubmatch(excerpt, -1) {
-			col := strings.ToLower(qm[1])
-			dup := false
-			for _, old := range lineCols[ownerTbl] {
-				if old == col {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				lineCols[ownerTbl] = append(lineCols[ownerTbl], col)
-			}
-		}
-	}
-	for _, change := range bundle.Changes {
-		for _, c := range change.Candidates {
-			lf := strings.ToLower(c.File)
-			if !strings.HasSuffix(lf, ".sql") || strings.HasSuffix(lf, ".down.sql") {
-				continue
-			}
-			var headers []headerAtLine
-			for _, ev := range c.Evidence {
-				ln, hasLn := evidenceLineNumber(c.File, ev.Location)
-				for _, m := range sqlTableHeader.FindAllStringSubmatch(ev.Excerpt, -1) {
-					tbl := strings.ToLower(m[1])
-					if hasLn {
-						headers = append(headers, headerAtLine{line: ln, table: tbl})
-					}
-					if strings.HasSuffix(tbl, "_lines") && !seenLine[tbl] {
-						seenLine[tbl] = true
-						lineTables = append(lineTables, tbl)
-					}
-				}
-			}
-			nearestTable := func(ln int) string {
-				best, bestLine := "", -1
-				for _, h := range headers {
-					if h.line <= ln && ln-h.line <= 6 && h.line >= bestLine {
-						best, bestLine = h.table, h.line
-					}
-				}
-				return best
-			}
-			for _, ev := range c.Evidence {
-				ln, hasLn := evidenceLineNumber(c.File, ev.Location)
-				ownerTbl := ""
-				if m := sqlTableHeader.FindStringSubmatch(ev.Excerpt); len(m) == 2 {
-					ownerTbl = strings.ToLower(m[1])
-				} else if hasLn {
-					ownerTbl = nearestTable(ln)
-				}
-				addQtyCols(ownerTbl, ev.Excerpt)
-				if sqlNonZeroCheck.MatchString(ev.Excerpt) && ownerTbl != "" && !seenNZ[ownerTbl] {
-					seenNZ[ownerTbl] = true
-					nonZeroTables = append(nonZeroTables, ownerTbl)
-				}
-			}
-		}
-	}
-	for _, r := range related {
-		lf := strings.ToLower(r.File)
-		if !strings.HasSuffix(lf, ".sql") || strings.HasSuffix(lf, ".down.sql") {
-			continue
-		}
-		for _, text := range append([]string{r.TargetBehavior}, r.Assumptions...) {
-			ownerTbl := ""
-			if m := sqlTableHeader.FindStringSubmatch(text); len(m) == 2 {
-				ownerTbl = strings.ToLower(m[1])
-				if strings.HasSuffix(ownerTbl, "_lines") && !seenLine[ownerTbl] {
-					seenLine[ownerTbl] = true
-					lineTables = append(lineTables, ownerTbl)
-				}
-			}
-			addQtyCols(ownerTbl, text)
-			if sqlNonZeroCheck.MatchString(text) && ownerTbl != "" && !seenNZ[ownerTbl] {
-				seenNZ[ownerTbl] = true
-				nonZeroTables = append(nonZeroTables, ownerTbl)
-			}
-		}
-	}
-	sort.Strings(nonZeroTables)
-	sort.Strings(lineTables)
-	return nonZeroTables, lineTables, lineCols
 }
 
 func schemaFactContractsForPlan(pc *domain.ProcessContext, p FilePlan, facts []SchemaFact) []ProposalContract {

@@ -61,8 +61,8 @@ func ActivePatternDetectors(pc *domain.ProcessContext) []string {
 	if pc == nil {
 		return out
 	}
-	if hasEveryZeroDifference(pc, ChangeInput{}) {
-		out = append(out, "skip_zero_bypass")
+	if hasInvisibleSkip(pc) {
+		out = append(out, "skip_invisible_bypass")
 	}
 	if hasClientOnlyRetryLoop(pc) {
 		out = append(out, "redo_client_retry")

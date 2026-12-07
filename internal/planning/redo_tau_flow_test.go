@@ -131,7 +131,7 @@ func TestPatternAssessmentGuidanceForInvisibleRedo(t *testing.T) {
 
 func TestPatternAssessmentGuidanceForEachTauPattern(t *testing.T) {
 	for dir, want := range map[string]string{
-		"skip-l2":        "transition owner of the submit action",
+		"skip-l2":        "invisible skip (decision 'Adjustment SUBMITTED?'",
 		"switch":         "server-lane cross-branch switch",
 		"redo-pr-submit": "frontend UI component RELEVANT",
 	} {
