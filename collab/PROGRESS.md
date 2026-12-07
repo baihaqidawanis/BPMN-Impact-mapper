@@ -4,6 +4,18 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 8 Desember 2026 (dini hari) · Claude · Sistem dibekukan `freeze-eval-v4`, E3 diulang dari run 1
+
+Keputusan Haqi: perbaiki dulu sampai v4 (generik, lintas repo), lalu jalankan ulang seluruh 58 run dari awal. Data v3 (8 run) disimpan sebagai catatan di `experiments/eval-v3/` (commit `46c9cba`) dan tidak dicampur dengan v4.
+
+- **Fakta jangkauan dari graf impor Go** ([agenttools/reach.go](../internal/agenttools/reach.go), [planning/reach.go](../internal/planning/reach.go)). Paket produksi yang hanya diimpor tes tidak di-seed dan diturunkan ke WEAK sebelum planning per file. Tes yang tidak menjangkau file produksi yang masih RELEVANT juga diturunkan. Call graph sengaja tidak dipakai karena melewatkan wiring lewat function value/interface: middleware idempotency yang didaftarkan `cmd/api/main.go` ikut terbaca "test-only". File di luar graf (TS/JS, e2e) tidak mendapat fakta, jadi perilakunya tetap. Aturan ini berlaku di kedua mode aturan pola.
+- **Langkah migrasi dari host** ([schema_prereq.go](../internal/planning/schema_prereq.go)). Jika nilai baru ditolak CHECK constraint dan belum ada rencana yang membuat migrasinya, host menambahkan langkah forward migration (nomor berikutnya, `.down.sql` yang memblokir rollback) setelah polish.
+- **Validasi offline pada 8 rencana v3:** yang tersaring hanya file di luar acuan, yaitu entity `purchasing/domain` beserta tesnya dan tes handler HTTP purchasing. F1 kira-kira: redo on 0,50→0,67, nfc on 0,67→0,80, switch off 0,67→1,00, nfc off 0,22→0,33. Tidak ada file acuan yang test-only, dan setiap tes acuan menjangkau file produksi acuannya.
+- Protokol Ultra Light naik ke v11 (`focused-ultra-light-v11-fast`). Deteksi (E1/E2) tidak berubah. `go test ./...` PASS.
+- **Build:** `bin/mapper-server.exe` dari tag `7e76bf3`, `vcs.modified=false`. Binary v3 diarsipkan di `.data/bin-archive/mapper-server-freeze-eval-v3.exe`.
+- **Kampanye:** `python -B -u experiments/tools/eval_v4.py campaign >> .data/eval-v4-logs-campaign.txt 2>&1` (log server di `.data/eval-v4-logs/`, hasil di `experiments/eval-v4/`). Kampanye mulai otomatis begitu tunnel lab aktif. Run yang sudah tercatat dilewati saat dilanjutkan.
+- **Buku TA** masih menyebut v3 (Bab III–V, belum commit). Setelah E3 v4 selesai: ganti `freeze-eval-v3` jadi v4, tambahkan fakta jangkauan dan langkah migrasi ke subbab detektor/kebijakan, lalu isi tabel E3.
+
 ### 7 Desember 2026 (malam, 5) · Claude · Kampanye E3 dijeda di 8/58, buku TA diperbarui untuk v3
 
 - **Kampanye dijeda** sekitar 23:50 karena Haqi pulang dari lab. 8 run tercatat di `experiments/eval-v3/runs.csv`: blok seed 42 lengkap (empat kasus pola, mode on lalu off), semuanya `NEEDS_REVIEW`. Run 9 (skip, on, seed 43) diputus di tengah dan tidak tercatat, jadi akan diulang. `eval-v3-server.exe` sudah dihentikan. `mapper-server.exe` tidak disentuh dan memang tidak sedang berjalan saat dicek. Log server per mode+seed ada di `.data/eval-v3-logs/`, log kampanye di `.data/eval-v3-logs-campaign.txt`.
