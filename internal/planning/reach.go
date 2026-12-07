@@ -2,12 +2,12 @@ package planning
 
 // ReachCatalog exposes file-level reach facts from the static import graph of
 // the approved source snapshot. Known is false when the graph does not hold
-// the file (another language, no module), so no rule may be drawn from it.
+// the file (another language, no module) or cannot decide it (a library with
+// no entry point), so no rule may be drawn from it.
 type ReachCatalog interface {
-	// FileCallers counts the production files outside the file's package
-	// that import it (an entry-point package counts as one) and the test
-	// files that sit in or import the package.
-	FileCallers(file string) (production, test int, known bool)
+	// ProductionReach reports whether an entry point of the program reaches
+	// the file's package through production imports.
+	ProductionReach(file string) (reached, known bool)
 	// TestReach lists the production files a test file can reach: its own
 	// package and every package it imports, directly or through the imports
 	// of production packages.
@@ -15,19 +15,33 @@ type ReachCatalog interface {
 }
 
 const (
-	testOnlyRationale  = "Static import graph: only tests import this package and no production code reaches it, so editing it changes no process behaviour. "
-	unreachedRationale = "Static import graph: this test reaches none of the production files planned in this revision. "
+	unreachedCodeRationale = "Static import graph: no entry point of the program reaches this package, so editing it changes no process behaviour. "
+	unreachedRationale     = "Static import graph: this test reaches none of the production files planned in this revision. "
 )
 
-// testOnlyCode reports production code that only tests reach: the graph
-// holds the file, tests reach its package and no production file does.
-func testOnlyCode(tools SourceTools, file string) bool {
+// productionUnreached reports production code that no entry point of the
+// program reaches: the import graph holds the file and decides it.
+func productionUnreached(tools SourceTools, file string) bool {
 	rc, ok := tools.(ReachCatalog)
 	if !ok || file == "" || isTestSourcePath(file) {
 		return false
 	}
-	production, test, known := rc.FileCallers(file)
-	return known && production == 0 && test > 0
+	reached, known := rc.ProductionReach(file)
+	return known && !reached
+}
+
+// reachedByProduction reports whether production code can reach a candidate.
+// The import graph decides wherever it holds the file; a file it does not
+// hold counts as reached, since no fact says otherwise. Tools without reach
+// facts (reloaded sessions, test doubles) keep the call-graph evidence rule.
+func reachedByProduction(tools SourceTools, c Candidate) bool {
+	if rc, ok := tools.(ReachCatalog); ok {
+		if reached, known := rc.ProductionReach(c.File); known {
+			return reached
+		}
+		return true
+	}
+	return candidateHasProductionCaller(tools, c)
 }
 
 // testReachesNone reports a test file whose reach is known and holds none of
@@ -61,8 +75,8 @@ func productionTarget(file, module, layer string) bool {
 }
 
 // demoteUnreachedTargets applies the import-graph reach facts to the Analyst's
-// RELEVANT targets before file planning. Production code that only tests
-// reach is demoted to WEAK. A test is demoted when its reach is known and
+// RELEVANT targets before file planning. Production code that no entry
+// point reaches is demoted to WEAK. A test is demoted when its reach is known and
 // holds none of the production files that stay RELEVANT. Files the graph
 // does not hold are left as they are.
 func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, tools SourceTools) []CandidateDecision {
@@ -93,8 +107,8 @@ func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, too
 		if !productionTarget(d.File, ml[0], ml[1]) {
 			continue
 		}
-		if testOnlyCode(tools, d.File) {
-			demote(d, testOnlyRationale)
+		if productionUnreached(tools, d.File) {
+			demote(d, unreachedCodeRationale)
 			continue
 		}
 		production[d.File] = true
@@ -109,7 +123,7 @@ func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, too
 }
 
 // reachFilter drops seed candidates the reach facts rule out before the
-// Analyst reads them: production code that only tests reach, and tests whose
+// Analyst reads them: production code no entry point reaches, and tests whose
 // reach is known and holds none of the remaining production candidates.
 func reachFilter(tools SourceTools, candidates []Candidate) (kept, dropped []Candidate) {
 	if _, ok := tools.(ReachCatalog); !ok {
@@ -117,13 +131,13 @@ func reachFilter(tools SourceTools, candidates []Candidate) (kept, dropped []Can
 	}
 	production := map[string]bool{}
 	for _, c := range candidates {
-		if productionTarget(c.File, c.Module, c.Layer) && !testOnlyCode(tools, c.File) {
+		if productionTarget(c.File, c.Module, c.Layer) && !productionUnreached(tools, c.File) {
 			production[c.File] = true
 		}
 	}
 	for _, c := range candidates {
 		switch {
-		case productionTarget(c.File, c.Module, c.Layer) && testOnlyCode(tools, c.File):
+		case productionTarget(c.File, c.Module, c.Layer) && productionUnreached(tools, c.File):
 			dropped = append(dropped, c)
 		case testReachesNone(tools, c.File, production):
 			dropped = append(dropped, c)

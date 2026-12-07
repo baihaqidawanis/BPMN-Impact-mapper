@@ -9,17 +9,17 @@ import (
 )
 
 type fakeReachTools struct {
-	callers map[string][2]int   // file -> production, test importers (known)
-	reach   map[string][]string // test file -> reached production files (known)
+	production map[string]bool     // file -> reached from an entry point (known)
+	reach      map[string][]string // test file -> reached production files (known)
 }
 
 func (fakeReachTools) Identity() string { return "fake-reach" }
 func (fakeReachTools) Execute(context.Context, ToolRequest) (ToolResult, error) {
 	return ToolResult{}, nil
 }
-func (f fakeReachTools) FileCallers(file string) (int, int, bool) {
-	c, ok := f.callers[file]
-	return c[0], c[1], ok
+func (f fakeReachTools) ProductionReach(file string) (bool, bool) {
+	reached, ok := f.production[file]
+	return reached, ok
 }
 func (f fakeReachTools) TestReach(file string) (map[string]bool, bool) {
 	files, ok := f.reach[file]
@@ -34,14 +34,15 @@ func (f fakeReachTools) TestReach(file string) (map[string]bool, bool) {
 }
 
 // The reach rules use only the import graph: no folder name, no case word.
-// Code only tests reach is dropped, a test is dropped when it reaches none of
-// the planned production files, and files the graph does not hold are kept.
+// Code no entry point reaches is dropped, a test is dropped when it reaches
+// none of the planned production files, and files the graph does not hold are
+// kept.
 func TestReachFactsDemoteUnreachedTargetsOnly(t *testing.T) {
 	tools := fakeReachTools{
-		callers: map[string][2]int{
-			"svc/store.go":      {3, 2},
-			"svc/entity.go":     {0, 1}, // only its own test imports it
-			"svc/entrypoint.go": {1, 0},
+		production: map[string]bool{
+			"svc/store.go":    true,
+			"svc/entity.go":   false, // no entry point imports it, only its test
+			"cmd/api/main.go": true,
 		},
 		reach: map[string][]string{
 			"it/flow_test.go":    {"svc/store.go", "svc/service.go"},
@@ -64,7 +65,7 @@ func TestReachFactsDemoteUnreachedTargetsOnly(t *testing.T) {
 	}
 	want := map[string]Verdict{
 		"svc/store.go":        VerdictRelevant,
-		"svc/entity.go":       VerdictWeak,     // only tests reach it
+		"svc/entity.go":       VerdictWeak,     // no entry point reaches it
 		"web/panel.tsx":       VerdictRelevant, // not in the graph
 		"it/flow_test.go":     VerdictRelevant, // reaches store.go
 		"svc/http/h_test.go":  VerdictWeak,     // reaches no planned file
@@ -76,7 +77,7 @@ func TestReachFactsDemoteUnreachedTargetsOnly(t *testing.T) {
 			t.Errorf("%s: verdict %s, want %s", file, got[file].Verdict, verdict)
 		}
 	}
-	if !strings.HasPrefix(got["svc/entity.go"].Rationale, testOnlyRationale) || !strings.HasPrefix(got["svc/http/h_test.go"].Rationale, unreachedRationale) {
+	if !strings.HasPrefix(got["svc/entity.go"].Rationale, unreachedCodeRationale) || !strings.HasPrefix(got["svc/http/h_test.go"].Rationale, unreachedRationale) {
 		t.Fatalf("demotions must say why: %q / %q", got["svc/entity.go"].Rationale, got["svc/http/h_test.go"].Rationale)
 	}
 
@@ -94,5 +95,28 @@ func TestReachFactsDemoteUnreachedTargetsOnly(t *testing.T) {
 	// Tools without reach facts change nothing.
 	if out := demoteUnreachedTargets(bundle, decisions, emptyFocusedTools{}); out[1].Verdict != VerdictRelevant {
 		t.Fatalf("no reach facts, no demotion: %v", out[1])
+	}
+}
+
+// Where the import graph holds a file it decides whether production reaches
+// it; a file it does not hold counts as reached; tools without reach facts
+// keep the call-graph evidence rule.
+func TestReachedByProductionPrefersImportFacts(t *testing.T) {
+	tools := fakeReachTools{production: map[string]bool{"svc/domain/order.go": true, "svc/domain/legacy.go": false}}
+	for file, want := range map[string]bool{
+		"svc/domain/order.go":  true,
+		"svc/domain/legacy.go": false,
+		"web/domain/order.ts":  true, // not in the graph: no fact says otherwise
+	} {
+		if got := reachedByProduction(tools, Candidate{File: file}); got != want {
+			t.Errorf("%s: reached %v, want %v", file, got, want)
+		}
+	}
+	if reachedByProduction(emptyFocusedTools{}, Candidate{File: "svc/domain/order.go"}) {
+		t.Fatal("without reach facts and without caller evidence a domain file is not reached")
+	}
+	called := Candidate{File: "svc/domain/order.go", Evidence: []EvidenceItem{{Type: "CALLED_BY", Location: "svc/app/service.go:12"}}}
+	if !reachedByProduction(emptyFocusedTools{}, called) {
+		t.Fatal("without reach facts, production caller evidence still counts")
 	}
 }

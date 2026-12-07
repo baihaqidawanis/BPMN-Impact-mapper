@@ -288,12 +288,13 @@ func countRelevantDecisions(decisions []CandidateDecision) int {
 }
 
 // isPreferredNFCBackendWithTools checks whether a backend candidate is a
-// plausible runtime owner in a stored-choice NFC: an uncalled /domain/ file is
-// not, a production-called one is (static call-graph evidence), and a file in
+// plausible runtime owner in a stored-choice NFC: a domain file production does
+// not reach is not, a reached one is (import graph where it holds the file,
+// call-graph evidence otherwise), and a file in
 // a sibling submodule that shares no word with the process is not.
 func isPreferredNFCBackendWithTools(pc *domain.ProcessContext, tools SourceTools, c Candidate) bool {
 	lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
-	if strings.Contains("/"+lower, "/domain/") && !candidateHasProductionCaller(tools, c) {
+	if strings.Contains("/"+lower, "/domain/") && !reachedByProduction(tools, c) {
 		return false
 	}
 	if m := internalSubmodulePath.FindStringSubmatch(lower); len(m) >= 2 && !sharedInfraSubmodules[m[1]] {

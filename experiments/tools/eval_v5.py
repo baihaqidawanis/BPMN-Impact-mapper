@@ -1,4 +1,4 @@
-"""Run, check and score the freeze-eval-v4 evaluation.
+"""Run, check and score the freeze-eval-v5 evaluation.
 
 The run list is in docs/EVALUATION-FREEZE.md. Every run is a fresh analysis
 (Hybrid, Top 10) of one case on the frozen backend, then one Fast planning
@@ -8,18 +8,18 @@ and this script checks that the plan's provenance matches what the run claims.
 
 Commands (run from the repository root, Python 3.10+, standard library only):
 
-    python -B experiments/tools/eval_v4.py campaign
-    python -B experiments/tools/eval_v4.py run   --mode on --seed 42 --cases skip,redo,switch,nfc
-    python -B experiments/tools/eval_v4.py score
-    python -B experiments/tools/eval_v4.py blind
+    python -B experiments/tools/eval_v5.py campaign
+    python -B experiments/tools/eval_v5.py run   --mode on --seed 42 --cases skip,redo,switch,nfc
+    python -B experiments/tools/eval_v5.py score
+    python -B experiments/tools/eval_v5.py blind
 
-`run` appends to experiments/eval-v4/runs.csv. `score` runs eval-plan on every
+`run` appends to experiments/eval-v5/runs.csv. `score` runs eval-plan on every
 recorded plan, checks provenance, reads the rubric scores in
-experiments/eval-v4/rubric.csv when present, and writes
-experiments/eval-v4/results.md and results.json with means, standard
+experiments/eval-v5/rubric.csv when present, and writes
+experiments/eval-v5/results.md and results.json with means, standard
 deviations and an exact two-sided Mann-Whitney U test (pattern rules on vs
-off). `blind` copies every plan's Markdown to experiments/eval-v4/blind/ under
-a random code and writes the code-to-run key to .data/eval-v4-blind-key.json,
+off). `blind` copies every plan's Markdown to experiments/eval-v5/blind/ under
+a random code and writes the code-to-run key to .data/eval-v5-blind-key.json,
 outside the folder the graders read; the rubric template lists codes and cases
 only, never the mode.
 """
@@ -44,14 +44,14 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "experiments" / "eval-v4"
+OUT = ROOT / "experiments" / "eval-v5"
 RUNS = OUT / "runs.csv"
 RUBRIC = OUT / "rubric.csv"
 BLIND = OUT / "blind"
-KEY = ROOT / ".data" / "eval-v4-blind-key.json"
+KEY = ROOT / ".data" / "eval-v5-blind-key.json"
 PLANS = ROOT / ".data" / "plans"
 SESSIONS = ROOT / ".data" / "agent-sessions"
-FREEZE_TAG = "freeze-eval-v4"
+FREEZE_TAG = "freeze-eval-v5"
 
 
 def _tag_commit(tag):
@@ -205,9 +205,9 @@ def cmd_campaign(args):
     if f"vcs.revision={FREEZE_COMMIT}" not in info or "vcs.modified=false" not in info:
         raise SystemExit("bin/mapper-server.exe is not a clean build of the freeze commit")
     # A copy under another name, so stopping it never touches a running mapper-server.exe.
-    server = Path(tempfile.gettempdir()) / "eval-v4-server.exe"
+    server = Path(tempfile.gettempdir()) / "eval-v5-server.exe"
     shutil.copy2(binary, server)
-    logs = ROOT / ".data" / "eval-v4-logs"
+    logs = ROOT / ".data" / "eval-v5-logs"
     logs.mkdir(parents=True, exist_ok=True)
     base = f"http://127.0.0.1:{args.port}"
     for mode, seed, cases in planned_blocks():
@@ -283,7 +283,7 @@ def provenance_problems(row, plan, session):
 
 
 def eval_plan_binary():
-    out = Path(tempfile.gettempdir()) / "bpmn-eval-plan-v4.exe"
+    out = Path(tempfile.gettempdir()) / "bpmn-eval-plan-v5.exe"
     subprocess.run(["go", "build", "-o", str(out), "./cmd/eval-plan"], cwd=ROOT, check=True)
     return out
 
@@ -369,7 +369,7 @@ def cmd_score(args):
         item.update(rubric.get(str(row["run"]), {}))
         scored.append(item)
     valid = [s for s in scored if not s["problems"] and s["files"]]
-    lines = ["# Evaluation v4 results", "", f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze, plan scored): {len(valid)}.", ""]
+    lines = ["# Evaluation v5 results", "", f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze, plan scored): {len(valid)}.", ""]
     bad = [s for s in scored if s["problems"] or not s["files"]]
     if bad:
         lines += ["## Excluded runs", "", "| Run | Case | Mode | Seed | Status | Reason |", "|---:|---|---|---:|---|---|"]

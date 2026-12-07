@@ -705,11 +705,11 @@ func (engine AgentEngine) apply(ctx context.Context, s *AgentSession, r AgentRep
 		if err := validatePlansWithTools(s.Bundle, s.Decisions, "", r.Plan.Plans, engine.Tools); err != nil {
 			return err
 		}
-		if catalog, ok := engine.Tools.(ProductionCallerCatalog); ok {
-			for _, p := range r.Plan.Plans {
-				if p.Action != domain.ActionNoAction && isDomainSourcePath(p.File, p.Layer) && catalog.HasProductionCaller(p.File, p.Symbol) {
-					s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, CalledTarget{File: p.File, Symbol: p.Symbol})
-				}
+		// Record the domain targets production reaches, so a reloaded session
+		// (which keeps no import graph) validates them as it did here.
+		for _, p := range r.Plan.Plans {
+			if p.Action != domain.ActionNoAction && isDomainSourcePath(p.File, p.Layer) && reachedByProduction(engine.Tools, Candidate{File: p.File, Symbol: p.Symbol, Layer: p.Layer}) {
+				s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, CalledTarget{File: p.File, Symbol: p.Symbol})
 			}
 		}
 		for _, p := range r.Plan.Plans {

@@ -10,32 +10,37 @@ import (
 )
 
 // reachIndex holds the Go import graph of the snapshot: which package each
-// .go file belongs to and which module-local packages it imports. Imports are
-// exact language facts, unlike call relations, which miss wiring through
-// function values and interfaces. Files in other languages get no reach facts.
+// .go file belongs to, which packages of the snapshot's modules it imports,
+// and which packages the program's entry points (package main) reach through
+// production imports. Imports are exact language facts, unlike call
+// relations, which miss wiring through function values and interfaces. Files
+// in other languages get no reach facts.
 type reachIndex struct {
-	dir        map[string]string          // .go file -> package directory
-	main       map[string]bool            // package directory -> package main
-	imports    map[string]map[string]bool // .go file -> imported local package directories
-	prodFiles  map[string][]string        // package directory -> production .go files
-	prodImport map[string]int             // package directory -> production files outside it that import it
-	testReach  map[string]int             // package directory -> test files in it or importing it
+	dir       map[string]string          // .go file -> package directory
+	module    map[string]string          // .go file -> module root directory
+	imports   map[string]map[string]bool // .go file -> imported package directories in the snapshot
+	prodFiles map[string][]string        // package directory -> production .go files
+	hasMain   map[string]bool            // module root -> holds a package main
+	reached   map[string]bool            // package directory -> reached from an entry point
+	support   map[string]bool            // package directory -> test infrastructure no entry point reaches
 }
+
+type goModule struct{ root, path string }
 
 func isGoTestFile(file string) bool { return strings.HasSuffix(file, "_test.go") }
 
 func (s *Snapshot) reach() *reachIndex {
 	s.reachOnce.Do(func() {
 		r := &reachIndex{
-			dir:        map[string]string{},
-			main:       map[string]bool{},
-			imports:    map[string]map[string]bool{},
-			prodFiles:  map[string][]string{},
-			prodImport: map[string]int{},
-			testReach:  map[string]int{},
+			dir:       map[string]string{},
+			module:    map[string]string{},
+			imports:   map[string]map[string]bool{},
+			prodFiles: map[string][]string{},
+			hasMain:   map[string]bool{},
+			reached:   map[string]bool{},
+			support:   map[string]bool{},
 		}
-		// module root directory -> module path, from every go.mod.
-		modules := map[string]string{}
+		var modules []goModule
 		for file, content := range s.files {
 			if path.Base(file) != "go.mod" {
 				continue
@@ -43,24 +48,31 @@ func (s *Snapshot) reach() *reachIndex {
 			for _, line := range strings.Split(content, "\n") {
 				fields := strings.Fields(line)
 				if len(fields) == 2 && fields[0] == "module" {
-					modules[path.Dir(file)] = strings.Trim(fields[1], `"`)
+					modules = append(modules, goModule{root: path.Dir(file), path: strings.Trim(fields[1], `"`)})
 					break
 				}
 			}
 		}
-		roots := make([]string, 0, len(modules))
-		for root := range modules {
-			roots = append(roots, root)
-		}
-		// Longest root first, so a nested module wins.
-		sort.Slice(roots, func(i, j int) bool { return len(roots[i]) > len(roots[j]) })
-		moduleOf := func(file string) (string, string, bool) {
-			for _, root := range roots {
-				if root == "." || strings.HasPrefix(file, root+"/") {
-					return root, modules[root], true
+		byRoot := append([]goModule(nil), modules...)
+		sort.Slice(byRoot, func(i, j int) bool { return len(byRoot[i].root) > len(byRoot[j].root) })
+		byPath := append([]goModule(nil), modules...)
+		sort.Slice(byPath, func(i, j int) bool { return len(byPath[i].path) > len(byPath[j].path) })
+		moduleOf := func(file string) (string, bool) {
+			for _, m := range byRoot {
+				if m.root == "." || strings.HasPrefix(file, m.root+"/") {
+					return m.root, true
 				}
 			}
-			return "", "", false
+			return "", false
+		}
+		// An import path of any module in the snapshot names a directory.
+		dirOf := func(ip string) (string, bool) {
+			for _, m := range byPath {
+				if ip == m.path || strings.HasPrefix(ip, m.path+"/") {
+					return path.Join(m.root, strings.TrimPrefix(strings.TrimPrefix(ip, m.path), "/")), true
+				}
+			}
+			return "", false
 		}
 		files := make([]string, 0, len(s.files))
 		for file := range s.files {
@@ -70,8 +82,9 @@ func (s *Snapshot) reach() *reachIndex {
 		}
 		sort.Strings(files)
 		fset := token.NewFileSet()
+		var mains []string
 		for _, file := range files {
-			root, module, ok := moduleOf(file)
+			root, ok := moduleOf(file)
 			if !ok {
 				continue
 			}
@@ -81,36 +94,71 @@ func (s *Snapshot) reach() *reachIndex {
 			}
 			dir := path.Dir(file)
 			r.dir[file] = dir
+			r.module[file] = root
 			if !isGoTestFile(file) {
 				r.prodFiles[dir] = append(r.prodFiles[dir], file)
 				if parsed.Name.Name == "main" {
-					r.main[dir] = true
+					r.hasMain[root] = true
+					mains = append(mains, dir)
 				}
 			}
 			local := map[string]bool{}
 			for _, spec := range parsed.Imports {
 				ip, err := strconv.Unquote(spec.Path.Value)
-				if err != nil || (ip != module && !strings.HasPrefix(ip, module+"/")) {
+				if err != nil {
 					continue
 				}
-				target := path.Join(root, strings.TrimPrefix(strings.TrimPrefix(ip, module), "/"))
-				if target != dir {
+				if target, ok := dirOf(ip); ok && target != dir {
 					local[target] = true
 				}
 			}
 			r.imports[file] = local
 		}
-		for file, local := range r.imports {
-			dir := r.dir[file]
-			if isGoTestFile(file) {
-				r.testReach[dir]++
-				for target := range local {
-					r.testReach[target]++
+		// Reach from the entry points through production imports only.
+		queue := append([]string(nil), mains...)
+		for _, dir := range queue {
+			r.reached[dir] = true
+		}
+		for len(queue) > 0 {
+			dir := queue[0]
+			queue = queue[1:]
+			for _, f := range r.prodFiles[dir] {
+				for target := range r.imports[f] {
+					if !r.reached[target] {
+						r.reached[target] = true
+						queue = append(queue, target)
+					}
 				}
+			}
+		}
+		// Tests are the second root of the graph. A package no entry point
+		// reaches but a test of another package imports, directly or through
+		// production imports, is test infrastructure (fakes, mocks, fixtures):
+		// a change to the code it stands in for may have to reach it. Imports
+		// never hold the importer's own directory, so a package exercised only
+		// by its own tests stays unreached.
+		queue = queue[:0]
+		for file, targets := range r.imports {
+			if !isGoTestFile(file) {
 				continue
 			}
-			for target := range local {
-				r.prodImport[target]++
+			for target := range targets {
+				if !r.reached[target] && !r.support[target] {
+					r.support[target] = true
+					queue = append(queue, target)
+				}
+			}
+		}
+		for len(queue) > 0 {
+			dir := queue[0]
+			queue = queue[1:]
+			for _, f := range r.prodFiles[dir] {
+				for target := range r.imports[f] {
+					if !r.reached[target] && !r.support[target] {
+						r.support[target] = true
+						queue = append(queue, target)
+					}
+				}
 			}
 		}
 		s.reachIdx = r
@@ -118,31 +166,35 @@ func (s *Snapshot) reach() *reachIndex {
 	return s.reachIdx
 }
 
-// FileCallers counts, for a Go file, the production files outside its package
-// that import the package and the test files that sit in or import it. A
-// package main is an entry point and counts as reached by production. Known
-// is false for files the Go import graph does not hold.
-func (s *Snapshot) FileCallers(file string) (production, test int, known bool) {
-	if s == nil {
-		return 0, 0, false
+// ProductionReach reports whether an entry point of the program (a package
+// main) reaches the package of a Go production file through production
+// imports. Known is false for files the Go import graph does not hold, for
+// test files, for test infrastructure (a package no entry point reaches that
+// tests of other packages import), and for a package no entry point reaches
+// in a module that has none: a library is reached from outside the snapshot.
+func (s *Snapshot) ProductionReach(file string) (reached, known bool) {
+	if s == nil || isGoTestFile(file) {
+		return false, false
 	}
 	r := s.reach()
 	dir, ok := r.dir[file]
-	if !ok || isGoTestFile(file) {
-		return 0, 0, false
+	if !ok {
+		return false, false
 	}
-	production = r.prodImport[dir]
-	if r.main[dir] {
-		production++
+	if r.reached[dir] {
+		return true, true
 	}
-	return production, r.testReach[dir], true
+	if r.support[dir] || !r.hasMain[r.module[file]] {
+		return false, false
+	}
+	return false, true
 }
 
 // TestReach lists the production Go files a Go test can reach: the files of
-// its own package and of every module-local package it imports, directly or
-// through the imports of production packages. Known is false for files the Go
-// import graph does not hold and for tests that import no package of their
-// module.
+// its own package and of every package of the snapshot it imports, directly
+// or through the imports of production packages. Known is false for files the
+// Go import graph does not hold and for tests that import no package of the
+// snapshot and have no production file in their own package.
 func (s *Snapshot) TestReach(file string) (map[string]bool, bool) {
 	if s == nil || !isGoTestFile(file) {
 		return nil, false
@@ -175,7 +227,7 @@ func (s *Snapshot) TestReach(file string) (map[string]bool, bool) {
 		}
 	}
 	if len(reached) == 0 {
-		// A test that reaches no package of its module checks the program
+		// A test that reaches no package of the snapshot checks the program
 		// from outside (files, HTTP, a database); imports say nothing about it.
 		return nil, false
 	}

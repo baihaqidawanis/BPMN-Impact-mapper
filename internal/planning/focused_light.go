@@ -240,16 +240,17 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 	candidates, _ = reachFilter(e.Tools, candidates)
 	if hasSystemSwitch(pc) {
 		// In an invisible switch with no user step, seed the top non-domain
-		// backend owner, any static call-graph-verified production-called
-		// /domain/ owner (Rich Domain Model / DDD), and the top test (skipping
-		// client, uncalled /domain/ and doc candidates) so batches stay fast.
+		// backend owner, any production-reached domain-layer owner (Rich
+		// Domain Model / DDD; reach from the import graph where it holds the
+		// file), and the top test (skipping client, unreached domain and doc
+		// candidates) so batches stay fast.
 		// Pre-scan for any eligible called /domain/ owner so domain tests ranked
 		// above their implementation file are not skipped.
 		hasCalledDomain := false
 		for _, c := range candidates {
 			if lightFileRole(c.File, c.Module, c.Layer) == "backend" &&
 				isDomainSourcePath(c.File, c.Layer) &&
-				candidateHasProductionCaller(e.Tools, c) {
+				reachedByProduction(e.Tools, c) {
 				hasCalledDomain = true
 				break
 			}
@@ -266,7 +267,7 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 			}
 			isDom := isDomainSourcePath(c.File, c.Layer)
 			if isDom {
-				if role == "backend" && !candidateHasProductionCaller(e.Tools, c) {
+				if role == "backend" && !reachedByProduction(e.Tools, c) {
 					if candidateNeedsDomainCallerCheck(c) {
 						domReserve = append(domReserve, c)
 					}

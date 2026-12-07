@@ -77,7 +77,11 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateCrossSubmoduleEntityMismatch(pc, candidate, p); err != nil {
 		return err
 	}
-	domainCalled := isDomainSourcePath(p.File, p.Layer) && candidateHasProductionCaller(tools, candidate)
+	reachCandidate := candidate
+	if reachCandidate.File == "" {
+		reachCandidate.File, reachCandidate.Layer = p.File, p.Layer
+	}
+	domainCalled := isDomainSourcePath(p.File, p.Layer) && reachedByProduction(tools, reachCandidate)
 	if err := validateSwitchScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
