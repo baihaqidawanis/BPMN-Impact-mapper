@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "repetitions": 2,
+  "top_k": 10,
+  "label_provenance": "single-source-review",
+  "methods": [
+    "bm25",
+    "semantic",
+    "fusion",
+    "hybrid"
+  ],
+  "scenarios": [
+    {
+      "id": "current-staff-v3-add-task",
+      "repository_path": "../Simple-ERP",
+      "repository_name": "Simple-ERP",
+      "revision": "local-current-staff-v3",
+      "old_bpmn_path": "experiments/simple-erp/current-staff-v3/add-task/before.bpmn",
+      "old_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "new_bpmn_path": "experiments/simple-erp/current-staff-v3/add-task/after.bpmn",
+      "new_bpmn_sha256": "f9ea949e07ada050b924e41493250f0ba2142d969aca5d499bab9f232a222128",
+      "ground_truth_path": "experiments/simple-erp/current-staff-v3/add-task/reference.json",
+      "ground_truth_sha256": "df960f051b5fa52bcc34962e656948db201a91441f6c34618c848571eaf8f7bf",
+      "truth_scope": "subset"
+    },
+    {
+      "id": "current-staff-v3-add-xor",
+      "repository_path": "../Simple-ERP",
+      "repository_name": "Simple-ERP",
+      "revision": "local-current-staff-v3",
+      "old_bpmn_path": "experiments/simple-erp/current-staff-v3/add-xor/before.bpmn",
+      "old_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "new_bpmn_path": "experiments/simple-erp/current-staff-v3/add-xor/after.bpmn",
+      "new_bpmn_sha256": "9ad7429947bfd0c295584ba1ea0c8b3106079eef8fb0f2c5530a096649f37643",
+      "ground_truth_path": "experiments/simple-erp/current-staff-v3/add-xor/reference.json",
+      "ground_truth_sha256": "4b9a5c0022be4bb79d15d545021d0754bd35750317e9d3ad908f4527d3797671",
+      "truth_scope": "subset"
+    },
+    {
+      "id": "current-staff-v3-add-and",
+      "repository_path": "../Simple-ERP",
+      "repository_name": "Simple-ERP",
+      "revision": "local-current-staff-v3",
+      "old_bpmn_path": "experiments/simple-erp/current-staff-v3/add-and/before.bpmn",
+      "old_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "new_bpmn_path": "experiments/simple-erp/current-staff-v3/add-and/after.bpmn",
+      "new_bpmn_sha256": "f09d6e61993869c03d583799923853d27c32a97c643caff19c4bf0f3ec346b66",
+      "ground_truth_path": "experiments/simple-erp/current-staff-v3/add-and/reference.json",
+      "ground_truth_sha256": "99da03728f7d0a682b32a45d4d9f83062e2acedcc3ec83ef8588c38c36b8122c",
+      "truth_scope": "subset"
+    },
+    {
+      "id": "current-staff-v3-combined",
+      "repository_path": "../Simple-ERP",
+      "repository_name": "Simple-ERP",
+      "revision": "local-current-staff-v3",
+      "old_bpmn_path": "experiments/simple-erp/current-staff-v3/combined/before.bpmn",
+      "old_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "new_bpmn_path": "experiments/simple-erp/current-staff-v3/combined/after.bpmn",
+      "new_bpmn_sha256": "d42ad8cf8868667fcb2a1ef8f45689b0b84fd802a01d7332d941f9e8fe4094c1",
+      "ground_truth_path": "experiments/simple-erp/current-staff-v3/combined/reference.json",
+      "ground_truth_sha256": "4b9a5c0022be4bb79d15d545021d0754bd35750317e9d3ad908f4527d3797671",
+      "truth_scope": "subset"
+    },
+    {
+      "id": "current-staff-v3-unchanged-control",
+      "repository_path": "../Simple-ERP",
+      "repository_name": "Simple-ERP",
+      "revision": "local-current-staff-v3",
+      "old_bpmn_path": "experiments/simple-erp/current-staff-v3/unchanged-control/before.bpmn",
+      "old_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "new_bpmn_path": "experiments/simple-erp/current-staff-v3/unchanged-control/after.bpmn",
+      "new_bpmn_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "ground_truth_path": "experiments/simple-erp/current-staff-v3/unchanged-control/reference.json",
+      "ground_truth_sha256": "9daa296cb0ea8606a10769a2113e74448e6f760df22f868daa6115be65513231",
+      "truth_scope": "complete"
+    }
+  ]
+}

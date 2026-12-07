@@ -1,0 +1,34 @@
+﻿{
+  "baseline_path": "docs/bpm-haqi/roles/staff/inventory/level-3/role-staff-l3-adj-submit.bpmn",
+  "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+  "pairs": [
+    {
+      "id": "current-staff-v3-add-task",
+      "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "changed_sha256": "f9ea949e07ada050b924e41493250f0ba2142d969aca5d499bab9f232a222128"
+    },
+    {
+      "id": "current-staff-v3-add-xor",
+      "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "changed_sha256": "9ad7429947bfd0c295584ba1ea0c8b3106079eef8fb0f2c5530a096649f37643"
+    },
+    {
+      "id": "current-staff-v3-add-and",
+      "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "changed_sha256": "f09d6e61993869c03d583799923853d27c32a97c643caff19c4bf0f3ec346b66"
+    },
+    {
+      "id": "current-staff-v3-combined",
+      "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "changed_sha256": "d42ad8cf8868667fcb2a1ef8f45689b0b84fd802a01d7332d941f9e8fe4094c1"
+    },
+    {
+      "id": "current-staff-v3-unchanged-control",
+      "baseline_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3",
+      "changed_sha256": "a8d6855ad84cb25f22b284b66b06e4b7e4a697aae47be9bcd468907d2f6038b3"
+    }
+  ],
+  "bpmn_files_checked": 10,
+  "strict_findings": 0,
+  "reference_status": "provisional source-derived diagnostic; not independent ground truth"
+}

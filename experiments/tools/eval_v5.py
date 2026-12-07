@@ -67,18 +67,32 @@ CASE_STUDY = "C:\\Simple-ERP"
 CASE_STUDY_REVISION = "c9344971a573d5c44d9d4e58f23657eda4d18a86"
 
 E = "experiments/simple-erp/"
+# Every before.bpmn is the canonical Simple-ERP file, byte for byte.
 CASES = {
     # key: (group, fixture folder)
-    "skip": ("pattern", E + "poc-patterns-tau/skip-l2"),
+    "skip": ("pattern", E + "poc-patterns-tau/skip-l2-canonical"),
     "redo": ("pattern", E + "poc-patterns-tau/redo-pr-submit"),
-    "switch": ("pattern", E + "poc-patterns-tau/switch"),
+    "switch": ("pattern", E + "poc-patterns-tau/switch-canonical"),
     "nfc": ("pattern", E + "poc-patterns/non-free-choice"),
     "redo-holdout": ("held-out", E + "poc-patterns/redo-gr-create-holdout"),
     "switch-holdout": ("held-out", E + "poc-patterns/switch-ap-payment-holdout"),
-    "add-task": ("generic", E + "current-staff-v2/add-task"),
-    "add-xor": ("generic", E + "current-staff-v2/add-xor"),
-    "combined": ("generic", E + "current-staff-v2/combined"),
-    "unchanged": ("generic", E + "current-staff-v2/unchanged-control"),
+    "add-task": ("generic", E + "current-staff-v3/add-task"),
+    "add-xor": ("generic", E + "current-staff-v3/add-xor"),
+    "combined": ("generic", E + "current-staff-v3/combined"),
+    "unchanged": ("generic", E + "current-staff-v3/unchanged-control"),
+}
+# The canonical file each before.bpmn copies (checked by `check`).
+CANONICAL = {
+    "skip": "docs/bpm-haqi/roles/staff/inventory/level-2/role-staff-l2-inv-adjustment.bpmn",
+    "redo": "docs/bpm-haqi/roles/staff/p2p/level-3/role-staff-l3-pr-submit.bpmn",
+    "switch": "docs/bpm-haqi/roles/supervisor/p2p/level-3/role-supervisor-l3-pr-review.bpmn",
+    "nfc": "docs/bpm-haqi/roles/staff/p2p/level-3/role-staff-l3-pr-submit.bpmn",
+    "redo-holdout": "docs/bpm-haqi/roles/staff/p2p/level-3/role-staff-l3-gr-create.bpmn",
+    "switch-holdout": "docs/bpm-haqi/roles/staff/p2p/level-3/role-staff-l3-ap-payment.bpmn",
+    "add-task": "docs/bpm-haqi/roles/staff/inventory/level-3/role-staff-l3-adj-submit.bpmn",
+    "add-xor": "docs/bpm-haqi/roles/staff/inventory/level-3/role-staff-l3-adj-submit.bpmn",
+    "combined": "docs/bpm-haqi/roles/staff/inventory/level-3/role-staff-l3-adj-submit.bpmn",
+    "unchanged": "docs/bpm-haqi/roles/staff/inventory/level-3/role-staff-l3-adj-submit.bpmn",
 }
 FIELDS = ["run", "case", "mode", "seed", "analysis_id", "session_id", "plan_id", "status", "active_ms", "started_at", "note"]
 TERMINAL = {"COMPLETE", "NEEDS_REVIEW", "FAILED", "PAUSED"}
@@ -288,14 +302,46 @@ def eval_plan_binary():
     return out
 
 
+EDIT_ACTIONS = {"ADD", "MODIFY", "REMOVE"}
+
+
+def existing_in_case_study(file):
+    rel = file.strip().lstrip("./").replace("\\", "/")
+    return bool(rel) and (Path(CASE_STUDY) / rel).is_file()
+
+
 def file_scores(binary, plan_id, case):
+    """File selection as METHODOLOGY.md defines it.
+
+    Precision and recall count edits of existing files only; a file the plan
+    creates (for example a new forward migration) is listed under new_files
+    and judged by the Prerequisites rubric item. The unchanged control has no
+    reference case: it is scored by whether the plan proposes any edit."""
     reference = ROOT / CASES[case][1] / "reference.json"
-    plan = PLANS / plan_id / "change-plan.json"
-    result = subprocess.run([str(binary), "-plan", str(plan), "-truth", str(reference), "-json"], cwd=ROOT, capture_output=True, text=True)
+    truth = json.loads(reference.read_text(encoding="utf-8"))
+    plan = json.loads((PLANS / plan_id / "change-plan.json").read_text(encoding="utf-8"))
+    entries = plan.get("plans") or []
+    new_files = sorted({e.get("file", "") for e in entries
+                        if e.get("file") and e.get("action") in EDIT_ACTIONS and not existing_in_case_study(e["file"])})
+    existing = [e for e in entries if not e.get("file") or existing_in_case_study(e["file"])]
+    if not truth.get("cases"):
+        edits = sorted({e["file"] for e in existing if e.get("file") and e.get("action") in EDIT_ACTIONS})
+        return {"control": True, "false_edit": bool(edits or new_files), "false_positive_files": edits + new_files,
+                "precision": None, "recall": None, "f1": None, "mandatory_found": not (edits or new_files),
+                "true_positives": 0, "false_positives": len(edits) + len(new_files), "false_negatives": 0, "new_files": new_files}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+        json.dump({"plans": existing}, fh)
+        filtered = fh.name
+    try:
+        result = subprocess.run([str(binary), "-plan", filtered, "-truth", str(reference), "-json"], cwd=ROOT, capture_output=True, text=True)
+    finally:
+        os.unlink(filtered)
     if result.returncode != 0:
         return None
     whole = json.loads(result.stdout).get("whole_plan") or {}
-    return {k: whole.get(k) for k in ("precision", "recall", "f1", "mandatory_found", "true_positives", "false_positives", "false_negatives")}
+    out = {k: whole.get(k) for k in ("precision", "recall", "f1", "mandatory_found", "true_positives", "false_positives", "false_negatives")}
+    out["new_files"] = new_files
+    return out
 
 
 def read_rubric():
@@ -377,13 +423,25 @@ def cmd_score(args):
             reason = "; ".join(s["problems"]) or "no plan"
             lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {reason} |")
         lines.append("")
-    lines += ["## Per run", "", "| Run | Case | Mode | Seed | Status | File P | File R | File F1 | Rubric | Critical | Minutes | Detectors |",
-              "|---:|---|---|---:|---|---:|---:|---:|---:|---|---:|---|"]
+    def num(v):
+        return "-" if v is None else f"{v:.2f}"
+
+    lines += ["## Per run", "",
+              "File P/R/F1 count edits of existing files (METHODOLOGY.md); files the plan creates are listed as new files and judged by the Prerequisites rubric item.", "",
+              "| Run | Case | Mode | Seed | Status | File P | File R | File F1 | New files | Rubric | Critical | Minutes | Detectors |",
+              "|---:|---|---|---:|---|---:|---:|---:|---|---:|---|---:|---|"]
     for s in valid:
         f = s["files"]
         minutes = int(s["active_ms"]) / 60000 if s["active_ms"] else 0
-        lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {f['precision']:.2f} | {f['recall']:.2f} | {f['f1']:.2f} | "
+        lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {num(f['precision'])} | {num(f['recall'])} | {num(f['f1'])} | "
+                     f"{', '.join(f.get('new_files') or []) or '-'} | "
                      f"{s.get('rubric', '-')} | {'yes' if s.get('critical') else ('no' if 'rubric' in s else '-')} | {minutes:.1f} | {', '.join(s['detectors']) or '-'} |")
+    controls = [s for s in valid if s["files"].get("control")]
+    if controls:
+        lines += ["", "## No-change control", "", "| Run | Seed | False edit | Files |", "|---:|---:|---|---|"]
+        for s in controls:
+            f = s["files"]
+            lines.append(f"| {s['run']} | {s['seed']} | {'yes' if f['false_edit'] else 'no'} | {', '.join(f['false_positive_files']) or '-'} |")
     lines += ["", "## Per case and mode", "", "| Case | Mode | File F1 | File recall | Rubric | Minutes |", "|---|---|---|---|---|---|"]
     groups = {}
     for s in valid:
@@ -455,6 +513,32 @@ def cmd_blind(args):
     print(f"{added} plans added to {BLIND.relative_to(ROOT)}; rubric template {RUBRIC.relative_to(ROOT)} lists {len(codes)} codes (key kept in {KEY.relative_to(ROOT)}).")
 
 
+def input_problems():
+    """Every before.bpmn must be the canonical case-study file, byte for byte,
+    and every reference file must exist in the case study."""
+    problems = []
+    for case, (_, folder) in CASES.items():
+        before = (ROOT / folder / "before.bpmn").read_bytes()
+        canonical = Path(CASE_STUDY) / CANONICAL[case]
+        if not canonical.is_file() or canonical.read_bytes() != before:
+            problems.append(f"{case}: before.bpmn is not a byte copy of {CANONICAL[case]}")
+        truth = json.loads((ROOT / folder / "reference.json").read_text(encoding="utf-8"))
+        for item in truth.get("cases") or []:
+            for expected in item.get("expected") or []:
+                if not existing_in_case_study(expected["file"]):
+                    problems.append(f"{case}: reference file {expected['file']} is missing from the case study")
+    return problems
+
+
+def cmd_check(args):
+    problems = input_problems()
+    for p in problems:
+        print("FAIL", p)
+    if problems:
+        raise SystemExit(1)
+    print(f"{len(CASES)} cases: every before.bpmn is the canonical file and every reference file exists")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -473,8 +557,13 @@ def main():
     camp.add_argument("--poll", type=float, default=15)
     sub.add_parser("score")
     sub.add_parser("blind")
+    sub.add_parser("check", help="verify the inputs: canonical before.bpmn and existing reference files")
     args = parser.parse_args()
-    {"run": cmd_run, "campaign": cmd_campaign, "score": cmd_score, "blind": cmd_blind}[args.cmd](args)
+    if args.cmd in ("run", "campaign"):
+        problems = input_problems()
+        if problems:
+            raise SystemExit("inputs do not match the case study:\n" + "\n".join(problems))
+    {"run": cmd_run, "campaign": cmd_campaign, "score": cmd_score, "blind": cmd_blind, "check": cmd_check}[args.cmd](args)
 
 
 if __name__ == "__main__":

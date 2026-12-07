@@ -80,6 +80,9 @@ func TestInvisibleTaskRuleBookLabelsTauFixtures(t *testing.T) {
 		{"skip-l2", domain.InvisibleSkip, "R1", []string{"SkipReviewAndPost", "role_staff_l2_inv_adjustment_gate1"}, "skipped", "Review dan cek snapshot"},
 		{"redo-pr-submit", domain.InvisibleRedo, "R2", []string{"RetryStalePR"}, "repeated", "Kirim PR untuk review"},
 		{"switch", domain.InvisibleSwitch, "R3", []string{"SwitchToRejection", "ApprovalProductDecision"}, "to", "Set PR REJECTED dan simpan alasan"},
+		// The same τ drawn on the canonical Simple-ERP diagrams, byte for byte.
+		{"skip-l2-canonical", domain.InvisibleSkip, "R1", []string{"SkipReviewAndPost", "role_staff_l2_inv_adjustment_gate1"}, "skipped", "Review dan cek snapshot"},
+		{"switch-canonical", domain.InvisibleSwitch, "R3", []string{"SwitchToRejection", "ApprovalProductDecision"}, "to", "Set PR REJECTED dan simpan alasan"},
 	}
 	for _, item := range cases {
 		t.Run(item.dir, func(t *testing.T) {
@@ -102,7 +105,13 @@ func TestInvisibleTaskRuleBookLabelsTauFixtures(t *testing.T) {
 }
 
 func TestInvisibleTaskRuleBookSkipNamesSkippedStagesAndSource(t *testing.T) {
-	before, after := readPair(t, filepath.Join(tauFixtures, "skip-l2"))
+	for _, dir := range []string{"skip-l2", "skip-l2-canonical"} {
+		t.Run(dir, func(t *testing.T) { checkSkipStages(t, dir) })
+	}
+}
+
+func checkSkipStages(t *testing.T, dir string) {
+	before, after := readPair(t, filepath.Join(tauFixtures, dir))
 	tau := tauFor(invisibleChanges(t, before, after), "SkipReviewAndPost")
 	if tau == nil {
 		t.Fatal("no skip label")

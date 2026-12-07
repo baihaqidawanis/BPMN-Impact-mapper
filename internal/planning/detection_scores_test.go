@@ -22,17 +22,31 @@ import (
 // carries its dependency in labels only and is annotated as NFC, so the
 // detector's known miss is counted as a false negative.
 var expectedPatterns = map[string]string{
-	"simple-erp/poc-patterns/non-free-choice":    "nfc",
-	"simple-erp/poc-patterns/non-free-choice-l2": "nfc",
-	"simple-erp/poc-patterns/xor-and-stack":      "switch",
-	"simple-erp/poc-patterns-tau/redo-pr-submit": "redo",
-	"simple-erp/poc-patterns-tau/skip-l2":        "skip",
-	"simple-erp/poc-patterns-tau/switch":         "switch",
-	"pln-project-tracker/tau-skip":               "skip",
-	"pln-project-tracker/tau-skip-drawn":         "skip",
-	"pln-project-tracker/tau-redo":               "redo",
-	"pln-project-tracker/tau-switch":             "switch",
-	"pln-project-tracker/nfc-stored":             "nfc",
+	"simple-erp/poc-patterns/non-free-choice":       "nfc",
+	"simple-erp/poc-patterns/non-free-choice-l2":    "nfc",
+	"simple-erp/poc-patterns/xor-and-stack":         "switch",
+	"simple-erp/poc-patterns-tau/redo-pr-submit":    "redo",
+	"simple-erp/poc-patterns-tau/skip-l2-canonical": "skip",
+	"simple-erp/poc-patterns-tau/switch-canonical":  "switch",
+	"pln-project-tracker/tau-skip":                  "skip",
+	"pln-project-tracker/tau-skip-drawn":            "skip",
+	"pln-project-tracker/tau-redo":                  "redo",
+	"pln-project-tracker/tau-switch":                "switch",
+	"pln-project-tracker/nfc-stored":                "nfc",
+}
+
+// supersededPairs were rebuilt so that before.bpmn is the canonical
+// Simple-ERP file byte for byte (skip-l2-canonical, switch-canonical,
+// current-staff-v3). The old pairs stay in place as the inputs of the
+// freeze-eval-v3 runs and are not counted twice.
+var supersededPairs = map[string]bool{
+	"simple-erp/poc-patterns-tau/skip-l2":           true,
+	"simple-erp/poc-patterns-tau/switch":            true,
+	"simple-erp/current-staff-v2/add-and":           true,
+	"simple-erp/current-staff-v2/add-task":          true,
+	"simple-erp/current-staff-v2/add-xor":           true,
+	"simple-erp/current-staff-v2/combined":          true,
+	"simple-erp/current-staff-v2/unchanged-control": true,
 }
 
 var detectorPattern = map[string]string{
@@ -71,7 +85,7 @@ func experimentPairs(t *testing.T) []bpmnPair {
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "history/") {
+		if strings.HasPrefix(rel, "history/") || supersededPairs[rel] {
 			return nil // superseded copies of current fixtures
 		}
 		pairs = append(pairs, bpmnPair{name: rel, before: bg, after: ag, dir: p})
