@@ -4,6 +4,13 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (sore, 3) · Claude · Redo τ `5ea14cb3` mundur isinya
+
+- **Hasil.** Plan `5ea14cb3` (sesi `f3e25f2f`, build `a7d44bf`): P/R/F1 1/1/1 (`purchase-request-panel.tsx`), `active_ms` 244.732 (4,1 menit). Perkiraan rubrik Claude sekitar 50 (turun dari sekitar 78 pada `c91b457f`), nyaris kritis: 409 hanya menampilkan notice generik, "does not automatically reload", `setRevision` (pemicu reload daftar) dilarang dipanggil, jadi cek ID sama/`version >`/DRAFT hilang; acceptance check kedua menawarkan retry untuk PR non-DRAFT; masih "onSubmit handler"; tanpa 403/reload gagal.
+- **Penyebab (checkpoint dibaca saja).** Kontrak redo (`clientRetryReviewerInstructionFor`) hanya sampai ke reviewer dan polish, tidak ke Planner giliran pertama (beda dengan `serverSwitchPlannerLine`). Polish `polish-e69c752e…` menghasilkan acceptance check yang lengkap (collection fetch, `version > submittedVersion`, stop, 403, aksi lain tak terpengaruh) tetapi action-nya `NO_ACTION`, sehingga dibuang (`polished.Action != p.Action`). Dokumentasi flow "Staff memuat ulang draft terbaru" juga bisa dibaca sebagai reload manual.
+- **Kandidat perbaikan generik (belum dikerjakan, tunggu Haqi).** (1) Baris REDO OUTCOME untuk Planner file dari `extractRedoContract`, setara baris switch. (2) Polish yang mengembalikan NO_ACTION untuk plan MODIFY diulang sekali dengan instruksi mempertahankan action.
+- **Buku.** Baris `5ea14cb3` dan satu paragraf di Bab IV (belum commit).
+
 ### 7 Desember 2026 (sore, 2) · Claude · Switch τ `d7555c90` 7,8 menit sesudah `80d44c9`
 
 - **Hasil.** Plan `d7555c90` (sesi `2c7c4fac`, build `a7d44bf`, dirty=false): NEEDS_REVIEW dengan satu open item (UseReviewerReason tanpa plan), `active_ms` 469.004 (7,8 menit; sebelumnya 24,2). Tanpa `-replan`; hanya dua fp (store.go, operations_test.go). `eval-plan` P/R/F1 1/1/1.
