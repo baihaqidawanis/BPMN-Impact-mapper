@@ -4,6 +4,13 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (sore, 2) · Claude · Switch τ `d7555c90` 7,8 menit sesudah `80d44c9`
+
+- **Hasil.** Plan `d7555c90` (sesi `2c7c4fac`, build `a7d44bf`, dirty=false): NEEDS_REVIEW dengan satu open item (UseReviewerReason tanpa plan), `active_ms` 469.004 (7,8 menit; sebelumnya 24,2). Tanpa `-replan`; hanya dua fp (store.go, operations_test.go). `eval-plan` P/R/F1 1/1/1.
+- **Perkiraan rubrik Claude sekitar 85, tanpa kesalahan kritis (bukan grader resmi).** store.go: cek produk di cabang approve setelah guard, gagal baca → ErrConflict tanpa commit, audit sebagai reject, reject manual tetap. Kekurangan: kolom produk tidak disebut; plan tes menebak `status 'ACTIVE'/'INACTIVE'` (skema `products.active`), skenario nonaktif memanggil approve dua kali (panggilan kedua gagal karena bukan SUBMITTED), menyebut "HTTP 409" pada tes yang memanggil store langsung, "unauthorized actor" di tes store (403 milik handler), tanpa reject manual dengan produk nonaktif. Audit "records 'REJECTED'" ambigu (aksi `PR_reject` vs to-status).
+- **Buku.** Bab IV `tab-hasil-tau` ditambah baris `56d32cbe` dan `d7555c90` beserta satu paragraf (belum commit, repo buku).
+- **Berikutnya.** Redo τ `aab37562` dengan build yang sama; kandidat perbaikan generik: validator tes yang memanggil aksi transisi dua kali pada skenario yang sama, dan nilai enum kolom boolean di plan tes.
+
 ### 7 Desember 2026 (sore) · Claude · Run Switch τ `02eeff25` lambat, perbaikan `80d44c9`
 
 - **Diagnosis (checkpoint dibaca saja).** Sesi `02eeff25` (analisis `73926700`, build `3b0459d`) memuat 8 perubahan (run `16d2fe52` hanya 6; tambahan MODIFY_SEQUENCE_FLOW Approve/Reject). Grup `store.go` berisi 7 perubahan. Planner menulis "set REJECTED dan return HTTP 409"; `validateServerSwitchRouting` menolak grup dan replan-nya (sekitar 2 menit masing-masing), lalu fallback per perubahan kena penolakan yang sama dua kali lagi. Validator anggota Go menolak satu kali (benar). Lebih dari 15 menit.
