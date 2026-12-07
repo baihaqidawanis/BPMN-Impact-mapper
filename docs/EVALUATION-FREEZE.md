@@ -44,8 +44,9 @@ The Simple-ERP working tree holds uncommitted changes from 2026-10-23 to
 `README.md` changed, and `frontend/app/apple-theme.css` and
 `frontend/app/page.tsx` carry a theme change. The index reads the working
 tree, so these files are in the retrieval corpus of every run. None of them is
-a file in any reference, no code file changed, and the tree did not change
-during the evaluation. Provenance records the HEAD revision only.
+a file in any reference, no backend file changed (the only code change is the
+theme in `page.tsx`), and the tree did not change during the evaluation.
+Provenance records the HEAD revision only.
 
 Every `before.bpmn` of the run list is the canonical BPMN of that process in
 this working tree, byte for byte; `eval_v5.py check` verifies it, and `run` and
