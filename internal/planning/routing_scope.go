@@ -31,9 +31,8 @@ func validateRoutingPlanWithContext(pc *domain.ProcessContext, change ChangeInpu
 	}
 	if !patternRulesDisabled(pc) {
 		for _, check := range []func(*domain.ProcessContext, FilePlan) error{
-			validateClientRetryLoopRouting,
-			validateServerSwitchRouting,
-			validateHTTPBoundarySwitchRouting,
+			validateRedoRouting,
+			validateSwitchRouting,
 			validateCrossRequestNFCRouting,
 		} {
 			if err := check(pc, plan); err != nil {

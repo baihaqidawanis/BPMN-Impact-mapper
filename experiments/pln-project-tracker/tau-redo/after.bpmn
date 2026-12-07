@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="DailyProgressDefinitions" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="DailyProgressUpdate" name="Simpan Perubahan Progres Harian" isExecutable="false">
+    <bpmn:startEvent id="ProgressStart" name="Mulai ubah progres">
+      <bpmn:outgoing>ProgressStartToEdit</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="SubmitDailyProgress" name="Ubah progres harian">
+      <bpmn:incoming>ProgressStartToEdit</bpmn:incoming>
+      <bpmn:incoming>StaleEditAgain</bpmn:incoming>
+      <bpmn:outgoing>ProgressEditToCheck</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="CheckProgressRequest" name="Periksa permintaan dan versi data">
+      <bpmn:incoming>ProgressEditToCheck</bpmn:incoming>
+      <bpmn:outgoing>ProgressRequestChecked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ProgressRequestAllowed" name="Boleh disimpan?">
+      <bpmn:incoming>ProgressRequestChecked</bpmn:incoming>
+      <bpmn:outgoing>ProgressRequestAccepted</bpmn:outgoing>
+      <bpmn:outgoing>ProgressRequestRejected</bpmn:outgoing>
+      <bpmn:outgoing>StaleEditAgain</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="SaveDailyProgress" name="Simpan progres harian">
+      <bpmn:incoming>ProgressRequestAccepted</bpmn:incoming>
+      <bpmn:outgoing>DailyProgressSaved</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="PrepareProgressRejection" name="Siapkan respons penolakan">
+      <bpmn:incoming>ProgressRequestRejected</bpmn:incoming>
+      <bpmn:outgoing>ProgressRejectedResult</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ProgressResultJoin">
+      <bpmn:incoming>DailyProgressSaved</bpmn:incoming>
+      <bpmn:incoming>ProgressRejectedResult</bpmn:incoming>
+      <bpmn:outgoing>ProgressResultReady</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="SendProgressResponse" name="Kirim hasil perubahan">
+      <bpmn:incoming>ProgressResultReady</bpmn:incoming>
+      <bpmn:outgoing>ProgressResponseSent</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="ProgressEnd" name="Hasil diterima">
+      <bpmn:incoming>ProgressResponseSent</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="ProgressStartToEdit" sourceRef="ProgressStart" targetRef="SubmitDailyProgress" />
+    <bpmn:sequenceFlow id="ProgressEditToCheck" sourceRef="SubmitDailyProgress" targetRef="CheckProgressRequest" />
+    <bpmn:sequenceFlow id="ProgressRequestChecked" sourceRef="CheckProgressRequest" targetRef="ProgressRequestAllowed" />
+    <bpmn:sequenceFlow id="ProgressRequestAccepted" sourceRef="ProgressRequestAllowed" targetRef="SaveDailyProgress" name="Ya" />
+    <bpmn:sequenceFlow id="ProgressRequestRejected" sourceRef="ProgressRequestAllowed" targetRef="PrepareProgressRejection" name="Tidak (lainnya)" />
+    <bpmn:sequenceFlow id="DailyProgressSaved" sourceRef="SaveDailyProgress" targetRef="ProgressResultJoin" />
+    <bpmn:sequenceFlow id="ProgressRejectedResult" sourceRef="PrepareProgressRejection" targetRef="ProgressResultJoin" />
+    <bpmn:sequenceFlow id="ProgressResultReady" sourceRef="ProgressResultJoin" targetRef="SendProgressResponse" />
+    <bpmn:sequenceFlow id="ProgressResponseSent" sourceRef="SendProgressResponse" targetRef="ProgressEnd" />
+    <bpmn:sequenceFlow id="StaleEditAgain" sourceRef="ProgressRequestAllowed" targetRef="SubmitDailyProgress" name="Stale version? edit ulang" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="DailyProgressDiagram">
+    <bpmndi:BPMNPlane id="DailyProgressPlane" bpmnElement="DailyProgressUpdate">
+      <bpmndi:BPMNShape id="ProgressStart_di" bpmnElement="ProgressStart"><dc:Bounds x="60" y="102" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubmitDailyProgress_di" bpmnElement="SubmitDailyProgress"><dc:Bounds x="150" y="85" width="130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckProgressRequest_di" bpmnElement="CheckProgressRequest"><dc:Bounds x="330" y="265" width="130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProgressRequestAllowed_di" bpmnElement="ProgressRequestAllowed"><dc:Bounds x="510" y="275" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SaveDailyProgress_di" bpmnElement="SaveDailyProgress"><dc:Bounds x="1040" y="265" width="130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PrepareProgressRejection_di" bpmnElement="PrepareProgressRejection"><dc:Bounds x="1040" y="425" width="130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProgressResultJoin_di" bpmnElement="ProgressResultJoin"><dc:Bounds x="1500" y="275" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SendProgressResponse_di" bpmnElement="SendProgressResponse"><dc:Bounds x="1600" y="265" width="130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProgressEnd_di" bpmnElement="ProgressEnd"><dc:Bounds x="1790" y="282" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ProgressStartToEdit_di" bpmnElement="ProgressStartToEdit"><di:waypoint x="96" y="120" /><di:waypoint x="150" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressEditToCheck_di" bpmnElement="ProgressEditToCheck"><di:waypoint x="280" y="120" /><di:waypoint x="310" y="120" /><di:waypoint x="310" y="300" /><di:waypoint x="330" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressRequestChecked_di" bpmnElement="ProgressRequestChecked"><di:waypoint x="460" y="300" /><di:waypoint x="510" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressRequestAccepted_di" bpmnElement="ProgressRequestAccepted"><di:waypoint x="560" y="300" /><di:waypoint x="1040" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressRequestRejected_di" bpmnElement="ProgressRequestRejected"><di:waypoint x="560" y="300" /><di:waypoint x="590" y="300" /><di:waypoint x="590" y="460" /><di:waypoint x="1040" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DailyProgressSaved_di" bpmnElement="DailyProgressSaved"><di:waypoint x="1170" y="300" /><di:waypoint x="1500" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressRejectedResult_di" bpmnElement="ProgressRejectedResult"><di:waypoint x="1170" y="460" /><di:waypoint x="1200" y="460" /><di:waypoint x="1200" y="300" /><di:waypoint x="1500" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressResultReady_di" bpmnElement="ProgressResultReady"><di:waypoint x="1550" y="300" /><di:waypoint x="1600" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ProgressResponseSent_di" bpmnElement="ProgressResponseSent"><di:waypoint x="1730" y="300" /><di:waypoint x="1790" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="StaleEditAgain_di" bpmnElement="StaleEditAgain"><di:waypoint x="535" y="275" /><di:waypoint x="535" y="40" /><di:waypoint x="215" y="40" /><di:waypoint x="215" y="85" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

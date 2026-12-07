@@ -71,11 +71,12 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 		}
 		candidates = append(prioritized, candidates...)
 	}
-	clientRetryLoop := hasClientOnlyRetryLoop(bundle.ProcessContext)
+	clientRetryLoop := hasUserReentryRedo(bundle.ProcessContext)
 	if clientRetryLoop {
-		// Prioritize the owning frontend UI component (including a contiguous
-		// read_source window covering its submit handler and buttons) and the
-		// backend store's pre-switch version guard before spending slots on tests.
+		// An invisible redo that re-enters a user step is routed where that
+		// step is presented: read the client component first, with a
+		// contiguous window over its action handlers, before spending slots on
+		// tests.
 		for _, c := range candidates {
 			if lightFileRole(c.File, c.Module, c.Layer) == "frontend" && !files[c.File] {
 				requests = append(requests, ToolRequest{Name: "read_source", File: c.File, StartLine: 13})
@@ -118,25 +119,19 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 			file := c.File
 			parts := []string{c.Symbol, behavior, processName}
 			if clientRetryLoop && role == "backend" {
-				// Avoid jumping straight into the action case so pre-switch FOR UPDATE
-				// and version != version conflict guards remain visible in evidence.
+				// Look for the repeated system steps rather than the action
+				// case, so the existing checks they run stay visible.
 				rc := extractRedoContract(bundle.ProcessContext)
-				parts = []string{c.Symbol, "Transition version ErrConflict update status", strings.ToLower(rc.PreStatus)}
+				parts = append([]string{c.Symbol}, rc.RepeatedSystem...)
+				if rc.HasVersionRetry {
+					parts = append(parts, "version")
+				}
 			} else if clientRetryLoop && role == "frontend" {
 				rc := extractRedoContract(bundle.ProcessContext)
-				parts = append(parts, "action", rc.RetryAction, "version status catch error")
-			} else if hasServerOnlyCrossBranchSwitch(bundle.ProcessContext) && role == "test" {
+				parts = append(parts, rc.Target, "error")
+			} else if hasInvisibleSwitch(bundle.ProcessContext) && (role == "backend" || role == "test") {
 				sc := extractSwitchContract(bundle.ProcessContext)
-				parts = []string{sc.PrimaryAction, sc.AltAction, "maker checker self review"}
-			} else if hasServerOnlyCrossBranchSwitch(bundle.ProcessContext) && role == "backend" {
-				sc := extractSwitchContract(bundle.ProcessContext)
-				parts = append([]string{c.Symbol, sc.PrimaryAction, sc.AltAction}, sc.ConditionQueryTerms...)
-			} else if hasHTTPBoundaryRejectionSwitch(bundle.ProcessContext) && role == "backend" {
-				hc := extractHTTPBoundarySwitchContract(bundle.ProcessContext)
-				parts = append([]string{c.Symbol, "decode respond result StatusBadRequest StatusConflict"}, hc.ConditionQueryTerms...)
-			} else if hasHTTPBoundaryRejectionSwitch(bundle.ProcessContext) && role == "test" {
-				hc := extractHTTPBoundarySwitchContract(bundle.ProcessContext)
-				parts = append([]string{c.Symbol, "StatusBadRequest 400"}, hc.ConditionQueryTerms...)
+				parts = append([]string{c.Symbol, sc.Before}, sc.ConditionQueryTerms...)
 			} else if hasCrossRequestStoredRouteNFC(bundle.ProcessContext) && role == "test" {
 				nc := extractNFCContract(bundle.ProcessContext)
 				parts = append([]string{nc.SubmitAction}, append(nc.ReviewActions, "self review")...)
@@ -243,12 +238,11 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 	if !e.Light && !e.UltraLight {
 		return candidates, nil
 	}
-	if hasServerOnlyCrossBranchSwitch(pc) {
-		// In a server-lane cross-branch switch with zero changed userTasks,
-		// seed the top non-domain backend owner, any static call-graph-verified
-		// production-called /domain/ owner (Rich Domain Model / DDD), and the
-		// top test (skipping frontend, uncalled /domain/, /http/ handler, and
-		// doc candidates) so batches stay fast and architecture-agnostic.
+	if hasSystemSwitch(pc) {
+		// In an invisible switch with no user step, seed the top non-domain
+		// backend owner, any static call-graph-verified production-called
+		// /domain/ owner (Rich Domain Model / DDD), and the top test (skipping
+		// client, uncalled /domain/ and doc candidates) so batches stay fast.
 		// Pre-scan for any eligible called /domain/ owner so domain tests ranked
 		// above their implementation file are not skipped.
 		hasCalledDomain := false
@@ -268,12 +262,6 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 		for _, c := range candidates {
 			role := lightFileRole(c.File, c.Module, c.Layer)
 			if role != "backend" && role != "test" {
-				continue
-			}
-			lower := strings.ToLower(strings.ReplaceAll(c.File, "\\", "/"))
-			base := path.Base(lower)
-			if strings.Contains("/"+lower, "/http/") ||
-				strings.HasSuffix(base, "handler.go") || strings.HasSuffix(base, "handler_test.go") {
 				continue
 			}
 			isDom := isDomainSourcePath(c.File, c.Layer)
@@ -309,36 +297,6 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 		}
 		if pickedRoles["backend"] || pickedDomain {
 			return picked, domReserve
-		}
-	}
-	if hasHTTPBoundaryRejectionSwitch(pc) {
-		// In a pre-persistence HTTP 400/422 rejection switch with zero changed
-		// userTasks, prioritize the HTTP handler and its handler test so one
-		// boundary validation rule is not duplicated across handler, service,
-		// store, and integration tests.
-		var picked []Candidate
-		pickedRoles := map[string]bool{}
-		pickedFiles := map[string]bool{}
-		for _, c := range candidates {
-			role := lightFileRole(c.File, c.Module, c.Layer)
-			if role != "backend" && role != "test" {
-				continue
-			}
-			if !isHTTPBoundaryFile(c.File) {
-				continue
-			}
-			if pickedRoles[role] || pickedFiles[c.File] {
-				continue
-			}
-			picked = append(picked, c)
-			pickedRoles[role] = true
-			pickedFiles[c.File] = true
-			if len(picked) == 2 {
-				break
-			}
-		}
-		if len(picked) > 0 {
-			return picked, nil
 		}
 	}
 	if hasCrossRequestStoredRouteNFC(pc) {
@@ -486,13 +444,10 @@ func lightNeedsMoreSourceWithContext(pc *domain.ProcessContext, candidates []Can
 	if !proposed {
 		return true
 	}
-	if hasClientOnlyRetryLoop(pc) && roles["frontend"] {
+	if hasUserReentryRedo(pc) && roles["frontend"] {
 		return false
 	}
-	if hasServerOnlyCrossBranchSwitch(pc) && roles["backend"] && roles["test"] {
-		return false
-	}
-	if hasHTTPBoundaryRejectionSwitch(pc) && roles["backend"] && roles["test"] {
+	if hasSystemSwitch(pc) && roles["backend"] && roles["test"] {
 		return false
 	}
 	if hasCrossRequestStoredRouteNFC(pc) && roles["backend"] && roles["test"] {
@@ -574,6 +529,11 @@ func lightFileRole(file, module, layer string) string {
 		return "frontend"
 	case module == "backend" || strings.HasPrefix(file, "backend/") ||
 		ext == ".go" || ext == ".php" || ext == ".py" || ext == ".java" || ext == ".kt" || ext == ".cs" || ext == ".rb" || ext == ".rs":
+		return "backend"
+	case (ext == ".ts" || ext == ".js" || ext == ".mjs" || ext == ".cjs" || ext == ".mts" || ext == ".cts") &&
+		(layer == "transport" || layer == "application" || layer == "persistence" || layer == "adapter" || layer == "domain"):
+		// A script in a server layer of the index (route handlers, services,
+		// stores) is backend code in a Node repository.
 		return "backend"
 	default:
 		return ""

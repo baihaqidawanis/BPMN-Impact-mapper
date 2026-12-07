@@ -176,9 +176,8 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 		if err := validateRoutingPlanWithContext(s.Bundle.ProcessContext, changeMap[planKey(p.ChangeType, p.ElementID, "", "")], p); err != nil {
 			out = append(out, err.Error())
 		}
-		out = append(out, clientRetryLoopPolishIssues(s.Bundle.ProcessContext, p)...)
-		out = append(out, serverSwitchPolishIssues(s.Bundle.ProcessContext, p)...)
-		out = append(out, httpBoundarySwitchPolishIssues(s.Bundle.ProcessContext, p)...)
+		out = append(out, redoPolishIssues(s.Bundle.ProcessContext, p)...)
+		out = append(out, switchPolishIssues(s.Bundle.ProcessContext, p)...)
 		out = append(out, crossRequestNFCPolishIssues(s.Bundle.ProcessContext, p, headContracts)...)
 		out = append(out, schemaReferenceIssues(p, schemaTables, knownIdent)...)
 		out = append(out, goMemberIssues(p, goMembers)...)

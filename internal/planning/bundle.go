@@ -239,3 +239,16 @@ func boundedRunes(value string, maximum int) string {
 	}
 	return string(runes[:maximum-1]) + "…"
 }
+
+// warningReviewNotes turns analysis notes that only a person can settle into
+// review issues. A non-free choice candidate comes from the diagram structure
+// alone: it marks where a dependency on an earlier choice may hide.
+func warningReviewNotes(b EvidenceBundle) []string {
+	var out []string
+	for _, w := range b.Warnings {
+		if w.Code == "NFC_CANDIDATE" {
+			out = append(out, "Possible non-free choice (needs human review): "+w.Message)
+		}
+	}
+	return out
+}

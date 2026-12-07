@@ -21,25 +21,27 @@ import (
 func TestPatternDetectionMatrix(t *testing.T) {
 	root := filepath.Join("..", "..", "experiments", "simple-erp")
 	want := map[string]struct{ tau, detectors string }{
-		// The named skip draws CloseWithoutAdjustment as a real activity: no τ, so
-		// it runs through the generic pipeline like any added gateway and task.
-		"poc-patterns/skip": {"", ""},
-		// Request revision stores REVISION_REQUIRED on the server: not a client-only retry.
+		// Named routes draw the skip, redo or switch as a real activity: no τ,
+		// so they run through the generic pipeline like any added gateway and
+		// task. This includes the held-out redo (GR create) and switch (AP
+		// payment) pairs.
+		"poc-patterns/skip":                      {"", ""},
 		"poc-patterns/redo":                      {"", ""},
-		"poc-patterns/redo-pr-submit":            {"", "redo_client_retry"},
-		"poc-patterns/redo-adjustment-submit":    {"", "redo_client_retry"},
-		"poc-patterns/redo-gr-create-holdout":    {"", "redo_client_retry"},
-		"poc-patterns/switch":                    {"", "switch_server_commit"},
-		"poc-patterns/switch-ap-payment-holdout": {"", "switch_http_boundary"},
+		"poc-patterns/redo-pr-submit":            {"", ""},
+		"poc-patterns/redo-adjustment-submit":    {"", ""},
+		"poc-patterns/redo-gr-create-holdout":    {"", ""},
+		"poc-patterns/switch":                    {"", ""},
+		"poc-patterns/switch-ap-payment-holdout": {"", ""},
 		"poc-patterns/non-free-choice":           {"", "nfc_stored_route"},
 		"poc-patterns/non-free-choice-l2":        {"", ""},
 		// SecondTierRejected jumps from the high-value approval path to the review's
 		// rejection task: a switch. SecondTierApproved into Set PR APPROVED is also
 		// labelled, although that task can be read as an implicit merge of both value
 		// branches. No gateway feeds another gateway directly, so there is no stack.
-		"poc-patterns/xor-and-stack":      {"switch", ""},
-		"poc-patterns-tau/redo-pr-submit": {"redo", "redo_client_retry"},
-		"poc-patterns-tau/switch":         {"switch", "switch_server_commit"},
+		// The switch guidance follows the rule book here too.
+		"poc-patterns/xor-and-stack":      {"switch", "switch_invisible_branch"},
+		"poc-patterns-tau/redo-pr-submit": {"redo", "redo_invisible_loop"},
+		"poc-patterns-tau/switch":         {"switch", "switch_invisible_branch"},
 		"poc-patterns-tau/skip-l2":        {"skip", "skip_invisible_bypass"},
 	}
 	var names []string
@@ -91,6 +93,64 @@ func TestPatternDetectionMatrix(t *testing.T) {
 		}
 	}
 	t.Log("\n| Pair | Changes | τ (kind/rule) | Detectors |\n|---|---:|---|---|\n" + strings.Join(table, "\n"))
+}
+
+// TestPatternDetectionOnAnotherRepository repeats the detection experiment on
+// the PLN Project Tracker process, whose τ variants use unusual mixed
+// English/Indonesian labels (experiments/tools/build_pln_tau_variants.py).
+// The rule book and the guidance it drives must follow the structure, not the
+// vocabulary of the first case study.
+func TestPatternDetectionOnAnotherRepository(t *testing.T) {
+	root := filepath.Join("..", "..", "experiments", "pln-project-tracker")
+	cases := []struct {
+		dir, tau, detectors string
+		line                func(*domain.ProcessContext) string
+		wants               []string
+	}{
+		// The named skip draws "Pertahankan progres tersimpan" as an activity.
+		{"daily-progress-skip", "", "", skipPlannerLine, nil},
+		{"tau-skip", "skip/R1", "skip_invisible_bypass", skipPlannerLine,
+			[]string{"'Content berubah?'", `"No diff, skip save"`, "'Simpan progres harian'", "system step 'Cek diff isi progres'"}},
+		{"tau-skip-drawn", "skip/R4/R1", "skip_invisible_bypass", skipPlannerLine,
+			[]string{"'Content berubah?'", "'Simpan progres harian'"}},
+		{"tau-redo", "redo/R2", "redo_invisible_loop", redoPlannerLine,
+			[]string{"'Boleh disimpan?'", "returns to 'Ubah progres harian'", "re-enters the user step", "version check in 'Periksa permintaan dan versi data'"}},
+		{"tau-switch", "switch/R3", "switch_invisible_branch", switchPlannerLine,
+			[]string{"'Overdue?'", "continues at 'Siapkan respons penolakan'", "'Kirim hasil perubahan'", "system step 'Cek target date'", "user interface needs no change"}},
+	}
+	for _, tc := range cases {
+		pc := fixturePairContext(t, filepath.Join(root, tc.dir))
+		var got []string
+		for _, tau := range InvisibleTaskRuleBook(pc.Before, pc.After) {
+			got = append(got, tau.Kind+"/"+tau.Rule)
+		}
+		if strings.Join(got, ",") != tc.tau {
+			t.Errorf("%s: τ = %v, want %q", tc.dir, got, tc.tau)
+		}
+		if d := strings.Join(ActivePatternDetectors(pc), ","); d != tc.detectors {
+			t.Errorf("%s: detectors = %q, want %q", tc.dir, d, tc.detectors)
+		}
+		line := tc.line(pc)
+		if len(tc.wants) == 0 && line != "" {
+			t.Errorf("%s: unexpected line %q", tc.dir, line)
+		}
+		for _, want := range tc.wants {
+			if !strings.Contains(line, want) {
+				t.Errorf("%s: line lacks %q: %s", tc.dir, want, line)
+			}
+		}
+	}
+}
+
+func TestNonFreeChoiceCandidateBecomesAReviewNote(t *testing.T) {
+	b := EvidenceBundle{Warnings: []domain.Warning{{Code: "INDEX_FALLBACK", Message: "x"}, {Code: "NFC_CANDIDATE", Message: "Decision 'B' follows the merge of 'A'."}}}
+	notes := warningReviewNotes(b)
+	if len(notes) != 1 || !strings.Contains(notes[0], "needs human review") || !strings.Contains(notes[0], "'B'") {
+		t.Fatalf("notes = %v", notes)
+	}
+	if !agentIncomplete(b) {
+		t.Fatal("an analysis note must keep the plan in review")
+	}
 }
 
 func orDash(s string) string {

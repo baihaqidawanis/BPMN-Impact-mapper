@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
@@ -145,7 +146,30 @@ func layer(relative, content string) string {
 	if strings.Contains(content, "http.Handle") || strings.Contains(content, "ServeHTTP") {
 		return "transport"
 	}
+	// A script whose path says nothing is placed by what it imports: the same
+	// extensions hold server code in Node repositories and UI code elsewhere.
+	if scriptFile(lower) {
+		switch {
+		case serverScriptCue.MatchString(content):
+			return "transport"
+		case uiScriptCue.MatchString(content):
+			return "frontend"
+		}
+	}
 	return "unknown"
+}
+
+var (
+	serverScriptCue = regexp.MustCompile(`(?m)(?:from\s+['"](?:next/server|express|fastify|koa|@hapi/hapi|@nestjs/[a-z-]+|hono|@prisma/client)['"]|require\(\s*['"](?:express|fastify|koa|@hapi/hapi|@prisma/client)['"]\s*\)|^\s*export\s+(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE)\s*\(|\bhttp\.createServer\s*\(|^\s*['"]use server['"])`)
+	uiScriptCue     = regexp.MustCompile(`(?m)(?:from\s+['"](?:react|react-dom|vue|svelte|@angular/core|solid-js|preact)(?:/[^'"]*)?['"]|^\s*['"]use client['"]|\bdocument\.(?:getElementById|querySelector)\s*\()`)
+)
+
+func scriptFile(lower string) bool {
+	switch path.Ext(lower) {
+	case ".ts", ".js", ".mjs", ".cjs", ".mts", ".cts":
+		return true
+	}
+	return false
 }
 
 func language(relative string) string {

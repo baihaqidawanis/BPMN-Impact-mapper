@@ -19,8 +19,8 @@ func TestBuildRunProvenanceRevisionDetectorsAndDirtyState(t *testing.T) {
 	if prov.RepositoryRevision != wantSHA || prov.ReviewMode != "ultra-light" || prov.PlanningProtocol == "" {
 		t.Fatalf("unexpected RunProvenance: %+v", prov)
 	}
-	if !reflect.DeepEqual(prov.ActiveDetectors, []string{"switch_server_commit"}) {
-		t.Fatalf("expected active_detectors=[switch_server_commit], got %+v", prov.ActiveDetectors)
+	if !reflect.DeepEqual(prov.ActiveDetectors, []string{"switch_invisible_branch"}) {
+		t.Fatalf("expected active_detectors=[switch_invisible_branch], got %+v", prov.ActiveDetectors)
 	}
 	// A HEAD fallback (e.g. `go run`) must never look like a clean build.
 	if prov.MapperDirty != MapperDirtyUnknown || prov.MapperBuildSource != MapperBuildHeadFallback {

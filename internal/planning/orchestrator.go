@@ -111,6 +111,7 @@ func (orchestrator Orchestrator) Run(ctx context.Context, report domain.Report) 
 			break
 		}
 	}
+	result.ReviewIssues = append(result.ReviewIssues, warningReviewNotes(bundle)...)
 	result.ReviewIssues = cleanStrings(result.ReviewIssues)
 	result.Status = StatusNeedsReview
 	if review.Approved && len(result.ReviewIssues) == 0 {

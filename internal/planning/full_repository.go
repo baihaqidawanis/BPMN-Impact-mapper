@@ -448,6 +448,7 @@ func (e FullRepositoryEngine) Run(ctx context.Context, id string, original Evide
 	}
 	s.Status = "COMPLETE"
 	s.Role = Reviewer
+	issues = append(issues, warningReviewNotes(s.Bundle)...)
 	s.Feedback = cleanStrings(issues)
 	s.FullReview.Phase = "finished"
 	s.FullReview.CurrentFile = ""

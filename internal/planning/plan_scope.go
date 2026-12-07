@@ -77,14 +77,8 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateCrossSubmoduleEntityMismatch(pc, candidate, p); err != nil {
 		return err
 	}
-	if err := validateClientRetryLoopScope(pc, candidate, p); err != nil {
-		return err
-	}
 	domainCalled := isDomainSourcePath(p.File, p.Layer) && candidateHasProductionCaller(tools, candidate)
-	if err := validateServerSwitchScopeWithCaller(pc, p, domainCalled); err != nil {
-		return err
-	}
-	if err := validateHTTPBoundarySwitchScope(pc, p); err != nil {
+	if err := validateSwitchScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
 	if err := validateCrossRequestNFCScopeWithCaller(pc, p, domainCalled); err != nil {

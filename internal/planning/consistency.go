@@ -172,16 +172,18 @@ func (e FullRepositoryEngine) reviewConsistencyPart(ctx context.Context, childID
 			break
 		}
 	}
-	if hasClientOnlyRetryLoop(s.Bundle.ProcessContext) {
-		instruction += clientRetryReviewerInstructionFor(s.Bundle.ProcessContext)
-	} else if hasServerOnlyCrossBranchSwitch(s.Bundle.ProcessContext) {
-		instruction += serverSwitchReviewerInstructionFor(s.Bundle.ProcessContext)
-	} else if hasHTTPBoundaryRejectionSwitch(s.Bundle.ProcessContext) {
-		instruction += httpBoundarySwitchReviewerInstructionFor(s.Bundle.ProcessContext)
-	} else if hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
-		instruction += crossRequestNFCReviewerInstructionFor(s.Bundle.ProcessContext)
-	} else if hasInvisibleSkip(s.Bundle.ProcessContext) {
-		instruction += skipReviewerInstruction(s.Bundle.ProcessContext)
+	if pc := s.Bundle.ProcessContext; hasCrossRequestStoredRouteNFC(pc) {
+		instruction += crossRequestNFCReviewerInstructionFor(pc)
+	} else {
+		if hasInvisibleRedo(pc) {
+			instruction += redoReviewerInstruction(pc)
+		}
+		if hasInvisibleSwitch(pc) {
+			instruction += switchReviewerInstruction(pc)
+		}
+		if hasInvisibleSkip(pc) {
+			instruction += skipReviewerInstruction(pc)
+		}
 	}
 	parts := []any{"consistency-v5-scoped-target-reviews", instruction, s.Binding, s.Bundle.ContextID, s.Draft, s.Decisions}
 	var contracts []ProposalContract

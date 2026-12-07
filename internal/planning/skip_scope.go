@@ -21,26 +21,9 @@ type skipContract struct {
 	Outcomes  []string // upper-case status tokens on the skip flow
 }
 
-// InvisibleTaskRuleBook finds the invisible prime tasks (τ) between two
-// process versions. The composition root installs the τ rule book of package
-// diff (rules R1 to R4); planning holds no diff logic of its own. While it is
-// nil no skip τ is reported.
-var InvisibleTaskRuleBook func(before, after *domain.Graph) []domain.InvisibleTask
-
-// invisibleSkips returns the skip τ the rule book finds between the two
-// versions. It is the only Skip detector: the pattern is recognised from the
-// graph, in any language the labels are written in.
+// invisibleSkips returns the skip τ (R1) the rule book finds.
 func invisibleSkips(pc *domain.ProcessContext) []domain.InvisibleTask {
-	if patternRulesDisabled(pc) || pc == nil || pc.Before == nil || pc.After == nil || InvisibleTaskRuleBook == nil {
-		return nil
-	}
-	var out []domain.InvisibleTask
-	for _, tau := range InvisibleTaskRuleBook(pc.Before, pc.After) {
-		if tau.Kind == domain.InvisibleSkip {
-			out = append(out, tau)
-		}
-	}
-	return out
+	return invisibleTasksOf(pc, domain.InvisibleSkip)
 }
 
 func hasInvisibleSkip(pc *domain.ProcessContext) bool {
@@ -78,43 +61,6 @@ func extractSkipContract(pc *domain.ProcessContext) skipContract {
 // the compact polish keeps the migration head facts it needs.
 func planMentionsMigration(p FilePlan) bool {
 	return forwardMigrationMention.MatchString(strings.Join(append(append([]string{}, p.ProposedChanges...), p.Steps...), "\n"))
-}
-
-func displayName(e domain.ElementContext) string {
-	if strings.TrimSpace(e.Name) != "" {
-		return strings.TrimSpace(e.Name)
-	}
-	return e.ID
-}
-
-func firstNonBlank(values ...string) string {
-	for _, v := range values {
-		if strings.TrimSpace(v) != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func quoteNames(names []string) string {
-	q := make([]string, 0, len(names))
-	for _, n := range names {
-		q = append(q, fmt.Sprintf("'%s'", n))
-	}
-	return strings.Join(q, ", ")
-}
-
-// stepOwner names the code that implements a BPMN activity, from its type only.
-func stepOwner(name, typ string) string {
-	switch typ {
-	case "serviceTask", "scriptTask", "businessRuleTask", "sendTask", "receiveTask":
-		return fmt.Sprintf("the backend code that performs the system step '%s'", name)
-	case "userTask", "manualTask":
-		return fmt.Sprintf("the code that completes the user step '%s' (and the server call that stores its result)", name)
-	case "callActivity", "subProcess":
-		return fmt.Sprintf("the code that completes the subprocess '%s'", name)
-	}
-	return fmt.Sprintf("the code that performs '%s'", name)
 }
 
 // skipPlannerLine states the skip route to the file planner before its first

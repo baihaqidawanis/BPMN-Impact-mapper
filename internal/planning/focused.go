@@ -479,6 +479,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 	}
 	issues = append(issues, implementationCoverageIssues(s.Bundle, s.Draft)...)
 	issues = append(issues, combinedPlanConflictIssues(s.Bundle, s.Draft)...)
+	issues = append(issues, warningReviewNotes(s.Bundle)...)
 	s.Status = "COMPLETE"
 	s.ProgressMessage = "Focused review finished."
 	s.Feedback = cleanStrings(issues)

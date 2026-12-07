@@ -86,11 +86,11 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 	if !hasCrossRequestStoredRouteNFC(nfcPC) {
 		t.Fatal("expected hasCrossRequestStoredRouteNFC=true on NFC graph")
 	}
-	if hasClientOnlyRetryLoop(nfcPC) {
-		t.Fatal("expected hasClientOnlyRetryLoop=false on NFC graph")
+	if hasInvisibleRedo(nfcPC) {
+		t.Fatal("expected hasInvisibleRedo=false on NFC graph")
 	}
-	if hasServerOnlyCrossBranchSwitch(nfcPC) {
-		t.Fatal("expected hasServerOnlyCrossBranchSwitch=false on NFC graph")
+	if hasInvisibleSwitch(nfcPC) {
+		t.Fatal("expected hasInvisibleSwitch=false on NFC graph")
 	}
 	// Existing Redo & Switch graphs MUST return false on NFC detector.
 	if hasCrossRequestStoredRouteNFC(fixtureClientRetryProcessContext()) {
@@ -109,8 +109,10 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 		wantNFC   bool
 	}{
 		{dir: "skip", wantRetry: false, wantSw: false, wantNFC: false},
-		{dir: "redo-pr-submit", wantRetry: true, wantSw: false, wantNFC: false},
-		{dir: "switch", wantRetry: false, wantSw: true, wantNFC: false},
+		// The named redo and switch draw their route as a task, so the τ rule
+		// book labels nothing there; their τ variants are in the matrix test.
+		{dir: "redo-pr-submit", wantRetry: false, wantSw: false, wantNFC: false},
+		{dir: "switch", wantRetry: false, wantSw: false, wantNFC: false},
 		{dir: "non-free-choice", wantRetry: false, wantSw: false, wantNFC: true},
 	}
 	for _, tc := range cases {
@@ -128,11 +130,11 @@ func TestCrossRequestNFCGuardrailsAndFourWayIsolation(t *testing.T) {
 			t.Fatalf("parse %s after: %v", tc.dir, err)
 		}
 		pc := &domain.ProcessContext{Before: beforeG, After: afterG}
-		if got := hasClientOnlyRetryLoop(pc); got != tc.wantRetry {
-			t.Errorf("%s: hasClientOnlyRetryLoop=%v want %v", tc.dir, got, tc.wantRetry)
+		if got := hasInvisibleRedo(pc); got != tc.wantRetry {
+			t.Errorf("%s: hasInvisibleRedo=%v want %v", tc.dir, got, tc.wantRetry)
 		}
-		if got := hasServerOnlyCrossBranchSwitch(pc); got != tc.wantSw {
-			t.Errorf("%s: hasServerOnlyCrossBranchSwitch=%v want %v", tc.dir, got, tc.wantSw)
+		if got := hasInvisibleSwitch(pc); got != tc.wantSw {
+			t.Errorf("%s: hasInvisibleSwitch=%v want %v", tc.dir, got, tc.wantSw)
 		}
 		if got := hasCrossRequestStoredRouteNFC(pc); got != tc.wantNFC {
 			t.Errorf("%s: hasCrossRequestStoredRouteNFC=%v want %v", tc.dir, got, tc.wantNFC)

@@ -504,7 +504,7 @@ func hasCrossRequestStoredRouteNFC(pc *domain.ProcessContext) bool {
 	if pc == nil || pc.Before == nil || pc.After == nil {
 		return false
 	}
-	if hasClientOnlyRetryLoop(pc) {
+	if hasInvisibleRedo(pc) {
 		return false
 	}
 	adj := map[string][]string{}
@@ -576,10 +576,7 @@ func validateCrossRequestNFCScopeWithCaller(pc *domain.ProcessContext, p FilePla
 		return nil
 	}
 	lowerFile := strings.ToLower(strings.ReplaceAll(p.File, "\\", "/"))
-	ext := path.Ext(lowerFile)
-	isFrontend := p.Layer == "frontend" || strings.HasPrefix(lowerFile, "frontend/") ||
-		ext == ".tsx" || ext == ".jsx" || ext == ".ts" || ext == ".vue" || ext == ".svelte"
-	if isFrontend {
+	if clientSideFile(p.File, p.Module, p.Layer) {
 		return fmt.Errorf("%w: %q proposes frontend edits in a cross-request stored-route authorization (NFC) change that reuses the existing review command; return NO_CHANGE (NO_ACTION) on frontend files and implement route persistence and authorization in the backend persistence store, configuration, forward SQL migration, and backend integration tests", ErrAgentPlanIncomplete, p.File)
 	}
 	if (p.Layer == "domain" || strings.Contains("/"+lowerFile, "/domain/")) && !domainHasProdCaller {

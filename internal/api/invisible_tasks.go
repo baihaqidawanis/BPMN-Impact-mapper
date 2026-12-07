@@ -44,5 +44,9 @@ func (handler Handler) invisibleTasks(writer http.ResponseWriter, request *http.
 	if tasks == nil {
 		tasks = []diff.DetectedInvisibleTask{}
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"policy": diff.InvisibleRuleVersion(), "tasks": tasks})
+	candidates := diff.NonFreeChoiceCandidates(before, after)
+	if candidates == nil {
+		candidates = []diff.NonFreeChoiceCandidate{}
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"policy": diff.InvisibleRuleVersion(), "tasks": tasks, "nfc_candidates": candidates})
 }

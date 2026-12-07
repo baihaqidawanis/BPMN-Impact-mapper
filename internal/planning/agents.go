@@ -878,15 +878,20 @@ func soleASTScopeOwner(evidence []EvidenceItem) string {
 // source is read; Fast gives it with the precollected source in the
 // Analyst's single turn. It is empty when no pattern detector fires.
 func patternAssessmentGuidance(pc *domain.ProcessContext) string {
-	switch {
-	case hasClientOnlyRetryLoop(pc):
-		return " Because this BPMN change adds a user-lane userTask retry loop with zero added or removed server serviceTasks, when inspected source shows the live frontend UI component that renders and submits this document's action (and currently lacks HTTP 409 conflict reload + manual retry), mark that frontend UI component RELEVANT — and mark backend .go, /domain/, _test.go, and unrelated creation-only smoke specs WEAK or REJECT."
-	case hasServerOnlyCrossBranchSwitch(pc):
-		return " Because this BPMN change is a server-lane cross-branch switch with zero changed userTasks, mark the live backend store/service transition owner (and its backend integration test file) RELEVANT — and mark frontend UI components (.tsx), frontend e2e specs (.spec.ts), and /domain/ entity or unit test files WEAK or REJECT."
-	case hasCrossRequestStoredRouteNFC(pc):
+	if hasCrossRequestStoredRouteNFC(pc) {
 		return " Because this BPMN change is a cross-request stored-route authorization (Non-Free-Choice) flow reusing the existing review command, mark the live backend persistence store owner (and its integration test + historical schema migration as read-only schema evidence) RELEVANT — and mark frontend UI files, /domain/ files, and unrelated sibling modules WEAK or REJECT."
-	case hasInvisibleSkip(pc):
-		return skipAssessmentGuidance(pc)
 	}
-	return ""
+	// Each invisible prime task kind the rule book finds adds its own
+	// graph-derived guidance; a change may hold more than one.
+	var out string
+	if hasInvisibleRedo(pc) {
+		out += redoAssessmentGuidance(pc)
+	}
+	if hasInvisibleSwitch(pc) {
+		out += switchAssessmentGuidance(pc)
+	}
+	if hasInvisibleSkip(pc) {
+		out += skipAssessmentGuidance(pc)
+	}
+	return out
 }

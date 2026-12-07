@@ -176,6 +176,9 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	}
 	warnings = append(warnings, retrievalWarnings...)
 	warnings = append(warnings, hierarchyWarnings...)
+	for _, candidate := range diff.NonFreeChoiceCandidates(oldGraph, newGraph) {
+		warnings = append(warnings, domain.Warning{Code: "NFC_CANDIDATE", Message: candidate.Message()})
+	}
 	for _, item := range []struct {
 		name  string
 		graph *domain.Graph

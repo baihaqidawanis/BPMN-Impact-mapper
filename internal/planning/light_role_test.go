@@ -39,6 +39,14 @@ func TestLightFileRoleMultiLanguage(t *testing.T) {
 		{file: "src/test/java/com/acme/OrderServiceTest.java", want: "test"},
 		{file: "Services/OrderService.cs", want: "backend"},
 		{file: "db/migrate/20260101_add_route.rb", want: "migration"},
+
+		// Node / Next.js: a script is placed by the index layer (path and
+		// imports), never by its extension alone.
+		{file: "app/api/daily-progress/route.ts", module: "app", layer: "application", want: "backend"},
+		{file: "lib/prisma.ts", module: "lib", layer: "transport", want: "backend"},
+		{file: "lib/format.ts", module: "lib", layer: "unknown", want: ""},
+		{file: "src/hooks/useOrders.ts", module: "src", layer: "frontend", want: "frontend"},
+		{file: "app/(dashboard)/projects/page.tsx", module: "app", layer: "application", want: "frontend"},
 	}
 	for _, tc := range cases {
 		if got := lightFileRole(tc.file, tc.module, tc.layer); got != tc.want {

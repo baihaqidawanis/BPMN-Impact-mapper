@@ -639,10 +639,10 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	if catalog, ok := e.Tools.(GoMemberCatalog); ok && testPlanTarget(cand) && catalog.GoMemberIndex().DirectCallTest(filepathSlash(cand.File)) {
 		feedback = append(feedback, directCallTestLine(cand.File))
 	}
-	if line := serverSwitchPlannerLine(s.Bundle.ProcessContext); line != "" {
+	if line := switchPlannerLine(s.Bundle.ProcessContext); line != "" {
 		feedback = append(feedback, line)
 	}
-	if line := clientRetryPlannerLine(s.Bundle.ProcessContext); line != "" {
+	if line := redoPlannerLine(s.Bundle.ProcessContext); line != "" {
 		feedback = append(feedback, line)
 	}
 	if line := skipPlannerLine(s.Bundle.ProcessContext); line != "" {

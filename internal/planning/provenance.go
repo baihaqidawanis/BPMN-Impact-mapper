@@ -64,14 +64,11 @@ func ActivePatternDetectors(pc *domain.ProcessContext) []string {
 	if hasInvisibleSkip(pc) {
 		out = append(out, "skip_invisible_bypass")
 	}
-	if hasClientOnlyRetryLoop(pc) {
-		out = append(out, "redo_client_retry")
+	if hasInvisibleRedo(pc) {
+		out = append(out, "redo_invisible_loop")
 	}
-	if hasServerOnlyCrossBranchSwitch(pc) {
-		out = append(out, "switch_server_commit")
-	}
-	if hasHTTPBoundaryRejectionSwitch(pc) {
-		out = append(out, "switch_http_boundary")
+	if hasInvisibleSwitch(pc) {
+		out = append(out, "switch_invisible_branch")
 	}
 	if hasCrossRequestStoredRouteNFC(pc) {
 		out = append(out, "nfc_stored_route")
