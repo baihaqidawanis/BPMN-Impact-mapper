@@ -407,6 +407,37 @@ func serverSwitchReviewerInstructionFor(pc *domain.ProcessContext) string {
 		altStatus, reasonClause, auditClause)
 }
 
+// serverSwitchPlannerLine states the switched-branch outcome to the file
+// planner before its first turn. validateServerSwitchRouting rejects a plan
+// that turns the switched branch into an error response; telling the planner
+// up front avoids learning the rule through rejected turns.
+func serverSwitchPlannerLine(pc *domain.ProcessContext) string {
+	if !hasServerOnlyCrossBranchSwitch(pc) {
+		return ""
+	}
+	c := extractSwitchContract(pc)
+	primaryAct := c.PrimaryAction
+	if primaryAct == "" {
+		primaryAct = "the primary branch action"
+	}
+	altStatus := c.AltStatus
+	if altStatus == "" {
+		altStatus = "the alternative status"
+	}
+	condLabel := c.ConditionLabel
+	if condLabel == "" {
+		condLabel = "the switch condition"
+	}
+	extra := ""
+	if c.HasAutoReason {
+		extra += ", records an automatic reason"
+	}
+	if c.HasAudit {
+		extra += ", writes the audit entry"
+	}
+	return fmt.Sprintf("SWITCH OUTCOME (from the BPMN change): when %q holds during '%s', the operation switches to %s: it writes status %s, increments the version once%s, commits, and returns success with the updated record. Never describe this branch as an error, a failed request or an HTTP 409 response, and never combine its committed outcome with an error. Only precondition failures (wrong status or version) and failures reading the data the condition needs abort without commit and return an error.", condLabel, primaryAct, altStatus, altStatus, extra)
+}
+
 // hasServerOnlyCrossBranchSwitch detects BPMN changes where zero userTasks
 // changed, at least one server serviceTask and diverging exclusiveGateway were
 // added, and a converging exclusiveGateway merges a flow from an added node

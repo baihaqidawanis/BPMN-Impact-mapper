@@ -639,6 +639,9 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	if catalog, ok := e.Tools.(GoMemberCatalog); ok && testPlanTarget(cand) && catalog.GoMemberIndex().DirectCallTest(filepathSlash(cand.File)) {
 		feedback = append(feedback, directCallTestLine(cand.File))
 	}
+	if line := serverSwitchPlannerLine(s.Bundle.ProcessContext); line != "" {
+		feedback = append(feedback, line)
+	}
 	var others []FilePlan
 	for _, p := range s.Draft {
 		if p.File != primary.File {
@@ -689,6 +692,12 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 		return nil, ctx.Err()
 	}
 	if !child.AwaitingCombinedReview {
+		if len(decisions) > 1 {
+			// A rejected file group is split into one plan per change by the
+			// caller; a group replan costs a full turn budget and has not
+			// recovered such groups in recorded runs.
+			return nil, nil
+		}
 		replanned, ok := e.replanRejectedBatch(ctx, childID, child, related)
 		s.Turns += replanned.Turns
 		if !ok {

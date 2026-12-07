@@ -581,3 +581,29 @@ func TestPatternRulesOffDisablesDetectorsAndGuards(t *testing.T) {
 		t.Fatal("provenance must record pattern_rules=off")
 	}
 }
+
+func TestServerSwitchPlannerLineStatesTheCommittedBranch(t *testing.T) {
+	pocDir := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns", "switch")
+	beforeBytes, errB := os.ReadFile(filepath.Join(pocDir, "before.bpmn"))
+	afterBytes, errA := os.ReadFile(filepath.Join(pocDir, "after.bpmn"))
+	if errB != nil || errA != nil {
+		t.Skip("switch fixture not present")
+	}
+	beforeG, err := bpmn.Parse(beforeBytes, bpmn.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterG, err := bpmn.Parse(afterBytes, bpmn.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := serverSwitchPlannerLine(&domain.ProcessContext{Before: beforeG, After: afterG})
+	for _, want := range []string{"SWITCH OUTCOME", "'approve'", "status REJECTED", "returns success", "HTTP 409"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("line lacks %q: %s", want, line)
+		}
+	}
+	if serverSwitchPlannerLine(nil) != "" || serverSwitchPlannerLine(&domain.ProcessContext{Before: beforeG, After: beforeG}) != "" {
+		t.Fatal("no switch must give no line")
+	}
+}
