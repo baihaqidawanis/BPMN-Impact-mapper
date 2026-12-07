@@ -209,6 +209,13 @@ export function AnalysisForm({
                   </button>
                   {edited && <p className={styles.fileReady} role="status">Ready: <code>{edited.name}</code></p>}
                 </div>
+                <RelatedLevelsField
+                  enabled={multiLevel}
+                  onEnabled={setMultiLevel}
+                  files={relatedFiles}
+                  onFiles={setRelatedFiles}
+                  changed={edited ?? baseline}
+                />
               </div>
             </fieldset>
           </div>
@@ -260,49 +267,6 @@ export function AnalysisForm({
                       <input name="top_k" type="number" min="1" max="100" defaultValue="10" />
                     </label>
                   </div>
-                  <label className={styles.checkField}>
-                    <input name="multi_level" type="checkbox" value="true" checked={multiLevel} onChange={event => setMultiLevel(event.target.checked)} />
-                    <span>
-                      <b>Multi-level BPMN</b>
-                      <small>Link this diagram to its other levels (L0 → L1 → L2 → L3) through call activities.</small>
-                    </span>
-                  </label>
-                  {multiLevel && (
-                    <div className={styles.relatedLevels}>
-                      <label className={styles.uploadButton}>
-                        Add related levels
-                        <input
-                          type="file"
-                          accept=".bpmn,application/xml,text/xml"
-                          multiple
-                          aria-label="Related level BPMN files"
-                          onChange={event => {
-                            const picked = Array.from(event.target.files ?? []);
-                            setRelatedFiles(current => {
-                              const byName = new Map(current.map(file => [file.name, file]));
-                              for (const file of picked) byName.set(file.name, file);
-                              return Array.from(byName.values()).slice(0, 16);
-                            });
-                            event.target.value = "";
-                          }}
-                        />
-                      </label>
-                      <small>
-                        Upload the subprocess levels this diagram calls (for example every L3 called by an L2) or its parent levels.
-                        Uploaded models take precedence; missing ones are looked up in the repository.
-                      </small>
-                      {relatedFiles.length > 0 && (
-                        <ul className={styles.relatedList} aria-label="Related levels">
-                          {relatedFiles.map(file => (
-                            <li key={file.name}>
-                              <code>{file.name}</code>
-                              <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setRelatedFiles(current => current.filter(item => item.name !== file.name))}>×</button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
                   {researchMode && (
                     <label className={styles.checkField}>
                       <input name="compare_methods" type="checkbox" checked={compareMethods} onChange={event => setCompareMethods(event.target.checked)} />
@@ -328,6 +292,157 @@ export function AnalysisForm({
         </div>
       </form>
     </aside>
+  );
+}
+
+const MAX_RELATED_LEVELS = 16;
+
+interface ProcessSummary {
+  id: string;
+  name: string;
+  calls: string[];
+}
+
+interface LevelInfo {
+  name: string;
+  level: string;
+  link: "child" | "parent" | "none" | "unreadable";
+}
+
+/** Reads the first process of a BPMN file: its id, name and called elements. Failures return null. */
+async function summarizeBpmn(file: File): Promise<ProcessSummary | null> {
+  try {
+    const doc = new DOMParser().parseFromString(await file.text(), "application/xml");
+    if (doc.getElementsByTagName("parsererror").length > 0) return null;
+    const process = doc.getElementsByTagNameNS("*", "process")[0];
+    if (!process) return null;
+    const calls = Array.from(doc.getElementsByTagNameNS("*", "callActivity"))
+      .map(node => (node.getAttribute("calledElement") ?? "").split(":").pop() ?? "")
+      .filter(Boolean);
+    return { id: process.getAttribute("id") ?? "", name: process.getAttribute("name") ?? "", calls };
+  } catch {
+    return null;
+  }
+}
+
+function levelTag(...texts: string[]): string {
+  for (const text of texts) {
+    const match = /(?:^|[^a-z0-9])l\s?([0-9])(?![0-9])|level[\s_-]?([0-9])/i.exec(text);
+    if (match) return `L${match[1] ?? match[2]}`;
+  }
+  return "Level ?";
+}
+
+const LINK_LABEL: Record<LevelInfo["link"], string> = {
+  child: "Called by the changed diagram",
+  parent: "Calls the changed diagram",
+  none: "No direct call link",
+  unreadable: "Could not read process",
+};
+
+function RelatedLevelsField({
+  enabled,
+  onEnabled,
+  files,
+  onFiles,
+  changed,
+}: {
+  enabled: boolean;
+  onEnabled: (value: boolean) => void;
+  files: File[];
+  onFiles: (update: (current: File[]) => File[]) => void;
+  changed: File | null;
+}) {
+  const [info, setInfo] = useState<Record<string, LevelInfo>>({});
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const main = changed ? await summarizeBpmn(changed) : null;
+      const next: Record<string, LevelInfo> = {};
+      for (const file of files) {
+        const summary = await summarizeBpmn(file);
+        if (!summary) {
+          next[file.name] = { name: file.name, level: levelTag(file.name), link: "unreadable" };
+          continue;
+        }
+        let link: LevelInfo["link"] = "none";
+        if (main && summary.id && main.calls.includes(summary.id)) link = "child";
+        else if (main && main.id && summary.calls.includes(main.id)) link = "parent";
+        next[file.name] = { name: summary.name || summary.id || file.name, level: levelTag(summary.name, file.name, summary.id), link };
+      }
+      if (active) setInfo(next);
+    })();
+    return () => { active = false; };
+  }, [files, changed]);
+
+  function addFiles(picked: File[]) {
+    const bpmn = picked.filter(file => /\.(bpmn|xml)$/i.test(file.name));
+    if (bpmn.length === 0) return;
+    onEnabled(true);
+    onFiles(current => {
+      const byName = new Map(current.map(file => [file.name, file]));
+      for (const file of bpmn) byName.set(file.name, file);
+      return Array.from(byName.values()).slice(0, MAX_RELATED_LEVELS);
+    });
+  }
+
+  return (
+    <div className={styles.relatedLevels}>
+      <label className={styles.checkField}>
+        <input name="multi_level" type="checkbox" value="true" checked={enabled} onChange={event => onEnabled(event.target.checked)} />
+        <span>
+          <b>Multi-level BPMN</b>
+          <small>Other levels (L0 → L1 → L2 → L3) linked through call activities. They are context only: only Before and After are compared.</small>
+        </span>
+      </label>
+      {enabled && (
+        <>
+          <label
+            className={styles.relatedDrop}
+            data-dragging={dragging}
+            onDragOver={event => { event.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              addFiles(Array.from(event.dataTransfer.files));
+            }}
+          >
+            <span><b>Add other levels</b> or drop BPMN files here</span>
+            <small>{files.length}/{MAX_RELATED_LEVELS} · uploaded levels take precedence; missing ones are looked up in the repository</small>
+            <input
+              type="file"
+              accept=".bpmn,.xml,application/xml,text/xml"
+              multiple
+              aria-label="Related level BPMN files"
+              onChange={event => {
+                addFiles(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }}
+            />
+          </label>
+          {files.length > 0 && (
+            <ul className={styles.relatedList} aria-label="Related levels">
+              {files.map(file => {
+                const item = info[file.name];
+                return (
+                  <li key={file.name} data-link={item?.link ?? "pending"}>
+                    <span className={styles.levelTag}>{item?.level ?? "…"}</span>
+                    <span className={styles.levelText}>
+                      <b>{item?.name ?? file.name}</b>
+                      <small><code>{file.name}</code> · {item ? LINK_LABEL[item.link] : "Reading…"}</small>
+                    </span>
+                    <button type="button" aria-label={`Remove ${file.name}`} onClick={() => onFiles(current => current.filter(entry => entry.name !== file.name))}>×</button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

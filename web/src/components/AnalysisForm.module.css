@@ -677,8 +677,72 @@
 
 .relatedLevels {
   display: grid;
-  gap: 6px;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.relatedDrop {
+  position: relative;
+  display: grid;
+  gap: 2px;
   margin-left: 22px;
+  padding: 10px 12px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.relatedDrop:hover,
+.relatedDrop[data-dragging="true"] {
+  border-color: var(--blue);
+  background: var(--sidebar-bg);
+}
+
+.relatedDrop:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.relatedDrop b {
+  color: var(--blue);
+  font-weight: 550;
+}
+
+.relatedDrop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.levelTag {
+  flex-shrink: 0;
+  min-width: 34px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.levelText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.levelText b {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
 
 .relatedLevels small {
@@ -689,8 +753,8 @@
 
 .relatedList {
   display: grid;
-  gap: 4px;
-  margin: 0;
+  gap: 6px;
+  margin: 0 0 0 22px;
   padding: 0;
   list-style: none;
 }
@@ -700,7 +764,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   font-size: 12px;
+}
+
+.relatedList li[data-link="child"],
+.relatedList li[data-link="parent"] {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
 }
 
 .relatedList code {
