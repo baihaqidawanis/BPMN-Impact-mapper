@@ -4,6 +4,14 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 7 Desember 2026 (malam, 5) · Claude · Kampanye E3 dijeda di 8/58, buku TA diperbarui untuk v3
+
+- **Kampanye dijeda** sekitar 23:50 karena Haqi pulang dari lab. 8 run tercatat di `experiments/eval-v3/runs.csv`: blok seed 42 lengkap (empat kasus pola, mode on lalu off), semuanya `NEEDS_REVIEW`. Run 9 (skip, on, seed 43) diputus di tengah dan tidak tercatat, jadi akan diulang. `eval-v3-server.exe` sudah dihentikan. `mapper-server.exe` tidak disentuh dan memang tidak sedang berjalan saat dicek. Log server per mode+seed ada di `.data/eval-v3-logs/`, log kampanye di `.data/eval-v3-logs-campaign.txt`.
+- **Lanjutkan:** buka tunnel SSH ke lab, lalu `python -B -u experiments/tools/eval_v3.py campaign >> .data/eval-v3-logs-campaign.txt 2>&1`. Run yang sudah tercatat dilewati otomatis. Sekitar 5 menit per run, jadi sisa 50 run kira-kira 4 jam.
+- **Audit sementara (bahan v4, bukan kesimpulan):** NFC mengusulkan file sibling entity, modul otorisasi bersama, dan tes handler HTTP; file `/domain/` tanpa pemanggil produksi ikut diusulkan; prasyarat CHECK `NO_ADJUSTMENT` hanya muncul di catatan review, bukan sebagai langkah migrasi; ada entri ganda per file. Jangan ubah kode selama E3. Perbaikan masuk tag v4 setelah E3 dan diuji pada held-out baru dan PLN.
+- **Buku TA** (`C:\Buku-TA-Haqi`, **belum commit**, menunggu izin Haqi). Bab III: subbab "Detektor pola dan kebijakan aturan" (`tab-detektor`, `ks-nfc`) dan "Rancangan eksperimen pada build beku" (`tab-eksperimen`, `tab-run-e3`); provenance ditambah `pattern_rules`/`strategy`. Bab IV: `tab-deteksi` diganti E1/E2 (`tab-e1`); subbab E3 (`tab-hasil-e3`, `tab-uji-e3`) masih "menunggu run". Bab V: kesimpulan E1/E2, kesimpulan E3 menunggu, saran perbaikan setelah E3 dan cakupan pola. Kompilasi Typst lolos (125 halaman). Cadangan versi lama di `.data/buku-ta-before-v3-*`.
+- **Commit Mapper:** `a1f9869` (path plan, urutan run, kegagalan infrastruktur di `eval_v3.py`, catatan working tree Simple-ERP di dokumen freeze).
+
 ### 7 Desember 2026 (malam, 4) · Claude · Desain evaluasi B: E1–E3, 58 run, kampanye otomatis
 
 Keputusan Haqi: evaluasi versi B ("yang maksimal"). Kode sistem tidak berubah; binary tetap build dari tag `freeze-eval-v3` (`222c91f`). Commit sesudah tag hanya dokumen, tes, dan alat evaluasi.
