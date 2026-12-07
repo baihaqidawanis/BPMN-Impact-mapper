@@ -262,21 +262,22 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 				feedback = append(feedback, fmt.Sprintf("POST-BATCH DETERMINISTIC POLISH RETRY (previous draft was rejected because it still violated the checks below — DO NOT copy the old wording verbatim): keep action=%s on %s, and explicitly rewrite EVERY sentence in summary, current_behavior, design_rationale, proposed_changes, steps, and acceptance_checks that violates the issues below:", bestPlan.Action, bestPlan.File))
 			}
 			feedback = append(feedback, bestIssues...)
-			runPolish := func(polishInput EvidenceBundle, suffix string) (AgentSession, error) {
+			runPolish := func(polishInput EvidenceBundle, suffix string, fb []string, related []ProposalContract) (AgentSession, error) {
 				childID := "polish-" + agentDigest([]any{id, idx, attempt, suffix, polishInput.ContextID, bestIssues, bestHits})[:44]
 				return (AgentEngine{
 					Model:            e.Model,
 					Tools:            e.Tools,
 					Store:            e.Store,
 					InitialDecisions: []CandidateDecision{*matchedDec},
-					InitialFeedback:  feedback,
+					InitialFeedback:  fb,
 					InitialDraft:     []FilePlan{bestPlan},
-					RelatedProposals: headContracts,
+					RelatedProposals: related,
 					DeferReview:      true,
 					Budget:           AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
 				}).Run(ctx, childID, polishInput)
 			}
-			child, err := runPolish(input, "full")
+			usedInput, usedRelated := input, headContracts
+			child, err := runPolish(input, "full", feedback, headContracts)
 			s.Turns += child.Turns
 			if (err != nil || !child.AwaitingCombinedReview || len(child.Draft) != 1) && input.ProcessContext != nil {
 				// On larger BPMN graphs (e.g. Switch / NFC), the full before/after
@@ -292,18 +293,8 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 				if !hasEveryZeroDifference(s.Bundle.ProcessContext, singleChange) && !hasCrossRequestStoredRouteNFC(s.Bundle.ProcessContext) {
 					headContractsCompact = nil
 				}
-				childID := "polish-" + agentDigest([]any{id, idx, attempt, "compact", compactInput.ContextID, bestIssues, bestHits})[:44]
-				child, err = (AgentEngine{
-					Model:            e.Model,
-					Tools:            e.Tools,
-					Store:            e.Store,
-					InitialDecisions: []CandidateDecision{*matchedDec},
-					InitialFeedback:  feedback,
-					InitialDraft:     []FilePlan{bestPlan},
-					RelatedProposals: headContractsCompact,
-					DeferReview:      true,
-					Budget:           AgentBudget{MaxTurns: 3, MaxTools: 0, MaxRevisions: 0, MaxDiscoveries: 0},
-				}).Run(ctx, childID, compactInput)
+				usedInput, usedRelated = compactInput, headContractsCompact
+				child, err = runPolish(compactInput, "compact", feedback, headContractsCompact)
 				s.Turns += child.Turns
 			}
 			if err != nil || !child.AwaitingCombinedReview || len(child.Draft) != 1 {
@@ -313,6 +304,22 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 				break
 			}
 			polished := child.Draft[0]
+			if polished.File == p.File && polished.Action != p.Action {
+				// The polish turned the plan into another action (typically
+				// NO_ACTION with empty steps while its summary still calls for a
+				// change), which escapes every MODIFY check. Give it one more
+				// turn that holds the action and keeps the checks it wrote.
+				retry := keepActionPolishFeedback(p, polished, feedback)
+				again, againErr := runPolish(usedInput, "keep-action", retry, usedRelated)
+				s.Turns += again.Turns
+				if againErr != nil || !again.AwaitingCombinedReview || len(again.Draft) != 1 {
+					break
+				}
+				if _, err := again.ChangePlan(); err != nil {
+					break
+				}
+				polished = again.Draft[0]
+			}
 			if polished.File != p.File || polished.Action != p.Action {
 				break
 			}
@@ -335,6 +342,25 @@ func (e FocusedEngine) polishDeterministicPlanIssues(ctx context.Context, id str
 			s.Revisions++
 		}
 	}
+}
+
+// keepActionPolishFeedback builds the feedback for the single extra polish turn
+// that follows a polish which changed the plan's action. It repeats the action
+// to keep, carries the acceptance checks the discarded output wrote (they are
+// the model's own text, often the part that fixed the issues), and then the
+// original polish issues.
+func keepActionPolishFeedback(p, discarded FilePlan, feedback []string) []string {
+	out := []string{fmt.Sprintf("POST-BATCH DETERMINISTIC POLISH ACTION RETRY: your previous polish returned action=%s for %s and was discarded. The draft still needs action=%s: return exactly one plan for %s with action=%s and non-empty proposed_changes, steps and acceptance_checks, fixing the issues below. Changing the action again discards the polish.", discarded.Action, p.File, p.Action, p.File, p.Action)}
+	if checks := cleanStrings(discarded.AcceptanceChecks); len(checks) > 0 {
+		if len(checks) > 10 {
+			checks = checks[:10]
+		}
+		out = append(out, "Acceptance checks from your discarded output; keep the ones that fit the plan and make proposed_changes and steps implement them: "+strings.Join(checks, " | "))
+	}
+	if len(feedback) > 1 {
+		out = append(out, feedback[1:]...)
+	}
+	return out
 }
 
 // replanRejectedBatch gives a batch that ended without a valid plan, because a

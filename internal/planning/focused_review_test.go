@@ -264,6 +264,36 @@ func TestPostBatchPolishFixesLedgerTableAndFallsBackSafely(t *testing.T) {
 	if calls != 1 || sEcho.Revisions != 0 || sEcho.Draft[0].ProposedChanges[0] != unpolished.ProposedChanges[0] {
 		t.Fatalf("expected one polish call and the original draft kept, got calls=%d revisions=%d draft=%+v", calls, sEcho.Revisions, sEcho.Draft[0])
 	}
+
+	// 4. Action flip, then recovery: a polish that returns NO_ACTION gets one
+	// more turn that names the action to keep and carries its acceptance
+	// checks; a valid MODIFY reply there replaces the draft.
+	flipCalls := 0
+	flipThenFix := scriptedAgent{func(turn AgentTurn) (AgentReply, error) {
+		flipCalls++
+		if flipCalls == 1 {
+			flipped := unpolished
+			flipped.Action = domain.ActionNoAction
+			flipped.ProposedChanges, flipped.Steps = nil, nil
+			flipped.AcceptanceChecks = []string{"Opposing +2/-2 lines stay SUBMITTED."}
+			return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{flipped}}}, nil
+		}
+		joinedFB := strings.Join(turn.Feedback, "\n")
+		if !strings.Contains(joinedFB, "ACTION RETRY") || !strings.Contains(joinedFB, "action=MODIFY") || !strings.Contains(joinedFB, "Opposing +2/-2 lines stay SUBMITTED.") || !strings.Contains(joinedFB, "inventory_adjustment_lines") {
+			t.Fatalf("keep-action retry feedback incomplete: %s", joinedFB)
+		}
+		fixed := unpolished
+		fixed.CurrentBehavior = "TransitionAdjustment validates DRAFT status and version, then unconditionally sets status to SUBMITTED."
+		fixed.ProposedChanges = []string{"Query inventory_adjustment_lines to compare counted_quantity against snapshot_quantity per line, setting status = 'NO_ADJUSTMENT' when all deltas are zero."}
+		fixed.Steps = []string{"Create forward migration 000013_inventory_adjustment_status.up.sql altering inventory_adjustments status CHECK constraint to allow NO_ADJUSTMENT, with 000013_inventory_adjustment_status.down.sql blocking or remapping existing NO_ADJUSTMENT rows before restoring the prior CHECK constraint."}
+		return AgentReply{Plan: &LayerPlanningResponse{Plans: []FilePlan{fixed}}}, nil
+	}}
+	sFlip := AgentSession{Bundle: bundle, Decisions: []CandidateDecision{dec}, Draft: []FilePlan{unpolished}}
+	eFlip := FocusedEngine{UltraLight: true, Model: flipThenFix, Tools: tools, Store: memorySessions{}}
+	eFlip.polishDeterministicPlanIssues(context.Background(), "polish-flip", &sFlip)
+	if flipCalls != 2 || sFlip.Revisions != 1 || sFlip.Draft[0].Action != domain.ActionModify || !strings.Contains(sFlip.Draft[0].ProposedChanges[0], "inventory_adjustment_lines") {
+		t.Fatalf("expected the keep-action retry to replace the draft, got calls=%d revisions=%d draft=%+v", flipCalls, sFlip.Revisions, sFlip.Draft[0])
+	}
 }
 
 func TestCollectMarkdownPrerequisitesDeduplicatesAndStripsNonSQLPrefix(t *testing.T) {

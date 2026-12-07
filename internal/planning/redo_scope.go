@@ -282,6 +282,32 @@ func clientRetryReviewerInstructionFor(pc *domain.ProcessContext) string {
 		retryAct, preStatus)
 }
 
+// clientRetryPlannerLine states the retry-loop outcome to the file planner
+// before its first turn. The reviewer and the post-batch polish check the same
+// contract (clientRetryReviewerInstructionFor, clientRetryLoopPolishIssues);
+// telling the planner up front keeps the reload, version and stop rules from
+// being learned only through rejected turns or a discarded polish.
+func clientRetryPlannerLine(pc *domain.ProcessContext) string {
+	if !hasClientOnlyRetryLoop(pc) {
+		return ""
+	}
+	c := extractRedoContract(pc)
+	preStatus := c.PreStatus
+	if preStatus == "" {
+		preStatus = "the pre-transition status"
+	}
+	retryAct := c.RetryAction
+	if retryAct == "" {
+		retryAct = "the retried action"
+	}
+	if c.HasVersionRetry {
+		return fmt.Sprintf("REDO OUTCOME (from the BPMN change): the loop is a client-side recovery that reuses the existing backend unchanged. Always send '%s' with the version the client loaded; only the server's HTTP 409 marks the record stale. Scope the recovery to the '%s' action only. On that 409 the UI keeps the existing failure notice, reloads the same record by its ID through the collection/read endpoint this component already calls, and enables a manual '%s' again only when the reloaded record is still %s with a version strictly greater than the version that was sent; the manual retry sends the same record ID with the refreshed version. If the reload fails, the record is missing, its status is no longer %s, or its version is unchanged, recovery stops with an error and offers no retry. HTTP 403 never reloads or offers a retry, nothing is resubmitted automatically, and a normal first '%s' behaves as before. Plan this as a change (MODIFY) of the client component; backend files stay NO_ACTION.",
+			retryAct, retryAct, retryAct, preStatus, preStatus, retryAct)
+	}
+	return fmt.Sprintf("REDO OUTCOME (from the BPMN change): the loop is a client-side correction that reuses the existing backend unchanged. Scope the recovery to the '%s' action only. On HTTP 409 during '%s' the UI reloads the same parent/source record by its ID through the read/detail endpoint this component already calls, checks that it is still %s with valid correctable options, shows them, and waits for a manual '%s' (never an automatic POST). Recovery stops on HTTP 403, a reload failure, an ineligible status or no valid correction, and ignores a reload result when the user switched to another record while it was in flight. A normal first '%s' behaves as before. Plan this as a change (MODIFY) of the client component; backend files stay NO_ACTION.",
+		retryAct, retryAct, preStatus, retryAct, retryAct)
+}
+
 // hasClientOnlyRetryLoop detects BPMN changes that introduce a client-side
 // reload/correction retry cycle back to an existing userTask without adding
 // server state-mutation serviceTasks or sendTasks:

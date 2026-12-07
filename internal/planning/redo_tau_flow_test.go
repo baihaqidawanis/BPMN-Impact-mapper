@@ -48,6 +48,53 @@ func TestClientRetryLoopDetectsInvisibleRedoFlow(t *testing.T) {
 	}
 }
 
+// The file planner gets the retry-loop outcome on its first turn, derived from
+// the BPMN change; other patterns and an unchanged process give no line.
+func TestClientRetryPlannerLineForInvisibleRedo(t *testing.T) {
+	line := clientRetryPlannerLine(tauProcessContext(t, "redo-pr-submit"))
+	for _, want := range []string{"REDO OUTCOME", "'submit'", "HTTP 409", "same record by its ID", "still DRAFT", "strictly greater", "HTTP 403", "reload fails", "MODIFY"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("line lacks %q: %s", want, line)
+		}
+	}
+	if matchUnnegated(autoResubmitCue, line) {
+		t.Fatalf("line reads as automatic resubmission: %s", line)
+	}
+	for _, dir := range []string{"switch", "skip-l2"} {
+		if got := clientRetryPlannerLine(tauProcessContext(t, dir)); got != "" {
+			t.Fatalf("%s: unexpected redo line %q", dir, got)
+		}
+	}
+	if clientRetryPlannerLine(nil) != "" {
+		t.Fatal("nil context must give no line")
+	}
+	for _, dir := range []string{"non-free-choice", "non-free-choice-l2", "skip", "switch", "switch-ap-payment-holdout", "xor-and-stack"} {
+		if got := clientRetryPlannerLine(namedPatternContext(t, dir)); got != "" {
+			t.Fatalf("%s: unexpected redo line %q", dir, got)
+		}
+	}
+	if got := clientRetryPlannerLine(namedPatternContext(t, "redo-gr-create-holdout")); !strings.Contains(got, "REDO OUTCOME") {
+		t.Fatalf("held-out redo gives no line: %q", got)
+	}
+}
+
+func namedPatternContext(t *testing.T, dir string) *domain.ProcessContext {
+	t.Helper()
+	root := filepath.Join("..", "..", "experiments", "simple-erp", "poc-patterns", dir)
+	read := func(name string) *domain.Graph {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Skipf("pattern fixture unavailable: %v", err)
+		}
+		graph, err := bpmn.Parse(data, bpmn.Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return graph
+	}
+	return &domain.ProcessContext{Before: read("before.bpmn"), After: read("after.bpmn")}
+}
+
 // Switch and skip invisible tasks target gateways, not a userTask, so the
 // redo detector stays silent on them.
 func TestClientRetryLoopIgnoresOtherInvisibleTasks(t *testing.T) {
