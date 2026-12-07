@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "MODIFY_SEQUENCE_FLOW",
+      "element_id": "FLOW-CUTI-L3-SETUJUI-13",
+      "expected": [
+        {
+          "file": "backend/internal/leave/application/service.go",
+          "symbol": "Service.Review",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/internal/leave/application/service_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

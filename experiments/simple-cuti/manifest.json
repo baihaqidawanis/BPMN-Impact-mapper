@@ -1,0 +1,47 @@
+{
+ "version": "1",
+ "case_study": "C:/simple-cuti/Simple-Cuti",
+ "tree_sha256": "dbf59621101661253af83824726d6144d6427b24aa010e3ecf51c00f2a154740",
+ "cases": [
+  {
+   "case": "skip-approve-repeat",
+   "source": "docs/bpmn/pengajuan-cuti/level-3/l3-setujui-permintaan-cuti.bpmn",
+   "pattern": "skip",
+   "before_sha256": "71add66a24127c3b4da4d74daaef6d12de45e1d9ed80a3a925669e931097e21e",
+   "after_sha256": "88db93ba847b70fd90a105c97ba8c43b2a288f8c1ff008c8f8b2e4a6cf5b2786",
+   "reference_sha256": "7a5887546163e9da802de7fa6346bf9332ea33d3559928377720580f7b3cd8ce"
+  },
+  {
+   "case": "redo-overlap",
+   "source": "docs/bpmn/pengajuan-cuti/level-3/l3-ajukan-permintaan-cuti.bpmn",
+   "pattern": "redo",
+   "before_sha256": "c445d535af8fb8e5017053db019cdd9a631f4cfedeed44e550685fae329b1a7c",
+   "after_sha256": "1b544c0e72fa29563efcd85f1e2759b342f37b043fdfa644400343705f715dd9",
+   "reference_sha256": "20810c625e20481eee3cc016cdd2c2810b94d22034ec4fc0bdc07b1320e15a84"
+  },
+  {
+   "case": "switch-late-start",
+   "source": "docs/bpmn/pengajuan-cuti/level-2/l2-permintaan-cuti.bpmn",
+   "pattern": "switch",
+   "before_sha256": "8287645f515925f2eaeb36d78d1334945e7b1575ddec868d348c0c6946789339",
+   "after_sha256": "42c42eac44c88c7faa52403b849df72cb0ef901ade3c8add635927693df42848",
+   "reference_sha256": "4b2b92bdf3271e5f4a6a7db58e8e1b77f9cadecd74790701948d151e299905b3"
+  },
+  {
+   "case": "add-task-workdays",
+   "source": "docs/bpmn/pengajuan-cuti/level-3/l3-ajukan-permintaan-cuti.bpmn",
+   "pattern": null,
+   "before_sha256": "c445d535af8fb8e5017053db019cdd9a631f4cfedeed44e550685fae329b1a7c",
+   "after_sha256": "3e036beb4220b800a43ac6890c972152c6d4fd27edec7f3b660581ecea27f492",
+   "reference_sha256": "00ee5c34a6c13edd4c393709d11346b5f422887820b0a1d8cb2f4f572d15659d"
+  },
+  {
+   "case": "unchanged-control",
+   "source": "docs/bpmn/pengajuan-cuti/level-3/l3-ajukan-permintaan-cuti.bpmn",
+   "pattern": null,
+   "before_sha256": "c445d535af8fb8e5017053db019cdd9a631f4cfedeed44e550685fae329b1a7c",
+   "after_sha256": "c445d535af8fb8e5017053db019cdd9a631f4cfedeed44e550685fae329b1a7c",
+   "reference_sha256": "97a20d1f3a22345e46d2a28ccef280e133565a5369169a922822615a373dcb24"
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "L3S-WORKDAYS",
+      "expected": [
+        {
+          "file": "backend/internal/leave/domain/leave_request.go",
+          "symbol": "NewRequest",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/internal/leave/adapter/http/handler.go",
+          "symbol": "failures",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/internal/leave/domain/leave_request_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

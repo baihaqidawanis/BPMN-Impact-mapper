@@ -62,7 +62,13 @@ type bpmnPair struct {
 	dir           string
 }
 
-func experimentPairs(t *testing.T) []bpmnPair {
+// heldOutRoot holds the cross-repository held-out pairs (Simple-Cuti). They
+// were annotated before any detector or Mapper run on that repository and are
+// scored on their own by TestDetectionHeldOutSimpleCuti, outside E1.
+const heldOutRoot = "simple-cuti"
+
+// experimentPairs lists the E1 pairs, or with heldOut the held-out pairs.
+func experimentPairs(t *testing.T, heldOut bool) []bpmnPair {
 	t.Helper()
 	root := filepath.Join("..", "..", "experiments")
 	var pairs []bpmnPair
@@ -88,6 +94,9 @@ func experimentPairs(t *testing.T) []bpmnPair {
 		if strings.HasPrefix(rel, "history/") || supersededPairs[rel] {
 			return nil // superseded copies of current fixtures
 		}
+		if strings.HasPrefix(rel, heldOutRoot+"/") != heldOut {
+			return nil
+		}
 		pairs = append(pairs, bpmnPair{name: rel, before: bg, after: ag, dir: p})
 		return nil
 	})
@@ -104,7 +113,27 @@ func experimentPairs(t *testing.T) []bpmnPair {
 // against the change cases of every reference.json. Run with -v for the
 // tables that go into the book.
 func TestDetectionScores(t *testing.T) {
-	pairs := experimentPairs(t)
+	// The only accepted miss is the documented NFC L2 limitation.
+	scoreDetection(t, experimentPairs(t, false), expectedPatterns, map[string]bool{"FN nfc on simple-erp/poc-patterns/non-free-choice-l2": true})
+}
+
+// heldOutPatterns annotates the Simple-Cuti pairs from the theory of each
+// drawing (experiments/tools/build_simple_cuti_cases.py), fixed before the
+// detectors were run on them.
+var heldOutPatterns = map[string]string{
+	"simple-cuti/skip-approve-repeat": "skip",
+	"simple-cuti/redo-overlap":        "redo",
+	"simple-cuti/switch-late-start":   "switch",
+}
+
+// TestDetectionHeldOutSimpleCuti is the cross-repository held-out
+// counterpart of TestDetectionScores on a second Go + Next.js repository.
+func TestDetectionHeldOutSimpleCuti(t *testing.T) {
+	scoreDetection(t, experimentPairs(t, true), heldOutPatterns, nil)
+}
+
+func scoreDetection(t *testing.T, pairs []bpmnPair, expectedPatterns map[string]string, acceptedMisses map[string]bool) {
+	t.Helper()
 	for name := range expectedPatterns {
 		found := false
 		for _, p := range pairs {
@@ -158,9 +187,8 @@ func TestDetectionScores(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("| %s | %d | %d | %d | %.2f | %.2f | %.2f |", k, s.tp, s.fp, s.fn, pr, rc, f1))
 	}
 	t.Logf("pattern detection over %d pairs\n%s\nmisses: %v", len(pairs), strings.Join(rows, "\n"), misses)
-	// The only accepted miss is the documented NFC L2 limitation.
 	for _, m := range misses {
-		if m != "FN nfc on simple-erp/poc-patterns/non-free-choice-l2" {
+		if !acceptedMisses[m] {
 			t.Errorf("unexpected detection error: %s", m)
 		}
 	}

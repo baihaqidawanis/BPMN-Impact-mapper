@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "GW-LV-LATE",
+      "expected": [
+        {
+          "file": "backend/internal/leave/application/service.go",
+          "symbol": "Service.Review",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/internal/leave/application/service_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

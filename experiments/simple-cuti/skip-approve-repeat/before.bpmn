@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="DEF-CUTI-L3-SETUJUI" targetNamespace="https://simple-cuti.local/bpmn">
+  <bpmn:collaboration id="COLLAB-CUTI-L3-SETUJUI">
+    <bpmn:participant id="PART-CUTI-L3-SETUJUI" name="Setujui permintaan cuti" processRef="CUTI-L3-SETUJUI"/>
+  </bpmn:collaboration>
+  <bpmn:process id="CUTI-L3-SETUJUI" name="Setujui permintaan cuti" isExecutable="false">
+    <bpmn:laneSet id="LANESET-CUTI-L3-SETUJUI">
+      <bpmn:lane id="LANE-CUTI-L3-SETUJUI-ACTOR" name="Atasan">
+        <bpmn:flowNodeRef>CUTI-L3-SETUJUI-START</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L3A-SHOW</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CUTI-L3-SETUJUI-END</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="LANE-CUTI-L3-SETUJUI-SYSTEM" name="Sistem">
+        <bpmn:flowNodeRef>L3A-CHECK</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW-CUTI-L3-SETUJUI-CHECK</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L3A-SAVE</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L3A-LOG</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW-CUTI-L3-SETUJUI-MERGE</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L3A-NOT-ALLOWED</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>L3A-DECIDED</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="CUTI-L3-SETUJUI-START" name="Atasan memilih Setujui">
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="L3A-CHECK" name="Periksa peninjau dan status">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-01</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-02</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="GW-CUTI-L3-SETUJUI-CHECK" name="Boleh disetujui?" default="FLOW-CUTI-L3-SETUJUI-12">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-02</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-03</bpmn:outgoing>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-11</bpmn:outgoing>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="L3A-SAVE" name="Simpan status Disetujui">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-03</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-04</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="L3A-LOG" name="Catat riwayat keputusan">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-04</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-05</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="GW-CUTI-L3-SETUJUI-MERGE">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-05</bpmn:incoming>
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-21</bpmn:incoming>
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-22</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-06</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="L3A-SHOW" name="Lihat hasil keputusan">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-06</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="CUTI-L3-SETUJUI-END" name="Keputusan diproses">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-07</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="L3A-NOT-ALLOWED" name="Tolak: hanya atasan lain yang boleh memutuskan">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-11</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-21</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="L3A-DECIDED" name="Beri tahu bahwa permintaan sudah diputuskan">
+      <bpmn:incoming>FLOW-CUTI-L3-SETUJUI-12</bpmn:incoming>
+      <bpmn:outgoing>FLOW-CUTI-L3-SETUJUI-22</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-01" sourceRef="CUTI-L3-SETUJUI-START" targetRef="L3A-CHECK"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-02" sourceRef="L3A-CHECK" targetRef="GW-CUTI-L3-SETUJUI-CHECK"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-03" name="Ya" sourceRef="GW-CUTI-L3-SETUJUI-CHECK" targetRef="L3A-SAVE">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">peninjau atasan lain dan permintaan masih Menunggu</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-04" sourceRef="L3A-SAVE" targetRef="L3A-LOG"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-05" sourceRef="L3A-LOG" targetRef="GW-CUTI-L3-SETUJUI-MERGE"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-11" name="Tidak berhak" sourceRef="GW-CUTI-L3-SETUJUI-CHECK" targetRef="L3A-NOT-ALLOWED">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">peninjau bukan atasan atau peninjau adalah pemohon</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-21" sourceRef="L3A-NOT-ALLOWED" targetRef="GW-CUTI-L3-SETUJUI-MERGE"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-12" name="Sudah diputuskan" sourceRef="GW-CUTI-L3-SETUJUI-CHECK" targetRef="L3A-DECIDED"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-22" sourceRef="L3A-DECIDED" targetRef="GW-CUTI-L3-SETUJUI-MERGE"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-06" sourceRef="GW-CUTI-L3-SETUJUI-MERGE" targetRef="L3A-SHOW"/>
+    <bpmn:sequenceFlow id="FLOW-CUTI-L3-SETUJUI-07" sourceRef="L3A-SHOW" targetRef="CUTI-L3-SETUJUI-END"/>
+    <bpmn:textAnnotation id="NOTE-L3A-01"><bpmn:text>Keputusan hanya tersimpan kalau permintaan masih Menunggu saat disimpan. Kalau atasan lain sudah memutuskan lebih dulu, beri tahu bahwa permintaan sudah diputuskan.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="NOTE-L3A-01-LINK" sourceRef="L3A-SAVE" targetRef="NOTE-L3A-01"/>
+    <bpmn:textAnnotation id="NOTE-L3A-02"><bpmn:text>Atasan tidak boleh memutuskan permintaannya sendiri.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="NOTE-L3A-02-LINK" sourceRef="L3A-CHECK" targetRef="NOTE-L3A-02"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="DIAGRAM-CUTI-L3-SETUJUI">
+    <bpmndi:BPMNPlane id="PLANE-CUTI-L3-SETUJUI" bpmnElement="COLLAB-CUTI-L3-SETUJUI">
+      <bpmndi:BPMNShape id="PART-CUTI-L3-SETUJUI_di" bpmnElement="PART-CUTI-L3-SETUJUI" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="1400" height="480"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LANE-CUTI-L3-SETUJUI-ACTOR_di" bpmnElement="LANE-CUTI-L3-SETUJUI-ACTOR" isHorizontal="true">
+        <dc:Bounds x="190" y="80" width="1370" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LANE-CUTI-L3-SETUJUI-SYSTEM_di" bpmnElement="LANE-CUTI-L3-SETUJUI-SYSTEM" isHorizontal="true">
+        <dc:Bounds x="190" y="260" width="1370" height="300"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CUTI-L3-SETUJUI-START_di" bpmnElement="CUTI-L3-SETUJUI-START">
+        <dc:Bounds x="232" y="152" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="226" y="194" width="120" height="27"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-CHECK_di" bpmnElement="L3A-CHECK">
+        <dc:Bounds x="360" y="370" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW-CUTI-L3-SETUJUI-CHECK_di" bpmnElement="GW-CUTI-L3-SETUJUI-CHECK" isMarkerVisible="true">
+        <dc:Bounds x="565" y="385" width="50" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="473" y="427" width="86" height="27"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-SAVE_di" bpmnElement="L3A-SAVE">
+        <dc:Bounds x="700" y="270" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-LOG_di" bpmnElement="L3A-LOG">
+        <dc:Bounds x="870" y="270" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW-CUTI-L3-SETUJUI-MERGE_di" bpmnElement="GW-CUTI-L3-SETUJUI-MERGE" isMarkerVisible="true">
+        <dc:Bounds x="1075" y="385" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-SHOW_di" bpmnElement="L3A-SHOW">
+        <dc:Bounds x="1210" y="130" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CUTI-L3-SETUJUI-END_di" bpmnElement="CUTI-L3-SETUJUI-END">
+        <dc:Bounds x="1422" y="152" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="1380" y="194" width="120" height="27"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-NOT-ALLOWED_di" bpmnElement="L3A-NOT-ALLOWED">
+        <dc:Bounds x="700" y="370" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L3A-DECIDED_di" bpmnElement="L3A-DECIDED">
+        <dc:Bounds x="700" y="470" width="120" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-01_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-01">
+        <di:waypoint x="268" y="170"/>
+        <di:waypoint x="314" y="170"/>
+        <di:waypoint x="314" y="410"/>
+        <di:waypoint x="360" y="410"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-02_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-02">
+        <di:waypoint x="480" y="410"/>
+        <di:waypoint x="565" y="410"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-03_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-03">
+        <di:waypoint x="590" y="385"/>
+        <di:waypoint x="590" y="310"/>
+        <di:waypoint x="700" y="310"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="596" y="340" width="78" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-04_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-04">
+        <di:waypoint x="820" y="310"/>
+        <di:waypoint x="870" y="310"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-05_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-05">
+        <di:waypoint x="990" y="310"/>
+        <di:waypoint x="1100" y="310"/>
+        <di:waypoint x="1100" y="385"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-11_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-11">
+        <di:waypoint x="615" y="410"/>
+        <di:waypoint x="700" y="410"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="619" y="392" width="78" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-21_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-21">
+        <di:waypoint x="820" y="410"/>
+        <di:waypoint x="1075" y="410"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-12_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-12">
+        <di:waypoint x="590" y="435"/>
+        <di:waypoint x="590" y="510"/>
+        <di:waypoint x="700" y="510"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="596" y="465" width="78" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-22_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-22">
+        <di:waypoint x="820" y="510"/>
+        <di:waypoint x="1100" y="510"/>
+        <di:waypoint x="1100" y="435"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-06_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-06">
+        <di:waypoint x="1100" y="385"/>
+        <di:waypoint x="1100" y="170"/>
+        <di:waypoint x="1210" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FLOW-CUTI-L3-SETUJUI-07_di" bpmnElement="FLOW-CUTI-L3-SETUJUI-07">
+        <di:waypoint x="1330" y="170"/>
+        <di:waypoint x="1422" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="NOTE-L3A-01_di" bpmnElement="NOTE-L3A-01">
+        <dc:Bounds x="640" y="-20" width="240" height="84"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="NOTE-L3A-01-LINK_di" bpmnElement="NOTE-L3A-01-LINK">
+        <di:waypoint x="760" y="270"/>
+        <di:waypoint x="760" y="64"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="NOTE-L3A-02_di" bpmnElement="NOTE-L3A-02">
+        <dc:Bounds x="300" y="580" width="240" height="44"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="NOTE-L3A-02-LINK_di" bpmnElement="NOTE-L3A-02-LINK">
+        <di:waypoint x="420" y="450"/>
+        <di:waypoint x="420" y="580"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

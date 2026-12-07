@@ -4,6 +4,17 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 8 Desember 2026 (dini hari, 3) · Claude · E3 v5 berjalan, tunnel putus di run 4; held-out lintas repo Simple-Cuti siap
+
+Instruksi Haqi sebelum tidur: lanjutkan improve dan jalankan tes, BPMN harus 1:1 dengan repository dan prinsipnya benar.
+
+- **E3 v5.** Run 1–3 (skip, redo, switch; on; seed 42) tercatat, semuanya `NEEDS_REVIEW`, provenance cocok dengan freeze. Run 1 skip: file F1 1,00, detektor `skip_invisible_bypass`. Pukul 02:05 tunnel SSH putus saat run 4 (nfc): tidak ada proses `ssh.exe`, port 11435 mati, dan tidak ada SSH key (tunnel memakai password), jadi tidak bisa dibuka ulang dari sini. Run 4 tidak tercatat (infrastruktur) dan diulang otomatis. Watcher latar menunggu model muncul lagi di 11435 lalu menjalankan `eval_v5.py campaign` dari titik berhenti. **Haqi: cukup buka ulang tunnel.**
+- **Held-out lintas repo Simple-Cuti** ([experiments/simple-cuti](../experiments/simple-cuti/README.md)). Lima kasus: skip (setujui ulang oleh atasan yang sama → langsung ke join), redo (tanggal bertumpuk → kembali ke formulir), switch (tanggal mulai sudah lewat saat disetujui → cabang penolakan), add-task (hari kerja), kontrol. `before.bpmn` byte-identik dengan file Simple-Cuti; `after.bpmn` dibangun [build_simple_cuti_cases.py](../experiments/tools/build_simple_cuti_cases.py) dengan gaya repository itu (bahasa bisnis, aturan di note). Acuan dan catatan bukti ditulis dari source sebelum Mapper pernah dijalankan di sana; kode Mapper tidak diubah. NFC tidak dibuat karena Simple-Cuti tidak punya pilihan sistem yang disimpan lalu dibaca ulang. Repository belum punya commit, jadi `snapshot.json` mengunci hash semua file (tree `dbf59621…`).
+- **Prinsip diagram diverifikasi:** setiap node punya shape, edge ortogonal tanpa menembus node, incoming/outgoing cocok, satu lane per node; `bpmn-check --research-convention` tidak menambah temuan (yang ada hanya info call activity L2, sama dengan file asli); audit konvensi hanya menandai flow τ gateway-ke-gateway (sama dengan fixture τ Simple-ERP). Cabang tolak di switch diberi task `Pakai catatan penolakan dari atasan` supaya satu-satunya gateway-ke-gateway adalah τ.
+- **Deteksi held-out** (`TestDetectionHeldOutSimpleCuti`, anotasi ditetapkan sebelum detektor jalan): skip, redo, switch masing-masing 1 TP, 0 FP, 0 FN; add-task dan kontrol tanpa detektor; diff melaporkan 4/4 kasus acuan. E1 tetap 25 pasangan dengan angka yang sama. `go test ./...` PASS.
+- **Run Mapper Simple-Cuti** ([eval_v5_cuti.py](../experiments/tools/eval_v5_cuti.py), memakai `eval_v5.py` tanpa mengubahnya): 24 run (τ on/off seed 42–44, lalu add-task dan kontrol on seed 42–44), dijalankan **setelah** E3 selesai. `check` lolos. Hasil ke `experiments/eval-v5-cuti/`.
+- Dokumen freeze menambah bagian "Cross-repository held-out block" dan aturan bahwa v6 dinilai pada held-out baru, bukan pada Simple-Cuti.
+
 ### 8 Desember 2026 (dini hari, 2) · Claude · Audit akhir: `freeze-eval-v4` gugur sebelum run, sistem dibekukan `freeze-eval-v5`
 
 Permintaan Haqi: audit terakhir secara teori sebelum 58 run dijalankan. v4 belum punya satu run pun, jadi v4 gugur seperti v1 dan v2. Semua run memakai `freeze-eval-v5` (`90c33cd`).
@@ -19,7 +30,8 @@ Permintaan Haqi: audit terakhir secara teori sebelum 58 run dijalankan. v4 belum
 - **Build:** `bin/mapper-server.exe` dari `90c33cd`, `vcs.modified=false`. Binary v4 (tanpa run) diarsipkan di `.data/bin-archive/mapper-server-freeze-eval-v4.exe`.
 - **Git:** commit tanpa trailer Co-Authored-By (instruksi Haqi). Push hanya ke GitHub `origin` (main + tag `freeze-eval-v5`). GitLab menunggu hasil evaluasi.
 - **Kandidat uji lintas repo:** `C:\simple-cuti\Simple-Cuti` (Go + Next.js, BPMN L0 sampai L3, satu proses cuti, git tanpa commit). Yang sudah dilihat hanya README dan daftar file; tidak ada aturan yang disetel dari isinya. Kasus dan acuannya dibuat setelah freeze dan ditulis sebelum run.
-- **Kampanye:** `python -B -u experiments/tools/eval_v5.py campaign >> .data/eval-v5-logs-campaign.txt 2>&1`, mulai otomatis begitu tunnel lab aktif. Run yang sudah tercatat dilewati saat dilanjutkan.
+- **Commit input dan skor:** `61523b5` (fixture kanonis, generator, `eval_v5.py`, tes, dokumen). Binary tetap dari `90c33cd`, jadi tag tidak berubah.
+- **Kampanye dimulai 2026-12-08 01:51** (tunnel lab aktif): `python -B -u experiments/tools/eval_v5.py campaign >> .data/eval-v5-logs-campaign.txt 2>&1`. Server sementara `eval-v5-server.exe` di port 18080; log server di `.data/eval-v5-logs/`, hasil di `experiments/eval-v5/runs.csv`. Kalau terputus, jalankan perintah yang sama; run yang sudah tercatat dilewati.
 - **Buku TA** masih menyebut v3. Setelah E3: ganti ke `freeze-eval-v5`, tambahkan fakta jangkauan (entry point, library, infrastruktur tes) dan langkah migrasi ke subbab detektor/kebijakan, lalu isi tabel E3.
 
 ### 8 Desember 2026 (dini hari) · Claude · Sistem dibekukan `freeze-eval-v4`, E3 diulang dari run 1

@@ -331,7 +331,43 @@ of the tag `freeze-eval-v5` from git):
 On vs off is tested with an exact two-sided Mann-Whitney U test per case and
 over the four pattern cases together, for file F1 and for the rubric score.
 A run that fails or pauses is kept in `runs.csv` and reported; it is not
-re-run to get a better result.
+re-run to get a better result. A run that the model's absence interrupts
+(tunnel down) is infrastructure, not the method: it is not recorded and runs
+again when the campaign resumes.
+
+## Cross-repository held-out block (Simple-Cuti)
+
+Added after the freeze, with the same build, model and settings; the Mapper
+code did not change for it. Simple-Cuti (`C:\simple-cuti\Simple-Cuti`) is a
+Go + Next.js leave application with BPMN L0 to L3 that the system was never
+developed on; before the freeze only its README and file list had been read.
+Its five cases and references (`experiments/simple-cuti/`, built by
+`build_simple_cuti_cases.py`) were written from the source before any Mapper
+run on it:
+
+| Case key | Fixture | Simple-Cuti file (`docs/bpmn/pengajuan-cuti/`) | Annotation |
+|---|---|---|---|
+| `skip` | `skip-approve-repeat` | `level-3/l3-setujui-permintaan-cuti.bpmn` | skip (R1) |
+| `redo` | `redo-overlap` | `level-3/l3-ajukan-permintaan-cuti.bpmn` | redo (R2) |
+| `switch` | `switch-late-start` | `level-2/l2-permintaan-cuti.bpmn` | switch (R3) |
+| `add-task` | `add-task-workdays` | `level-3/l3-ajukan-permintaan-cuti.bpmn` | none |
+| `unchanged` | `unchanged-control` | the same | none |
+
+Every `before.bpmn` is the Simple-Cuti file byte for byte. The repository has
+no commit, so `snapshot.json` records the SHA-256 of every file the Mapper
+reads and `eval_v5_cuti.py` refuses to run when the tree differs. There is no
+NFC case: Simple-Cuti has no choice the system fixes at submission and reads
+back at review, so one would have to invent schema and rules.
+
+- **Detection.** `TestDetectionHeldOutSimpleCuti` scores the annotation above,
+  fixed before the detectors ran: skip, redo and switch 1 TP each, no false
+  positive on add-task or the control, and the diff reports 4 of 4 reference
+  cases. These pairs are not part of E1, which stays at 25 pairs.
+- **Plans.** `eval_v5_cuti.py campaign` runs the three τ cases with pattern
+  rules on and off for seeds 42–44 (18 runs), then add-task and the control
+  with rules on for seeds 42–44 (6 runs), after the E3 campaign. Scoring,
+  blinding and the rubric are those of `eval_v5.py`; results go to
+  `experiments/eval-v5-cuti/`.
 
 ## Changes from v4
 
@@ -409,4 +445,6 @@ No code changes while the run list is open. A defect found during the runs is
 logged in `collab/PROGRESS.md` with the run that showed it. If it must be
 fixed, the fix gets a new tag (`freeze-eval-v6`) and every run affected by the
 changed code is repeated on the new tag, not only the run that failed. Results
-from different tags are never mixed in one table.
+from different tags are never mixed in one table. A v6 is judged on held-out
+cases written after it, not on the Simple-Cuti cases whose v5 results
+motivated it.
