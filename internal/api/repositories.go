@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -116,42 +117,83 @@ func (handler Handler) repositories(writer http.ResponseWriter, request *http.Re
 			writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Send the repository as multipart field \"archive\".")
 			return
 		}
-		for {
-			part, err := reader.NextPart()
-			if err != nil {
-				writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Multipart field \"archive\" with a .zip file is required.")
-				return
-			}
-			if part.FormName() != "archive" {
-				_ = part.Close()
-				continue
-			}
-			if !strings.HasSuffix(strings.ToLower(part.FileName()), ".zip") {
-				_ = part.Close()
-				writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Only .zip repository archives are accepted.")
-				return
-			}
-			upload, err := handler.Uploads.Save(request.Context(), part, part.FileName())
-			_ = part.Close()
-			switch {
-			case errors.Is(err, repoupload.ErrTooLarge):
-				writeAPIError(writer, http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", err.Error())
-			case errors.Is(err, repoupload.ErrInvalidArchive):
-				writeAPIError(writer, http.StatusBadRequest, "INVALID_ARCHIVE", err.Error())
-			case err != nil:
-				var maxErr *http.MaxBytesError
-				if errors.As(err, &maxErr) {
-					writeAPIError(writer, http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", "Repository archive exceeds the configured limit.")
-					return
-				}
-				handler.internalError(writer, err)
-			default:
-				writeJSON(writer, http.StatusCreated, upload)
-			}
+		// One "archive" is one repository at the snapshot root. Separate
+		// repositories of one system (frontend and backend, say) are sent as
+		// several "archive" fields, each preceded by a "folder" field naming
+		// where its tree goes; the snapshot then holds them side by side.
+		workspace, err := handler.Uploads.NewWorkspace()
+		if err != nil {
+			handler.internalError(writer, err)
 			return
 		}
+		defer workspace.Close()
+		folder, archives := "", 0
+		for {
+			part, err := reader.NextPart()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				handler.uploadError(writer, err, "Send the repository as multipart field \"archive\".")
+				return
+			}
+			switch part.FormName() {
+			case "folder":
+				value, err := io.ReadAll(io.LimitReader(part, 257))
+				_ = part.Close()
+				if err != nil || len(value) > 256 {
+					writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Field \"folder\" must be a short relative path.")
+					return
+				}
+				folder = string(value)
+			case "archive":
+				if !strings.HasSuffix(strings.ToLower(part.FileName()), ".zip") {
+					_ = part.Close()
+					writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Only .zip repository archives are accepted.")
+					return
+				}
+				err := workspace.Add(part, part.FileName(), folder)
+				_ = part.Close()
+				if err != nil {
+					handler.uploadError(writer, err, "")
+					return
+				}
+				folder = ""
+				archives++
+			default:
+				_ = part.Close()
+			}
+		}
+		if archives == 0 {
+			writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", "Multipart field \"archive\" with a .zip file is required.")
+			return
+		}
+		upload, err := workspace.Commit(request.Context())
+		if err != nil {
+			handler.uploadError(writer, err, "")
+			return
+		}
+		writeJSON(writer, http.StatusCreated, upload)
 	default:
 		writer.Header().Set("Allow", "GET, POST")
 		writeAPIError(writer, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Use GET or POST.")
+	}
+}
+
+// uploadError maps a failed upload to its response. malformed, when set, is
+// the message for a request that is not a readable multipart form.
+func (handler Handler) uploadError(writer http.ResponseWriter, err error, malformed string) {
+	var maxErr *http.MaxBytesError
+	switch {
+	case errors.As(err, &maxErr):
+		writeAPIError(writer, http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", "Repository archive exceeds the configured limit.")
+	case errors.Is(err, repoupload.ErrTooLarge):
+		writeAPIError(writer, http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", err.Error())
+	case errors.Is(err, repoupload.ErrInvalidArchive):
+		writeAPIError(writer, http.StatusBadRequest, "INVALID_ARCHIVE", err.Error())
+	case malformed != "":
+		writeAPIError(writer, http.StatusBadRequest, "INVALID_REQUEST", malformed)
+	default:
+		handler.internalError(writer, err)
 	}
 }

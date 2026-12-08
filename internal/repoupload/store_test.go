@@ -75,6 +75,136 @@ func TestSaveStripsTopDirReadsCommitAndDeduplicates(t *testing.T) {
 	}
 }
 
+// tree maps every extracted file (slash path) to its content.
+func tree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		data, err := os.ReadFile(p)
+		out[filepath.ToSlash(rel)] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func commit(t *testing.T, store Store, parts ...[3]string) (Upload, error) {
+	t.Helper()
+	w, err := store.NewWorkspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	for _, p := range parts {
+		if err := w.Add(strings.NewReader(p[0]), p[1], p[2]); err != nil {
+			return Upload{}, err
+		}
+	}
+	return w.Commit(context.Background())
+}
+
+// A frontend and a backend repository uploaded as one workspace give the
+// tree of one repository holding both folders, whatever the upload order.
+func TestWorkspaceOfSeparateRepositoriesMatchesOneRepository(t *testing.T) {
+	sha := "0123456789abcdef0123456789abcdef01234567"
+	fullstack := makeZip(t, "",
+		entry{name: "shop-main/frontend/app.tsx", body: "export const app = 1"},
+		entry{name: "shop-main/backend/main.go", body: "package main"},
+		entry{name: "shop-main/backend/go.mod", body: "module shop"},
+	)
+	frontend := string(makeZip(t, "", entry{name: "shop-fe-main/app.tsx", body: "export const app = 1"}))
+	backend := string(makeZip(t, sha,
+		entry{name: "shop-be-main/main.go", body: "package main"},
+		entry{name: "shop-be-main/go.mod", body: "module shop"},
+	))
+	store := Store{Root: t.TempDir()}
+	one, err := store.Save(context.Background(), bytes.NewReader(fullstack), "shop-main.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.Parts != nil || one.ID != one.SHA256[:16] {
+		t.Fatalf("a single root archive keeps the archive identity: %+v", one)
+	}
+	split, err := commit(t, store, [3]string{frontend, "shop-fe-main.zip", "frontend"}, [3]string{backend, "shop-be-main.zip", "backend/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, got := tree(t, one.Path), tree(t, split.Path)
+	if len(got) != 3 || len(want) != len(got) {
+		t.Fatalf("trees differ:\n one   %v\n split %v", want, got)
+	}
+	for file, body := range want {
+		if got[file] != body {
+			t.Fatalf("%s differs: %q vs %q", file, body, got[file])
+		}
+	}
+	if split.Name != "shop-be-main + shop-fe-main" || split.Files != 3 || len(split.Parts) != 2 ||
+		split.Parts[0].Folder != "backend" || split.Parts[1].Folder != "frontend" ||
+		split.Revision != "backend@"+sha+", frontend@unspecified" {
+		t.Fatalf("unexpected workspace: %+v", split)
+	}
+	other := Store{Root: t.TempDir()}
+	reversed, err := commit(t, other, [3]string{backend, "b.zip", "backend"}, [3]string{frontend, "f.zip", "frontend"})
+	if err != nil || reversed.ID != split.ID {
+		t.Fatalf("upload order must not change the snapshot: %+v %v", reversed, err)
+	}
+	again, err := commit(t, store, [3]string{backend, "b.zip", "backend"}, [3]string{frontend, "f.zip", "frontend"})
+	if err != nil || again.ID != split.ID || again.Path != split.Path {
+		t.Fatalf("the same workspace must reuse its snapshot: %+v %v", again, err)
+	}
+	moved, err := commit(t, store, [3]string{backend, "b.zip", "server"}, [3]string{frontend, "f.zip", "frontend"})
+	if err != nil || moved.ID == split.ID {
+		t.Fatalf("other folders are another snapshot: %+v %v", moved, err)
+	}
+	if list, _ := store.List(); len(list) != 3 {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestWorkspaceRejectsAmbiguousFolders(t *testing.T) {
+	a := string(makeZip(t, "", entry{name: "a.go", body: "package a"}))
+	b := string(makeZip(t, "", entry{name: "b.go", body: "package b"}))
+	for name, folders := range map[string][2]string{
+		"root among several": {"", "backend"},
+		"same folder":        {"backend", "backend"},
+		"case only":          {"Frontend", "frontend"},
+		"nested":             {"apps", "apps/web"},
+		"parent":             {"../x", "backend"},
+		"drive":              {"C:/x", "backend"},
+		"dot segment":        {"a/./b", "backend"},
+		"space":              {"my app", "backend"},
+	} {
+		store := Store{Root: t.TempDir()}
+		if _, err := commit(t, store, [3]string{a, "a.zip", folders[0]}, [3]string{b, "b.zip", folders[1]}); !errors.Is(err, ErrInvalidArchive) {
+			t.Fatalf("%s: expected an invalid archive error, got %v", name, err)
+		}
+		if entries, _ := os.ReadDir(store.Root); len(entries) != 0 {
+			t.Fatalf("%s: rejected workspace must leave nothing behind: %v", name, entries)
+		}
+	}
+	if up, err := commit(t, Store{Root: t.TempDir()}, [3]string{a, "a.zip", "apps/web"}); err != nil || len(up.Parts) != 1 || up.Parts[0].Folder != "apps/web" {
+		t.Fatalf("one archive may go into a nested folder: %+v %v", up, err)
+	}
+}
+
+func TestWorkspaceLimitsCoverAllArchives(t *testing.T) {
+	a := string(makeZip(t, "", entry{name: "a.go", body: "package a"}, entry{name: "a2.go", body: "package a"}))
+	b := string(makeZip(t, "", entry{name: "b.go", body: "package b"}))
+	if _, err := commit(t, Store{Root: t.TempDir(), Limits: Limits{Files: 2}}, [3]string{a, "a.zip", "x"}, [3]string{b, "b.zip", "y"}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("the file limit counts every archive, got %v", err)
+	}
+	limit := Limits{ArchiveBytes: int64(len(a) + len(b) - 1)}
+	if _, err := commit(t, Store{Root: t.TempDir(), Limits: limit}, [3]string{a, "a.zip", "x"}, [3]string{b, "b.zip", "y"}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("the archive byte limit counts every archive, got %v", err)
+	}
+}
+
 func TestSaveRejectsUnsafeAndOversizedArchives(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"zip-slip":    makeZip(t, "", entry{name: "../evil.go", body: "x"}),

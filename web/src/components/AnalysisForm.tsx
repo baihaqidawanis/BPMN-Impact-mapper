@@ -2,7 +2,15 @@
 
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { checkSemanticRuntime, type SemanticCapability } from "@/lib/api";
-import { listRepositorySources, uploadRepository, type RepositorySources, type RepositoryUpload } from "@/lib/repositories";
+import {
+  listRepositorySources,
+  suggestedFolder,
+  uploadRepository,
+  uploadWorkspace,
+  workspaceProblem,
+  type RepositorySources,
+  type RepositoryUpload,
+} from "@/lib/repositories";
 import type { AnalysisMethod } from "@/lib/types";
 import styles from "./AnalysisForm.module.css";
 
@@ -61,21 +69,24 @@ export function AnalysisForm({
     return () => { active = false; };
   }, []);
   const localPathsAllowed = sources?.local_paths_allowed ?? true;
+  // Several archives chosen at once are separate repositories of one system
+  // (frontend, backend, …); each waits here for its folder name.
+  const [pendingParts, setPendingParts] = useState<{ archive: File; folder: string }[]>([]);
   function selectUpload(upload: RepositoryUpload) {
     setRepositoryPath(upload.repository_path);
     setRepositoryName(upload.name);
     setRevision(upload.revision ?? "");
-    setUploadMessage(`${upload.name} · ${upload.files} files${upload.revision ? ` · ${upload.revision.slice(0, 12)}` : ""}`);
+    const folders = upload.parts?.length ? ` · ${upload.parts.map(part => `${part.folder}/`).join(", ")}` : "";
+    const commit = upload.revision && !upload.parts?.length ? ` · ${upload.revision.slice(0, 12)}` : "";
+    setUploadMessage(`${upload.name} · ${upload.files} files${folders}${commit}`);
   }
-  async function uploadArchive(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  async function storeUpload(label: string, send: () => Promise<RepositoryUpload>) {
     setUploading(true);
-    setUploadMessage(`Uploading ${file.name}…`);
+    setUploadMessage(`Uploading ${label}…`);
     try {
-      const upload = await uploadRepository(file);
+      const upload = await send();
       selectUpload(upload);
+      setPendingParts([]);
       setSources(current => current && {
         ...current,
         uploads: [upload, ...current.uploads.filter(item => item.id !== upload.id)],
@@ -85,6 +96,26 @@ export function AnalysisForm({
     } finally {
       setUploading(false);
     }
+  }
+  async function uploadArchive(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      await storeUpload(files[0].name, () => uploadRepository(files[0]));
+      return;
+    }
+    setPendingParts(files.map(archive => ({ archive, folder: suggestedFolder(archive.name) })));
+    setUploadMessage(`Name the folder of each of the ${files.length} repositories, then upload them as one workspace.`);
+  }
+  async function uploadPendingWorkspace() {
+    const problem = workspaceProblem(pendingParts.map(part => part.folder));
+    if (problem) {
+      setUploadMessage(problem);
+      return;
+    }
+    const parts = pendingParts.map(part => ({ archive: part.archive, folder: part.folder.trim().replace(/^\/+|\/+$/g, "") }));
+    await storeUpload(`${parts.length} repositories`, () => uploadWorkspace(parts));
   }
   const [semanticStatus, setSemanticStatus] = useState<SemanticCapability | null>(null);
   const [semanticChecking, setSemanticChecking] = useState(false);
@@ -153,9 +184,9 @@ export function AnalysisForm({
                 </label>
                 {sources?.uploads_enabled && (
                   <div className={styles.uploadRow}>
-                    <label className={styles.uploadButton}>
+                    <label className={styles.uploadButton} title="One ZIP per repository. Choose several ZIPs (a frontend and a backend repository, say) to analyse them as one system.">
                       {uploading ? "Uploading…" : "Upload repository ZIP"}
-                      <input type="file" accept=".zip,application/zip" onChange={event => void uploadArchive(event)} disabled={uploading} />
+                      <input type="file" accept=".zip,application/zip" multiple onChange={event => void uploadArchive(event)} disabled={uploading} />
                     </label>
                     {sources.uploads.length > 0 && (
                       <select
@@ -174,6 +205,29 @@ export function AnalysisForm({
                           </option>
                         ))}
                       </select>
+                    )}
+                    {pendingParts.length > 0 && (
+                      <div className={styles.workspace} role="group" aria-label="Repositories of one workspace">
+                        {pendingParts.map((part, index) => (
+                          <label key={`${part.archive.name}-${index}`} className={styles.field}>
+                            <span title={part.archive.name}>{part.archive.name} → folder</span>
+                            <input
+                              className={styles.codeInput}
+                              value={part.folder}
+                              onChange={event => {
+                                const folder = event.target.value;
+                                setPendingParts(current => current.map((item, i) => (i === index ? { ...item, folder } : item)));
+                              }}
+                              placeholder="frontend"
+                              autoComplete="off"
+                            />
+                          </label>
+                        ))}
+                        <div className={styles.workspaceActions}>
+                          <button type="button" onClick={() => void uploadPendingWorkspace()}>Upload as one workspace</button>
+                          <button type="button" onClick={() => { setPendingParts([]); setUploadMessage(""); }}>Cancel</button>
+                        </div>
+                      </div>
                     )}
                     {uploadMessage && <small className={styles.uploadStatus} role="status">{uploadMessage}</small>}
                   </div>

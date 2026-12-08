@@ -7,6 +7,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/api"
@@ -85,6 +88,73 @@ func TestRepositoryUploadAndListing(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: expected 400, got %d %s", name, rec.Code, rec.Body)
 		}
+	}
+}
+
+func singleFileZip(t *testing.T, name, body string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	f, err := w.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write([]byte(body))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// workspaceRequest sends each archive after a "folder" field (skipped when
+// the folder is "-").
+func workspaceRequest(t *testing.T, parts ...[3]string) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for _, p := range parts {
+		if p[0] != "-" {
+			if err := mw.WriteField("folder", p[0]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		part, err := mw.CreateFormFile("archive", p[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = part.Write([]byte(p[2]))
+	}
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/repositories", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req
+}
+
+func TestRepositoryUploadOfSeparateRepositories(t *testing.T) {
+	h := api.Handler{Uploads: &repoupload.Store{Root: t.TempDir()}}
+	frontend := string(singleFileZip(t, "shop-fe-main/app.tsx", "export const app = 1"))
+	backend := string(singleFileZip(t, "shop-be-main/main.go", "package main"))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, workspaceRequest(t, [3]string{"frontend", "shop-fe-main.zip", frontend}, [3]string{"backend", "shop-be-main.zip", backend}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("workspace upload status %d: %s", rec.Code, rec.Body)
+	}
+	var up repoupload.Upload
+	if err := json.Unmarshal(rec.Body.Bytes(), &up); err != nil {
+		t.Fatal(err)
+	}
+	if up.Files != 2 || len(up.Parts) != 2 || up.Parts[0].Folder != "backend" || up.Parts[1].Folder != "frontend" {
+		t.Fatalf("unexpected workspace: %+v", up)
+	}
+	for _, file := range []string{"frontend/app.tsx", "backend/main.go"} {
+		if _, err := os.Stat(filepath.Join(up.Path, filepath.FromSlash(file))); err != nil {
+			t.Fatalf("%s missing from the workspace: %v", file, err)
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, workspaceRequest(t, [3]string{"-", "a.zip", frontend}, [3]string{"-", "b.zip", backend}))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "INVALID_ARCHIVE") {
+		t.Fatalf("several archives without folders must be rejected, got %d %s", rec.Code, rec.Body)
 	}
 }
 

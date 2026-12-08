@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: "./test-results/logic",
-  testMatch: ["report-explanation.spec.ts", "analysis-usecase.spec.ts"],
+  testMatch: ["report-explanation.spec.ts", "analysis-usecase.spec.ts", "repository-workspace.spec.ts"],
   workers: 1,
   reporter: "line",
 });

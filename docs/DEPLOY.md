@@ -77,6 +77,33 @@ file manager works too; fill **Revision** manually in that case. Limits:
 (default 1024) extracted. Symlinks are skipped; paths that escape the archive
 are rejected.
 
+### Frontend and backend in separate repositories
+
+A system kept in separate repositories (one for the frontend, one for the
+backend) is uploaded as one **workspace**: choose all ZIPs at once in
+**Upload repository ZIP**, name a folder for each (for example `frontend` and
+`backend`), and select **Upload as one workspace**. Each archive is extracted
+into its folder, so the analysis reads the same tree as one repository holding
+both folders. A single fullstack ZIP is still uploaded on its own and lands at
+the snapshot root.
+
+The same request without the web (each `folder` field names the folder of the
+`archive` after it):
+
+```sh
+curl -s -F folder=frontend -F archive=@shop-frontend.zip \
+        -F folder=backend  -F archive=@shop-backend.zip \
+        http://127.0.0.1:3000/backend/api/v1/repositories
+```
+
+Rules: at most 8 archives; folders are relative paths of letters, digits,
+`.`, `_` and `-` (`apps/web` is allowed) and must not repeat or contain one
+another, ignoring case; the size limits above apply to all archives together.
+Uploading the same archives into the same folders again, in any order, reuses
+the stored snapshot. The snapshot lists its archives under `parts` and records
+the commit of each one as its revision, for example
+`backend@<commit>, frontend@<commit>`.
+
 ## Connecting it to the main web
 
 | Option | Change needed | Notes |

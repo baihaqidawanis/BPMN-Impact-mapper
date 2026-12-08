@@ -52,6 +52,9 @@ func (l Limits) normalized() Limits {
 }
 
 // Upload describes one stored snapshot. Path is the directory to analyse.
+// A workspace snapshot (several archives, or one placed in a folder) lists
+// its archives in Parts; its SHA256 then names the set of archives and their
+// folders, not one archive.
 type Upload struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
@@ -61,7 +64,22 @@ type Upload struct {
 	Bytes      int64     `json:"bytes"`
 	SHA256     string    `json:"sha256"`
 	UploadedAt time.Time `json:"uploaded_at"`
+	Parts      []Part    `json:"parts,omitempty"`
 }
+
+// Part is one archive of a workspace snapshot and the folder its tree was
+// extracted to.
+type Part struct {
+	Folder   string `json:"folder"`
+	Name     string `json:"name"`
+	Revision string `json:"revision,omitempty"`
+	Files    int    `json:"files"`
+	Bytes    int64  `json:"bytes"`
+	SHA256   string `json:"sha256"`
+}
+
+// MaxParts bounds the archives of one workspace upload.
+const MaxParts = 8
 
 type Store struct {
 	Root   string
@@ -69,53 +87,153 @@ type Store struct {
 }
 
 var (
-	commitHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	validID    = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	commitHash  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	validID     = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	validFolder = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$`)
 )
 
 // Save reads one ZIP archive and returns its stored snapshot. The same archive
 // bytes always map to the same ID; a second upload reuses the first.
 func (s Store) Save(ctx context.Context, body io.Reader, filename string) (Upload, error) {
-	limits := s.Limits.normalized()
-	if err := os.MkdirAll(s.Root, 0o700); err != nil {
-		return Upload{}, fmt.Errorf("create upload root: %w", err)
-	}
-	tmp, err := os.CreateTemp(s.Root, ".upload-*.zip")
+	w, err := s.NewWorkspace()
 	if err != nil {
-		return Upload{}, fmt.Errorf("create upload file: %w", err)
+		return Upload{}, err
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
+	defer w.Close()
+	if err := w.Add(body, filename, ""); err != nil {
+		return Upload{}, err
+	}
+	return w.Commit(ctx)
+}
+
+// Workspace collects the archives of one upload. Separate repositories of
+// one system (a frontend and a backend repository, say) are uploaded as one
+// workspace, each archive into its own folder, so the analysis reads one tree
+// as it would for a single repository that holds both folders.
+type Workspace struct {
+	store  Store
+	limits Limits
+	dir    string
+	total  int64
+	parts  []spooledPart
+}
+
+type spooledPart struct {
+	folder, filename, file, sum string
+}
+
+// NewWorkspace starts an upload; Close it when done.
+func (s Store) NewWorkspace() (*Workspace, error) {
+	if err := os.MkdirAll(s.Root, 0o700); err != nil {
+		return nil, fmt.Errorf("create upload root: %w", err)
+	}
+	dir, err := os.MkdirTemp(s.Root, ".upload-")
+	if err != nil {
+		return nil, fmt.Errorf("create upload directory: %w", err)
+	}
+	return &Workspace{store: s, limits: s.Limits.normalized(), dir: dir}, nil
+}
+
+// Close removes the spooled archives.
+func (w *Workspace) Close() { _ = os.RemoveAll(w.dir) }
+
+// Add spools one archive. folder is where its tree goes in the snapshot: a
+// relative path such as "frontend" or "apps/web", or "" for the root, which
+// only a workspace of one archive may use. The archive byte limit applies to
+// all archives of the workspace together.
+func (w *Workspace) Add(body io.Reader, filename, folder string) error {
+	if len(w.parts) == MaxParts {
+		return fmt.Errorf("%w: more than %d archives", ErrTooLarge, MaxParts)
+	}
+	clean, err := cleanFolder(folder)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(w.dir, "part-*.zip")
+	if err != nil {
+		return fmt.Errorf("create upload file: %w", err)
+	}
 	hash := sha256.New()
-	written, copyErr := io.Copy(io.MultiWriter(tmp, hash), io.LimitReader(body, limits.ArchiveBytes+1))
-	closeErr := tmp.Close()
-	if copyErr != nil || closeErr != nil {
-		return Upload{}, errors.New("store uploaded archive")
+	remaining := w.limits.ArchiveBytes - w.total
+	written, copyErr := io.Copy(io.MultiWriter(f, hash), io.LimitReader(body, remaining+1))
+	closeErr := f.Close()
+	if copyErr != nil {
+		return fmt.Errorf("store uploaded archive: %w", copyErr)
 	}
-	if written > limits.ArchiveBytes {
-		return Upload{}, fmt.Errorf("%w: archive larger than %d bytes", ErrTooLarge, limits.ArchiveBytes)
+	if closeErr != nil {
+		return errors.New("store uploaded archive")
 	}
-	sum := hex.EncodeToString(hash.Sum(nil))
+	if written > remaining {
+		return fmt.Errorf("%w: archives larger than %d bytes", ErrTooLarge, w.limits.ArchiveBytes)
+	}
+	w.total += written
+	w.parts = append(w.parts, spooledPart{folder: clean, filename: filename, file: f.Name(), sum: hex.EncodeToString(hash.Sum(nil))})
+	return nil
+}
+
+// Commit checks the folders, extracts every archive and publishes the
+// snapshot. The same archives in the same folders give the same snapshot in
+// any upload order; one archive at the root keeps the ID of its bytes alone.
+func (w *Workspace) Commit(ctx context.Context) (Upload, error) {
+	s := w.store
+	parts := append([]spooledPart(nil), w.parts...)
+	if len(parts) == 0 {
+		return Upload{}, fmt.Errorf("%w: no archive", ErrInvalidArchive)
+	}
+	sort.SliceStable(parts, func(i, j int) bool { return parts[i].folder < parts[j].folder })
+	if err := checkFolders(parts); err != nil {
+		return Upload{}, err
+	}
+	root := len(parts) == 1 && parts[0].folder == ""
+	sum := parts[0].sum
+	if !root {
+		h := sha256.New()
+		_, _ = io.WriteString(h, "workspace-v1\n")
+		for _, p := range parts {
+			_, _ = fmt.Fprintf(h, "%s\x00%s\n", p.folder, p.sum)
+		}
+		sum = hex.EncodeToString(h.Sum(nil))
+	}
 	id := sum[:16]
 	if existing, err := s.Get(id); err == nil {
 		return existing, nil
 	}
-	reader, err := zip.OpenReader(tmpName)
-	if err != nil {
-		return Upload{}, fmt.Errorf("%w: not a ZIP file", ErrInvalidArchive)
-	}
-	defer reader.Close()
 	staging, err := os.MkdirTemp(s.Root, ".extract-")
 	if err != nil {
 		return Upload{}, fmt.Errorf("create extraction directory: %w", err)
 	}
 	defer os.RemoveAll(staging)
 	src := filepath.Join(staging, "src")
-	files, total, err := extract(ctx, &reader.Reader, src, limits)
-	if err != nil {
-		return Upload{}, err
+	upload := Upload{ID: id, SHA256: sum}
+	remaining := w.limits
+	var names []string
+	for _, p := range parts {
+		reader, err := zip.OpenReader(p.file)
+		if err != nil {
+			return Upload{}, fmt.Errorf("%w: %s is not a ZIP file", ErrInvalidArchive, path.Base(strings.ReplaceAll(p.filename, "\\", "/")))
+		}
+		files, total, err := extract(ctx, &reader.Reader, filepath.Join(src, filepath.FromSlash(p.folder)), remaining)
+		name, revision := archiveName(p.filename, &reader.Reader), archiveRevision(reader.Comment)
+		_ = reader.Close()
+		if err != nil {
+			return Upload{}, err
+		}
+		remaining.Files -= files
+		remaining.ExtractedBytes -= total
+		upload.Files += files
+		upload.Bytes += total
+		if root {
+			upload.Name, upload.Revision = name, revision
+			continue
+		}
+		names = append(names, name)
+		upload.Parts = append(upload.Parts, Part{Folder: p.folder, Name: name, Revision: revision, Files: files, Bytes: total, SHA256: p.sum})
 	}
-	upload := Upload{ID: id, Name: archiveName(filename, &reader.Reader), Revision: archiveRevision(reader.Comment), Files: files, Bytes: total, SHA256: sum, UploadedAt: time.Now().UTC()}
+	if !root {
+		upload.Name = strings.Join(names, " + ")
+		upload.Revision = workspaceRevision(upload.Parts)
+	}
+	upload.UploadedAt = time.Now().UTC()
 	meta, _ := json.MarshalIndent(upload, "", "  ")
 	if err := os.WriteFile(filepath.Join(staging, "meta.json"), meta, 0o600); err != nil {
 		return Upload{}, errors.New("write upload metadata")
@@ -191,6 +309,61 @@ func (s Store) Lookup(repo string) (Upload, bool) {
 func (s Store) RevisionFor(repo string) string {
 	u, _ := s.Lookup(repo)
 	return u.Revision
+}
+
+// cleanFolder turns a folder name into a relative slash path of plain
+// segments (letters, digits, '.', '_', '-'); "" is the root.
+func cleanFolder(folder string) (string, error) {
+	f := strings.Trim(strings.ReplaceAll(strings.TrimSpace(folder), "\\", "/"), "/")
+	if f == "" {
+		return "", nil
+	}
+	clean, ok := safeRelative(f)
+	if !ok || clean != f || len(clean) > 100 || !validFolder.MatchString(clean) {
+		return "", fmt.Errorf("%w: folder %q must be a relative path of letters, digits, '.', '_' and '-'", ErrInvalidArchive, folder)
+	}
+	return clean, nil
+}
+
+// checkFolders requires a folder for every archive of a workspace with more
+// than one, and folders that neither repeat nor contain one another (case is
+// ignored, as on Windows and macOS file systems).
+func checkFolders(parts []spooledPart) error {
+	for i, p := range parts {
+		if p.folder == "" {
+			if len(parts) > 1 {
+				return fmt.Errorf("%w: name a folder for each of the %d archives", ErrInvalidArchive, len(parts))
+			}
+			continue
+		}
+		a := strings.ToLower(p.folder)
+		for _, q := range parts[:i] {
+			b := strings.ToLower(q.folder)
+			if a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/") {
+				return fmt.Errorf("%w: folders %q and %q overlap", ErrInvalidArchive, q.folder, p.folder)
+			}
+		}
+	}
+	return nil
+}
+
+// workspaceRevision lists each folder's commit when any archive carried one.
+func workspaceRevision(parts []Part) string {
+	var out []string
+	known := false
+	for _, p := range parts {
+		revision := p.Revision
+		if revision == "" {
+			revision = "unspecified"
+		} else {
+			known = true
+		}
+		out = append(out, p.Folder+"@"+revision)
+	}
+	if !known {
+		return ""
+	}
+	return strings.Join(out, ", ")
 }
 
 func within(child, root string) bool {
