@@ -4,6 +4,19 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 8 Desember 2026 (malam) · Claude · v7: jembatan istilah dan berkas pasangan untuk retrieval lintas bahasa
+
+Keputusan Haqi: kampanye v6 **tidak dijalankan**, langsung v7 yang memperbaiki retrieval lintas repo dan lintas bahasa; uji kilat dulu.
+
+- **Penyebab Simple-Cuti lemah (terbukti dari laporan run v5):** label BPMN Cuti murni bahasa Indonesia, kode bahasa Inggris; BM25 tak menemukan kata yang sama dan MiniLM di bawah ambang (skip: 0/20 hasil bersinyal semantik). Label Simple-ERP meminjam kata kode (`Submit`, `DRAFT`). Batas atas retrieval Cuti v5: 5 dari 10 berkas acuan sampai ke planner.
+- **v7 (commit `ded09f9`, `0f07947`, rancangan dikunci sebelum angka):** (1) jembatan istilah [internal/querybridge](../internal/querybridge/bridge.go): satu panggilan Qwen per analisis memilih kata dari kosakata identifier repo untuk tiap label BPMN; kata di luar kosakata dibuang; ditambahkan ke query BM25, semantik, dan pencari pemanggil. (2) berkas pasangan [pairs.go](../internal/relationprobe/pairs.go): tes dari berkas kode Top 5 dan sebaliknya, maksimal 2 per perubahan. Generik, bisa dimatikan (`--query-bridge`, `--paired-files`). Dokumen: [EVALUATION-FREEZE-v7.md](../docs/EVALUATION-FREEZE-v7.md). `go test ./...` 37 paket PASS.
+- **Hasil sementara (tanpa model):** berkas pasangan saja → Cuti 6/10 (redo dapat `service_test.go`), ERP tetap 10/10.
+- **Lanjutan (butuh VPN + tunnel `ssh -N -L 127.0.0.1:11435:127.0.0.1:11434 mci@10.28.83.127`):**
+  1. Uji jembatan: `cd <scratchpad> && python -B v7_compare.py ./mapper-cli-v7.exe ./retr7 v7-bridge qwen3.5:35b-a3b-q4_K_M` lalu `python -B v7_compare.py --table retr7 v6 v7-pairs v7-bridge`. Skrip dan CLI ada di scratchpad sesi Claude (`retrieval_compare.py`, `v7_compare.py`, `mapper-cli-v7.exe`); kalau scratchpad hilang, build CLI dari `cmd/bpmn-impact-mapper`.
+  2. Putuskan dengan aturan di dokumen v7 (Cuti > 5/10 dan tidak ada kasus ERP turun). Isi hasil di dokumen.
+  3. Kalau lolos: commit, tag `freeze-eval-v7`, build `bin/mapper-server-v7.exe` di repo utama dengan tree bersih (pindahkan sementara berkas yang belum di-commit; build dari `git worktree` tidak mendapat stempel VCS), lalu `python -B -u experiments/tools/eval_v7.py --block erp campaign` dan `--block cuti campaign` (10 run), lalu `score`.
+- **Rubrik E3 v5 masih menunggu kuota subagen** (lihat entri sore di bawah).
+
 ### 8 Desember 2026 (sore) · Claude · Perbaikan v6 aturan pola, dua held-out baru, perbandingan encoder
 
 Permintaan Haqi: perbaiki sistem (v6) dan selesaikan hari ini (perbaikan, tes, freeze, tes lagi); uji ulang hanya kasus penting/lemah. Simple-ERP tetap studi utama; Simple-Cuti hanya uji lintas repo. Lock versi paling lambat Senin/Selasa depan.

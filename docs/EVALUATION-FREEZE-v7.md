@@ -65,4 +65,29 @@ reference files than in v6. One pass, no prompt or parameter change after
 the Simple-Cuti numbers are read; a later change makes Simple-Cuti a
 development set and is reported as such.
 
-_Result: to be filled._
+Partial result (8 December 2026, paired files only, no model):
+
+| Case | Refs | v6 | v7 paired files only |
+|---|---:|---|---|
+| Simple-ERP, 6 cases | 10 | 10 | 10 |
+| Simple-Cuti skip | 2 | 0 | 0 |
+| Simple-Cuti redo | 3 | 2 | 3 (`service_test.go` as the pair of `service.go`) |
+| Simple-Cuti switch | 2 | 2 | 2 |
+| Simple-Cuti add-task | 3 | 1 | 1 |
+| Simple-Cuti total | 10 | 5 | 6 |
+
+Pairing adds 0 to 3 files per case, as VERIFY candidates.
+
+The variant with the query bridge needs the model (SSH tunnel) and is run
+next; it decides by the rule above.
+
+_Result with the bridge: to be filled._
+
+## Quick planning pass
+
+If v7 passes, `python -B experiments/tools/eval_v7.py --block erp|cuti
+campaign` runs one pass with pattern rules on and seed 42: the two v6
+held-out cases, redo, skip, switch and nfc on Simple-ERP (6 runs) and skip,
+redo, switch and add-task on Simple-Cuti (4 runs). It is compared with the v5
+runs of the same case and seed; the planning rules of v6 are part of v7, so
+that comparison mixes both changes and is reported as such.
