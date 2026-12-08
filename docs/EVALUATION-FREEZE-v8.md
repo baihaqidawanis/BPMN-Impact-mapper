@@ -150,6 +150,20 @@ because it was already set up; v7 did not pass its own rule (see the v7
 correction), so a v8 win means "better than v7", not "better than the v5
 system reported in E3".
 
+Second cut, the same night, during run 4 of `test-v8` and still before any
+result was read: `dev-v7` is dropped as well (`DROPPED`), leaving 28 runs.
+The development guard compares `dev-v8` with the stored E3 v5 runs of the
+same four cases (seed 42, rules on, `experiments/eval-v5/results.json`;
+`DEV_BASELINE` in `eval_v8.py`). Rule 2 now reads: the mean F1 of `dev-v8`
+over the four cases is at least the mean of those v5 runs minus 0.05. For
+the same inputs, `dev-v8` runs `skip` on the canonical diagram
+`poc-patterns-tau/skip-l2-canonical`, as E3 did, instead of the simplified
+`skip-l2` of the v7 block. The two rules then answer two questions: rule 1
+(held-out) whether the v8 changes beat v7, and rule 2 (development) whether
+v8 as a whole keeps the level of the system reported in E3. The v5 runs were
+made earlier on the same model and tunnel, so day-to-day drift of the
+inference server is not controlled; the book states this.
+
 ## Change control
 
 No code, prompt or parameter change after the first `test-*` run is read. A

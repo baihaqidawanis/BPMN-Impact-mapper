@@ -5,12 +5,12 @@ Two arms on the same cases and seeds, pattern rules on:
 - v7: bin/mapper-server-v7.exe, a clean build of freeze-eval-v7;
 - v8: bin/mapper-server-v8.exe, a clean build of freeze-eval-v8.
 
-Blocks, run in this order (48 runs):
+Blocks, run in this order (28 runs after Haqi's cut of 8 December 2026):
 
 - test-v8, test-v7: the four Simple-ERP held-out cases, seeds 42-44 (12 runs each);
-- dev-v8, dev-v7: the ten Simple-ERP E3 cases, seed 42 (10 runs each);
-- cuti-v8: the four Simple-Cuti cases, seed 42 (4 runs); its v7 arm is the
-  stored experiments/eval-v7-cuti/ block.
+- dev-v8: the four Simple-ERP E3 pattern cases, seed 42 (4 runs), compared
+  with the stored E3 v5 runs of experiments/eval-v5/results.json;
+- dev-v7 and cuti-v8: defined but dropped from the run list.
 
 Each block runs its arm's binary under another name, so a running
 mapper-server.exe is never touched, and frees the model's GPU memory when its
@@ -62,19 +62,19 @@ for folder, holdouts in (("poc-patterns-v6", V6_HOLDOUT), ("poc-patterns-v8", V8
 TEST_SEEDS = (42, 43, 44)
 
 # The ten E3 cases of eval_v5, copied before any Simple-Cuti import can swap
-# them. Skip uses the simplified Level 2 diagram, as in the v7 Simple-ERP block
-# (docs/EVALUATION-FREEZE-v7.md), so its before.bpmn is exempt from the
-# byte-copy check.
+# them. Skip keeps the canonical Level 2 diagram of E3, so dev-v8 runs the
+# same inputs as the stored E3 v5 runs it is compared with.
 DEV_CASES = dict(ev.CASES)
-DEV_CASES["skip"] = ("pattern", E + "poc-patterns-tau/skip-l2")
 DEV_CANONICAL = dict(ev.CANONICAL)
-SIMPLIFIED = {"skip"}
+SIMPLIFIED = set()
 # Cut by Haqi on 8 December 2026, after run 1 of test-v8 and before any result
-# was read: the two held-out blocks, and the development blocks on the four
-# E3 pattern cases only (32 runs). A dropped block keeps its definition but
-# ends at once.
-DROPPED = {"cuti-v8"}
+# was read: the two held-out blocks, and dev-v8 on the four E3 pattern cases
+# (28 runs). The development guard compares dev-v8 with the stored E3 v5 runs
+# (seed 42, rules on) instead of a dev-v7 block. A dropped block keeps its
+# definition but ends at once.
+DROPPED = {"cuti-v8", "dev-v7"}
 DEV_RUN = ["skip", "redo", "switch", "nfc"]
+DEV_BASELINE = ROOT / "experiments" / "eval-v5" / "results.json"  # E3, freeze-eval-v5
 CUTI_CASES = ["skip", "redo", "switch", "add-task"]
 CUTI_V7 = ROOT / "experiments" / "eval-v7-cuti" / "results.json"
 
@@ -189,13 +189,13 @@ def wilcoxon_signed_rank(differences):
     return w_plus, len(d), extreme / total
 
 
-def scored_runs(path):
-    """Valid runs of a scored block, keyed by (case, seed)."""
+def scored_runs(path, mode="on"):
+    """Valid runs of a scored block in one rules mode, keyed by (case, seed)."""
     if not path.exists():
         return None
     out = {}
     for run in json.loads(path.read_text(encoding="utf-8"))["runs"]:
-        if run.get("problems") or not run.get("files"):
+        if run.get("problems") or not run.get("files") or run.get("mode", mode) != mode:
             continue
         out[(run["case"], str(run["seed"]))] = run["files"]
     return out
@@ -213,7 +213,7 @@ def cmd_compare(args):
     lines = ["# Evaluation v8: v8 against v7", "",
              "Decision rule and outcome as in docs/EVALUATION-FREEZE-v8.md: whole-plan file F1 per run.", ""]
     test8, test7 = scored_runs(OUT / "test-v8" / "results.json"), scored_runs(OUT / "test-v7" / "results.json")
-    dev8, dev7 = scored_runs(OUT / "dev-v8" / "results.json"), scored_runs(OUT / "dev-v7" / "results.json")
+    dev8, dev5 = scored_runs(OUT / "dev-v8" / "results.json"), scored_runs(DEV_BASELINE)
     verdicts = []
 
     lines += ["## Test: held-out cases (pairs of the same case and seed)", ""]
@@ -247,28 +247,25 @@ def cmd_compare(args):
         if not complete:
             lines.append("\nThe test blocks are incomplete, so rule 1 is not decided.")
 
-    lines += ["", "## Development guard: the four Simple-ERP E3 pattern cases, seed 42", ""]
-    if "dev-v8" in DROPPED:
-        lines.append("Not run (dropped by Haqi's decision, docs/EVALUATION-FREEZE-v8.md): "
-                     "a drop on the development cases is not checked.")
-    elif dev8 is None or dev7 is None:
-        lines.append("Not scored yet: run `score` for dev-v8 and dev-v7.")
+    lines += ["", "## Development guard: the four Simple-ERP E3 pattern cases, seed 42, against E3 v5", ""]
+    if dev8 is None or dev5 is None:
+        lines.append("Not scored yet: run `score` for dev-v8 (the v5 runs are experiments/eval-v5/results.json).")
         verdicts.append(None)
     else:
-        lines += ["| Case | F1 v7 | F1 v8 |", "|---|---:|---:|"]
-        f7, f8 = [], []
+        lines += ["| Case | F1 v5 (E3) | F1 v8 |", "|---|---:|---:|"]
+        f5, f8 = [], []
         for case in DEV_RUN:
-            a, b = dev7.get((case, "42")), dev8.get((case, "42"))
+            a, b = dev5.get((case, "42")), dev8.get((case, "42"))
             lines.append(f"| {case} | {fmt(a and a['f1'])} | {fmt(b and b['f1'])} |")
             if a is not None and b is not None:
-                f7.append(a["f1"])
+                f5.append(a["f1"])
                 f8.append(b["f1"])
-        m7, m8 = mean(f7), mean(f8)
-        complete = len(f7) == len(f8) == len(DEV_RUN)
-        lines += ["", f"Mean F1 over the {len(f7)} cases scored in both arms: v7 {fmt(m7)}, v8 {fmt(m8)}; "
-                      f"the guard needs v8 at least {fmt(None if m7 is None else m7 - 0.05)}."]
+        m5, m8 = mean(f5), mean(f8)
+        complete = len(f5) == len(f8) == len(DEV_RUN)
+        lines += ["", f"Mean F1 over the {len(f5)} cases scored in both: v5 {fmt(m5)}, v8 {fmt(m8)}; "
+                      f"the guard needs v8 at least {fmt(None if m5 is None else m5 - 0.05)}."]
         if complete:
-            verdicts.append(m8 >= m7 - 0.05 - 1e-12)
+            verdicts.append(m8 >= m5 - 0.05 - 1e-12)
         else:
             lines.append("The development blocks are incomplete, so rule 2 is not decided.")
             verdicts.append(None)
