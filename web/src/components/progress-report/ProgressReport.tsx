@@ -8,11 +8,11 @@ export function ProgressReport() {
   return (
     <div className={styles.page}>
       <ResultTabs panels={[
-        { id: "progress", label: "Progress since last week", content: <ProgressPanel /> },
-        { id: "e3", label: "E3 planning (30 runs)", content: <E3Panel /> },
-        { id: "retrieval", label: "Retrieval methods & RRF k", content: <RetrievalPanel /> },
-        { id: "v7", label: "v7 cross-language retrieval", content: <V7Panel /> },
-        { id: "glossary", label: "How to read the numbers", content: <GlossaryPanel /> },
+        { id: "progress", label: "Progres minggu ini", content: <ProgressPanel /> },
+        { id: "e3", label: "Planning E3 (30 run)", content: <E3Panel /> },
+        { id: "retrieval", label: "Metode retrieval & RRF k", content: <RetrievalPanel /> },
+        { id: "v7", label: "v7 retrieval lintas bahasa", content: <V7Panel /> },
+        { id: "glossary", label: "Cara membaca angka", content: <GlossaryPanel /> },
       ]} />
     </div>
   );
