@@ -2,7 +2,7 @@
 
 import * as Tabs from "@radix-ui/react-tabs";
 import type { ReactNode } from "react";
-import styles from "./page.module.css";
+import styles from "./ProgressReport.module.css";
 
 export function ResultTabs({ panels }: { panels: { id: string; label: string; content: ReactNode }[] }) {
   return (

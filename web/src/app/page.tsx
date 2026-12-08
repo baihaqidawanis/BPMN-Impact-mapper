@@ -19,6 +19,7 @@ import { PlanningContextView } from "@/components/PlanningContextView";
 import { BatchAnalysis } from "@/components/BatchAnalysis";
 import { BenchmarkSummary } from "@/components/BenchmarkSummary";
 import { PlanRubricView } from "@/components/PlanRubricView";
+import { ProgressReport } from "@/components/progress-report/ProgressReport";
 import { analysisRepository, rememberAnalysisRepository } from "@/lib/analysis-repository";
 import { WorkspaceShell, type WorkspaceView } from "@/components/WorkspaceShell";
 import { WorkspaceOverview } from "@/components/WorkspaceOverview";
@@ -404,6 +405,7 @@ export default function Home() {
               <Tabs.Trigger value="experiments">Run experiments</Tabs.Trigger>
               <Tabs.Trigger value="evaluation">Evaluate a report</Tabs.Trigger>
               <Tabs.Trigger value="rubric">Plan rubric</Tabs.Trigger>
+              <Tabs.Trigger value="progress">Progress report</Tabs.Trigger>
             </Tabs.List>
             <Tabs.Content value="benchmarks" className={styles.tabPanel} forceMount>
               <BenchmarkSummary />
@@ -438,6 +440,9 @@ export default function Home() {
             </Tabs.Content>
             <Tabs.Content value="rubric" className={styles.tabPanel} forceMount>
               <PlanRubricView />
+            </Tabs.Content>
+            <Tabs.Content value="progress" className={styles.tabPanel}>
+              <ProgressReport />
             </Tabs.Content>
           </Tabs.Root>
         </div>

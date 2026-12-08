@@ -1,4 +1,4 @@
-import styles from "./page.module.css";
+import styles from "./ProgressReport.module.css";
 
 // Numbers below are copied from saved outputs:
 // - methods and ablation: outputs/rrf-k-sweep-poc7-2026-12-05 (k60) and outputs/hybrid-ablation-2026-12-07
@@ -12,7 +12,7 @@ export function ProgressPanel() {
     { date: "5 Dec", items: ["Three review modes: Detailed, Standard, Fast", "Lecturer requests started: retrieval per method, RRF k sensitivity, multi-level BPMN (feature built)"] },
     { date: "6 Dec", items: ["Invisible task (τ) rule book: skip, redo, switch drawn as direct flows", "RRF k = 60 kept after the sweep"] },
     { date: "7 Dec", items: ["Validators for SQL columns and Go struct members", "Hybrid component ablation and τ retrieval benchmark", "Evaluation design E1–E3 and first frozen builds"] },
-    { date: "8 Dec", items: ["Frozen build freeze-eval-v5: E3 30 runs on Simple-ERP, 8 runs on Simple-Cuti", "v6 pattern-rule fixes and two new held-out cases (frozen, not run)", "Encoder comparison MiniLM vs multilingual E5: MiniLM kept", "v7 query bridge and paired files for cross-language retrieval"] },
+    { date: "8 Dec", items: ["Frozen build freeze-eval-v5: E3 30 runs on Simple-ERP, 8 runs on Simple-Cuti", "v6 pattern-rule fixes and two new held-out cases (frozen, not run)", "Encoder comparison MiniLM vs multilingual E5: MiniLM kept", "v7 query bridge and paired files: Simple-Cuti 5/10 → 9/10 reference files reaching the planner; frozen as freeze-eval-v7"] },
   ];
   const requests: [string, string, string][] = [
     ["Retrieval per method (BM25, Semantic, Fusion, Hybrid)", "Done", "7 cases, see the Retrieval tab"],
@@ -29,7 +29,7 @@ export function ProgressPanel() {
           <li>Pattern rules on vs off (E3, 12 runs each): mean file F1 <b>0.79</b> vs <b>0.56</b>; failed plans 1 vs 3; mean time 3.4 vs 5.2 min (Mann-Whitney U = 99, p = 0.119).</li>
           <li>Hybrid retrieval on 7 cases: Recall@10 <b>0.905</b>, MAP 0.326; BM25, Semantic and Fusion stay under Recall@10 0.11.</li>
           <li>Pattern detectors (E1, 25 BPMN pairs): Skip 3/3, Redo 2/2, Switch 3/3, NFC 2/3 (NFC Level 2 drawn with call activities is missed); no detector fired on the 14 pairs without a pattern.</li>
-          <li>Simple-Cuti: reference files reaching the planner 5/10 (v5) → 6/10 with v7 paired files; the query-bridge result is being measured.</li>
+          <li>Simple-Cuti (Indonesian labels, English code): reference files reaching the planner 5/10 in v5 → <b>9/10</b> with the v7 query bridge and paired files; Simple-ERP stays 10/10.</li>
         </ul>
       </section>
       <section>
@@ -65,6 +65,13 @@ export function RetrievalPanel() {
     ["60 (used)", "0.326", "0.310", "0.833"],
     ["80", "0.326", "0.310", "0.833"],
   ];
+  const contribution: [string, string, string][] = [
+    ["BM25 alone, no BPMN context", "0.071", "0.048"],
+    ["Semantic alone, no BPMN context", "0.071", "0.011"],
+    ["BM25 + Semantic (Fusion), no BPMN context", "0.107", "0.031"],
+    ["Hybrid without change context", "0.107", "0.050"],
+    ["Hybrid (BM25 + Semantic + BPMN context)", "0.905", "0.326"],
+  ];
   const ablation: [string, string, string, string][] = [
     ["Hybrid (production)", "0.326", "0.833", "0.905"],
     ["Without change context", "0.050", "0.071", "0.107"],
@@ -91,6 +98,14 @@ export function RetrievalPanel() {
         <p className={styles.note}>BM25 and Semantic do not use RRF; Fusion is the same at every k. Only NFC (0.500 → 0.458) and supplier payment (0.393 → 0.417) move, in opposite directions, so k = 60 from the original RRF paper is kept.</p>
       </section>
       <section>
+        <h2>Contribution of BM25, Semantic and BPMN context</h2>
+        <table className={styles.table}>
+          <thead><tr><th>Configuration</th><th>R@10</th><th>MAP</th></tr></thead>
+          <tbody>{contribution.map(c => <tr key={c[0]}>{c.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
+        </table>
+        <p className={styles.note}>BPMN context (the activities before and after the change, branch conditions, process name) adds about +0.80 Recall@10; combining BM25 and Semantic without it adds about +0.04. Which lane matters more once context is present (Hybrid with only BM25 vs only Semantic) has not been measured.</p>
+      </section>
+      <section>
         <h2>Hybrid ablation (one component off at a time)</h2>
         <table className={styles.table}>
           <thead><tr><th>Variant</th><th>MAP</th><th>R@5</th><th>R@10</th></tr></thead>
@@ -103,12 +118,12 @@ export function RetrievalPanel() {
 
 export function V7Panel() {
   const rows: [string, string, string, string, string][] = [
-    ["Simple-ERP, 6 cases", "10", "10", "10", "pending"],
-    ["Simple-Cuti skip", "2", "0", "0", "pending"],
-    ["Simple-Cuti redo", "3", "2", "3", "pending"],
-    ["Simple-Cuti switch", "2", "2", "2", "pending"],
-    ["Simple-Cuti add task", "3", "1", "1", "pending"],
-    ["Simple-Cuti total", "10", "5", "6", "pending"],
+    ["Simple-ERP, 6 cases", "10", "10", "10", "10"],
+    ["Simple-Cuti skip", "2", "0", "0", "2"],
+    ["Simple-Cuti redo", "3", "2", "3", "3"],
+    ["Simple-Cuti switch", "2", "2", "2", "2"],
+    ["Simple-Cuti add task", "3", "1", "1", "2"],
+    ["Simple-Cuti total", "10", "5", "6", "9"],
   ];
   return (
     <>
@@ -134,8 +149,32 @@ export function V7Panel() {
           <thead><tr><th>Case</th><th>Reference files</th><th>v6</th><th>v7 paired files only</th><th>v7 full</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
-        <p className={styles.note}>Count of reference files among the files the planner receives (Top 10 per change plus up to three related files). v7 is used only if Simple-Cuti exceeds 5/10 and no Simple-ERP case loses a file.</p>
+        <p className={styles.note}>Count of reference files among the files the planner receives (Top 10 per change plus up to three related files). Rule written before the numbers: v7 is used only if Simple-Cuti exceeds 5/10 and no Simple-ERP case loses a file. <b>v7 passed</b> and is frozen as <code>freeze-eval-v7</code>. Words the model chose for Simple-Cuti skip: approve, request, review, leave, decision. On Simple-ERP redo the reference file stays in the list but moves from rank 2 to rank 10.</p>
       </section>
     </>
+  );
+}
+
+export function GlossaryPanel() {
+  const terms: [string, string][] = [
+    ["Recall@10 (R@10)", "Share of the reference files found in the Top 10. The planner reads the whole Top 10, so this is the number that matters most here."],
+    ["MRR", "How early the first reference file appears: rank 1 gives 1, rank 2 gives 0.5, rank 3 gives 0.33. Hybrid's 0.31 means the first reference file is around rank 3 on average."],
+    ["MAP", "Average precision over all reference files at their ranks. Low values with a high R@10 mean the files are found but not always at the top."],
+    ["P@10", "Share of the Top 10 that are reference files. With one or two reference files per case it is at most 0.1 or 0.2."],
+    ["File P / R / F1", "Precision, recall and F1 of the files a plan proposes to edit against the reference files of the case."],
+    ["Change context", "The BPMN around the changed element: activities directly before and after, branch conditions and the process name, added to the search query."],
+    ["Branch context (BM25)", "Labels and conditions of the gateway branches, added to the BM25 query."],
+    ["Process context (Semantic)", "The process name added to the semantic query."],
+    ["U and p (Mann-Whitney)", "U compares the two groups of F1 values; p is the chance of a difference this large if the modes were equal. p < 0.05 is significant; the pooled E3 test gives p = 0.119, a consistent direction that is not yet significant."],
+    ["Seeds 42 / 43 / 44", "Fixed random seeds of the model. All three are reported to show the spread; no seed is chosen as best."],
+    ["RRF k", "Constant of reciprocal rank fusion; a larger k flattens the weight of top ranks. k = 20, 60 and 80 give almost the same result, so the standard k = 60 is used."],
+  ];
+  return (
+    <section>
+      <h2>How to read the numbers</h2>
+      <table className={styles.table}>
+        <tbody>{terms.map(([t, d]) => <tr key={t}><td><b>{t}</b></td><td>{d}</td></tr>)}</tbody>
+      </table>
+    </section>
   );
 }
