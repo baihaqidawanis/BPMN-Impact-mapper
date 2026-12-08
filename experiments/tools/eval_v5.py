@@ -207,11 +207,12 @@ def planned_blocks():
     The pattern cases come first, on and off seed by seed, so a partial
     campaign already holds paired data for the ablation test."""
     blocks = []
-    for seed in range(42, 47):
+    # Reduced on 2026-12-08 by Haqi (time, unstable tunnel) before the seed 43
+    # scores were computed: three seeds for the pattern cases, one for the rest.
+    for seed in range(42, 45):
         blocks.append(("on", seed, list(PATTERN)))
         blocks.append(("off", seed, list(PATTERN)))
-    for seed in range(42, 45):
-        blocks.append(("on", seed, list(OTHERS)))
+    blocks.append(("on", 42, list(OTHERS)))
     return blocks
 
 

@@ -32,7 +32,7 @@ mixed with v5 results; the v5 run list starts from the first run.
 | Case study | `C:\Simple-ERP` at `c9344971a573d5c44d9d4e58f23657eda4d18a86`, read-only, with the working tree as it stood since 2026-11-27 16:08 (see below) |
 | Model | Ollama `qwen3.5:35b-a3b` Q4, digest `3460ffeede54…` (recorded per run in `provenance.model_digest`) |
 | Retrieval | Hybrid (BPMN-context BM25 + semantic, RRF k=60), Top 10 |
-| Planning | Fast strategy, protocol `focused-ultra-light-v12-fast`, profile `coding` (temperature 0.6), seeds 42–46 (`--agent-seed`) |
+| Planning | Fast strategy, protocol `focused-ultra-light-v12-fast`, profile `coding` (temperature 0.6), seeds 42–44 (`--agent-seed`; 42–46 before the reduction below) |
 | Pattern rules | on (`--pattern-rules=on`) for main runs, off for the ablation runs |
 | τ context | on (`--tau-context=on`) |
 
@@ -258,6 +258,23 @@ and off can be compared seed by seed.
 | Held-out, generic path | Redo GR create (named), Switch AP payment (named) | on | 42–44 | 6 |
 | Generic | Add task, Add XOR, Combined, Unchanged control | on | 42–44 | 12 |
 | | | | **Total** | **58** |
+
+**Reduced run list (2026-12-08, decision by Haqi).** After 12 runs (seed 42
+complete, seed 43 on complete) the list was cut to 30 runs because of time
+and a tunnel that dropped four times that day. The decision was taken before
+any seed 43 score was computed. Seeds 45 and 46 are not run at all.
+
+| Block | Cases | Mode | Seeds | Runs |
+|---|---|---|---|---:|
+| Pattern | Skip L2 τ, Redo τ, Switch τ, NFC L3 | on | 42–44 | 12 |
+| Ablation | the same four | off | 42–44 | 12 |
+| Held-out and generic | Redo GR create, Switch AP payment, Add task, Add XOR, Combined, Unchanged control | on | 42 | 6 |
+| | | | **Total** | **30** |
+
+With three seeds a per-case exact Mann-Whitney test cannot fall below
+p = 0.10, so the primary test is the pooled one over the four pattern cases
+(12 vs 12); per-case results are reported descriptively. The held-out and
+generic cases are a single run each and are reported descriptively.
 
 Pattern rules do not fire on the held-out and generic cases, so they run in
 one mode only.
