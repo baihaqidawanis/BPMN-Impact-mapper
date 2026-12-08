@@ -17,15 +17,17 @@ import (
 // Ollama calls a local Ollama model through /api/chat with a JSON schema,
 // temperature 0 and a fixed seed, so the same labels give the same words.
 type Ollama struct {
-	base   string
-	model  string
-	seed   int
-	client *http.Client
+	base        string
+	model       string
+	seed        int
+	contextSize int
+	client      *http.Client
 }
 
 // NewOllama accepts only a numeric loopback HTTP URL and a local model, like
-// the planning agent.
-func NewOllama(baseURL, model string, seed int, timeout time.Duration) (*Ollama, error) {
+// the planning agent. contextSize should match the planning agent's, so
+// Ollama keeps one loaded runner instead of reloading the model per call.
+func NewOllama(baseURL, model string, seed, contextSize int, timeout time.Duration) (*Ollama, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
 		return nil, errors.New("invalid Ollama URL")
@@ -40,11 +42,14 @@ func NewOllama(baseURL, model string, seed int, timeout time.Duration) (*Ollama,
 	if seed < 0 {
 		seed = 42
 	}
+	if contextSize <= 0 {
+		contextSize = 32768
+	}
 	if timeout <= 0 {
 		timeout = 3 * time.Minute
 	}
 	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Ollama{base: strings.TrimRight(baseURL, "/"), model: model, seed: seed, client: client}, nil
+	return &Ollama{base: strings.TrimRight(baseURL, "/"), model: model, seed: seed, contextSize: contextSize, client: client}, nil
 }
 
 func (o *Ollama) Identity() string { return o.model }
@@ -59,7 +64,7 @@ func (o *Ollama) Generate(ctx context.Context, system, user string, schema map[s
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
-		"options": map[string]any{"temperature": 0, "top_k": 1, "seed": o.seed, "num_predict": 4096, "num_ctx": 16384},
+		"options": map[string]any{"temperature": 0, "top_k": 1, "seed": o.seed, "num_predict": 4096, "num_ctx": o.contextSize},
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

@@ -60,11 +60,14 @@ const (
 	QueryBridgeURLEnvironment   = "BPMN_IMPACT_QUERY_BRIDGE_URL"
 	DefaultQueryBridgeURL       = "http://127.0.0.1:11435"
 	DefaultQueryBridgeSeed      = 42
+	// DefaultQueryBridgeContext matches the server's default --agent-context.
+	DefaultQueryBridgeContext = 32768
 )
 
-// NewQueryBridge returns a bridge that asks model at baseURL.
-func NewQueryBridge(baseURL, model string, seed int) (*querybridge.Bridge, error) {
-	generator, err := querybridge.NewOllama(baseURL, model, seed, 3*time.Minute)
+// NewQueryBridge returns a bridge that asks model at baseURL with the given
+// context size (the planning agent's, so the model is not reloaded).
+func NewQueryBridge(baseURL, model string, seed, contextSize int) (*querybridge.Bridge, error) {
+	generator, err := querybridge.NewOllama(baseURL, model, seed, contextSize, 3*time.Minute)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +85,7 @@ func QueryBridgeFromEnvironment() (*querybridge.Bridge, error) {
 	if url == "" {
 		url = DefaultQueryBridgeURL
 	}
-	return NewQueryBridge(url, model, DefaultQueryBridgeSeed)
+	return NewQueryBridge(url, model, DefaultQueryBridgeSeed, DefaultQueryBridgeContext)
 }
 
 func envOff(name string) bool {

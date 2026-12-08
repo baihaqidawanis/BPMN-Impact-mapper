@@ -31,7 +31,9 @@ Both are generic: no glossary, no repository-specific word or path.
    Words outside the vocabulary are dropped, so the model cannot add a term
    the code does not contain. Up to 16 words per change are added to the BM25
    query, the semantic query ("Code terms: …") and the source-caller seed.
-   Temperature 0, `top_k` 1, seed 42; answers are cached per prompt. When the
+   Temperature 0, `top_k` 1, seed 42, and the planning agent's context size
+   (so Ollama does not reload the model between bridge and agent calls);
+   answers are cached per prompt. When the
    model is unavailable the analysis continues without the bridge and reports
    `QUERY_BRIDGE_UNAVAILABLE`. Server: `--query-bridge on|off` (default on,
    uses `--agent-model`); CLI: `BPMN_IMPACT_QUERY_BRIDGE_MODEL`.

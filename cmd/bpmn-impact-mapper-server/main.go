@@ -215,7 +215,7 @@ func run(arguments []string) error {
 			log.Printf("query bridge off: no --agent-model")
 			break
 		}
-		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed)
+		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed, *agentContext)
 		if err != nil {
 			return fmt.Errorf("query bridge: %w", err)
 		}
