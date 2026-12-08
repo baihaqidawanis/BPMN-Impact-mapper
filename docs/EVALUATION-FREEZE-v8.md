@@ -138,11 +138,14 @@ E3 protocol.
 ## Run list cut (8 December 2026, 23:30)
 
 After run 1 of `test-v8` and before any result was read, Haqi cut the run list
-to the two held-out blocks, `test-v8` and `test-v7` (24 runs, about 2.5 hours).
-`dev-v8`, `dev-v7` and `cuti-v8` are not run (`DROPPED` in `eval_v8.py`). The
-decision therefore rests on rule 1 alone: v8 replaces v7 if its mean held-out
-F1 is higher. Rule 2 is not checked, so a drop on the development cases would
-go unseen; the book states this limit. The v7 arm stays the comparison
+to 32 runs (about 3.3 hours): `test-v8` and `test-v7` unchanged (24 runs), and
+`dev-v8` and `dev-v7` on the four E3 pattern cases only (`skip`, `redo`,
+`switch`, `nfc`, seed 42; `DEV_RUN` in `eval_v8.py`). The four were picked as
+the pattern cases of E3, not by any result. `cuti-v8` is not run (`DROPPED`).
+Rule 2 now reads: the mean F1 of `dev-v8` over the four cases is at least the
+mean of `dev-v7` minus 0.05. Without the generic cases, the v5 held-outs and
+the control, a drop there would go unseen; the book states this limit. The v7
+arm stays the comparison
 because it was already set up; v7 did not pass its own rule (see the v7
 correction), so a v8 win means "better than v7", not "better than the v5
 system reported in E3".

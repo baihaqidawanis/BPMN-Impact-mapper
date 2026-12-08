@@ -70,9 +70,11 @@ DEV_CASES["skip"] = ("pattern", E + "poc-patterns-tau/skip-l2")
 DEV_CANONICAL = dict(ev.CANONICAL)
 SIMPLIFIED = {"skip"}
 # Cut by Haqi on 8 December 2026, after run 1 of test-v8 and before any result
-# was read: only the two held-out blocks run (24 runs). These blocks keep their
-# definition but have an empty run list, so the campaign ends without them.
-DROPPED = {"dev-v8", "dev-v7", "cuti-v8"}
+# was read: the two held-out blocks, and the development blocks on the four
+# E3 pattern cases only (32 runs). A dropped block keeps its definition but
+# ends at once.
+DROPPED = {"cuti-v8"}
+DEV_RUN = ["skip", "redo", "switch", "nfc"]
 CUTI_CASES = ["skip", "redo", "switch", "add-task"]
 CUTI_V7 = ROOT / "experiments" / "eval-v7-cuti" / "results.json"
 
@@ -99,7 +101,7 @@ def configure(block):
         def dev_problems():
             return [p for p in ev.input_problems()
                     if not any(p.startswith(f"{c}: before.bpmn is not a byte copy") for c in SIMPLIFIED)]
-        return arm, [("on", 42, list(DEV_CASES))], dev_problems
+        return arm, [("on", 42, list(DEV_RUN))], dev_problems
     import eval_v5_cuti as cuti  # sets the Simple-Cuti case study, cases and snapshot check on ev
     ev.OUT = OUT / block  # eval_v5_cuti set its own folder on import
     ev.RUNS, ev.RUBRIC, ev.BLIND = ev.OUT / "runs.csv", ev.OUT / "rubric.csv", ev.OUT / "blind"
@@ -245,7 +247,7 @@ def cmd_compare(args):
         if not complete:
             lines.append("\nThe test blocks are incomplete, so rule 1 is not decided.")
 
-    lines += ["", "## Development guard: Simple-ERP E3 cases, seed 42", ""]
+    lines += ["", "## Development guard: the four Simple-ERP E3 pattern cases, seed 42", ""]
     if "dev-v8" in DROPPED:
         lines.append("Not run (dropped by Haqi's decision, docs/EVALUATION-FREEZE-v8.md): "
                      "a drop on the development cases is not checked.")
@@ -255,24 +257,18 @@ def cmd_compare(args):
     else:
         lines += ["| Case | F1 v7 | F1 v8 |", "|---|---:|---:|"]
         f7, f8 = [], []
-        for case in DEV_CASES:
+        for case in DEV_RUN:
             a, b = dev7.get((case, "42")), dev8.get((case, "42"))
-            if case == "unchanged":
-                edit = lambda f: "-" if f is None else ("false edit" if f.get("false_edit") else "no false edit")
-                lines.append(f"| {case} (control) | {edit(a)} | {edit(b)} |")
-                continue
             lines.append(f"| {case} | {fmt(a and a['f1'])} | {fmt(b and b['f1'])} |")
             if a is not None and b is not None:
                 f7.append(a["f1"])
                 f8.append(b["f1"])
         m7, m8 = mean(f7), mean(f8)
-        control7, control8 = dev7.get(("unchanged", "42")), dev8.get(("unchanged", "42"))
-        complete = len(f7) == len(f8) == len(DEV_CASES) - 1 and control7 is not None and control8 is not None
+        complete = len(f7) == len(f8) == len(DEV_RUN)
         lines += ["", f"Mean F1 over the {len(f7)} cases scored in both arms: v7 {fmt(m7)}, v8 {fmt(m8)}; "
                       f"the guard needs v8 at least {fmt(None if m7 is None else m7 - 0.05)}."]
         if complete:
-            control_ok = not control8.get("false_edit") or bool(control7.get("false_edit"))
-            verdicts.append(m8 >= m7 - 0.05 - 1e-12 and control_ok)
+            verdicts.append(m8 >= m7 - 0.05 - 1e-12)
         else:
             lines.append("The development blocks are incomplete, so rule 2 is not decided.")
             verdicts.append(None)
