@@ -24,6 +24,33 @@ type redoContract struct {
 	UserReentry     bool     // the loop re-enters a user activity
 	HasVersionRetry bool     // the redo flow names a stale version
 	VersionCheck    string   // repeated system activity whose text names the version check
+	NewDecision     bool     // the decision itself is new in this change
+	NewChecks       []string // repeated system activities that are new in this change
+	Anchor          string   // existing activity the new check goes with
+	AnchorTyp       string   // its BPMN type
+}
+
+// NewCheck reports a redo behind a check drawn in this change: the decision or
+// a repeated system step is new, so the branch needs new code that takes it.
+// Otherwise the redo only reroutes an answer the process already gives.
+func (c redoContract) NewCheck() bool {
+	return c.NewDecision || len(c.NewChecks) > 0
+}
+
+// checkOwner names where the new check of a redo goes.
+func (c redoContract) checkOwner() string {
+	if c.Anchor != "" {
+		return newStepOwner(c.Anchor, c.AnchorTyp)
+	}
+	return "the server code that runs the existing checks of this request"
+}
+
+func (c redoContract) newCheckNames() string {
+	var names []string
+	if c.NewDecision {
+		names = append(names, c.Decision)
+	}
+	return quoteNames(append(names, c.NewChecks...))
 }
 
 var (
@@ -68,6 +95,27 @@ func redoContracts(pc *domain.ProcessContext) []redoContract {
 	return out
 }
 
+// hasClientRouteRedo reports a redo that re-enters a user step without a new
+// check: the change is the route back, which lives where the step is shown.
+func hasClientRouteRedo(pc *domain.ProcessContext) bool {
+	for _, c := range userReentryRedos(pc) {
+		if !c.NewCheck() {
+			return true
+		}
+	}
+	return false
+}
+
+// hasNewCheckRedo reports a redo behind a check drawn in this change.
+func hasNewCheckRedo(pc *domain.ProcessContext) bool {
+	for _, c := range redoContracts(pc) {
+		if c.NewCheck() {
+			return true
+		}
+	}
+	return false
+}
+
 // userReentryRedos returns the redo contracts whose loop re-enters a user
 // activity.
 func userReentryRedos(pc *domain.ProcessContext) []redoContract {
@@ -95,6 +143,7 @@ func redoContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) redoCon
 	flowText := tauFlowText(f)
 	c.Statuses = extractUpperStatusTokens(flowText)
 	c.HasVersionRetry = redoVersionDocCue.MatchString(flowText)
+	c.NewDecision = isNewElement(pc, tau.Source.ID)
 	for _, a := range tau.Activities {
 		if a.Role != "repeated" {
 			continue
@@ -105,6 +154,11 @@ func redoContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) redoCon
 		}
 		c.Repeated = append(c.Repeated, name)
 		if !isUserActivity(a.Type) {
+			if isNewElement(pc, a.ID) {
+				c.NewChecks = append(c.NewChecks, name)
+			} else if c.Anchor == "" {
+				c.Anchor, c.AnchorTyp = name, a.Type
+			}
 			c.RepeatedSystem = append(c.RepeatedSystem, name)
 			if c.HasVersionRetry && c.VersionCheck == "" && redoVersionDocCue.MatchString(elementText(pc.After, a.ID)) {
 				c.VersionCheck = name
@@ -115,6 +169,14 @@ func redoContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) redoCon
 		c.Target, c.TargetType = displayName(tau.Target), tau.Target.Type
 	}
 	c.UserReentry = isUserActivity(c.TargetType)
+	if c.NewCheck() && c.Anchor == "" {
+		if el := existingActivityBefore(pc.After, pc.Before, tau.Source.ID); el != nil {
+			c.Anchor, c.AnchorTyp = strings.TrimSpace(el.Name), el.Type
+		}
+	}
+	if !c.NewCheck() {
+		c.Anchor, c.AnchorTyp = "", ""
+	}
 	return c
 }
 
@@ -138,13 +200,27 @@ func (c redoContract) plannerLine() string {
 		repeated = "the steps in between"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "REDO OUTCOME (from the BPMN change): at decision '%s', the new branch %q returns to '%s', so %s run again. The redo adds no activity: the repeated steps keep their current behaviour, and the change is the route back.", c.Decision, cond, c.Target, repeated)
-	if c.UserReentry {
+	fmt.Fprintf(&b, "REDO OUTCOME (from the BPMN change): at decision '%s', the new branch %q returns to '%s', so %s run again.", c.Decision, cond, c.Target, repeated)
+	switch {
+	case c.NewCheck():
+		fmt.Fprintf(&b, " The check that takes this branch is new in this change (%s): implement it in %s, together with the existing checks of this request and before anything is stored, and let it fail the way those checks fail.", c.newCheckNames(), c.checkOwner())
+		if c.UserReentry {
+			fmt.Fprintf(&b, " The route back is that failure answer: '%s' shows it and stays open for the user to correct the input and repeat; change the code that presents '%s' only when inspected source shows it cannot show the server's failure message or loses the user's input. Nothing is repeated automatically.", c.Target, c.Target)
+		}
+	case c.UserReentry:
+		b.WriteString(" The redo adds no activity: the repeated steps keep their current behaviour, and the change is the route back.")
 		fmt.Fprintf(&b, " The loop re-enters the user step '%s', so the route back belongs in the code that presents that step: when '%s' takes this branch, show '%s' again with the current data and wait for the user to repeat it; nothing is repeated automatically.", c.Target, c.Decision, c.Target)
-		if len(c.RepeatedSystem) > 0 {
+		if len(c.RepeatedSystem) > 0 && c.HasVersionRetry {
+			still := "still exists"
+			if len(c.Statuses) > 0 {
+				still = "is still " + strings.Join(c.Statuses, " / ")
+			}
+			fmt.Fprintf(&b, " Keep the system steps it repeats (%s) and their single failure answer as they are: after that answer the client reads the same record again, and a record that %s with a newer version than the one sent marks this branch, while an unchanged version marks another failure. Change server code only when inspected source shows the record cannot be read again.", quoteNames(c.RepeatedSystem), still)
+		} else if len(c.RepeatedSystem) > 0 {
 			fmt.Fprintf(&b, " Keep the system steps it repeats (%s) as they are unless inspected source shows they cannot yet tell the client that this branch was taken.", quoteNames(c.RepeatedSystem))
 		}
-	} else {
+	default:
+		b.WriteString(" The redo adds no activity: the repeated steps keep their current behaviour, and the change is the route back.")
 		fmt.Fprintf(&b, " The loop re-enters the system step '%s', so the route back belongs in %s.", c.Target, stepOwner(c.Target, c.TargetType))
 	}
 	if c.HasVersionRetry {
@@ -165,6 +241,11 @@ func (c redoContract) plannerLine() string {
 func redoAssessmentGuidance(pc *domain.ProcessContext) string {
 	var out string
 	for _, c := range redoContracts(pc) {
+		if c.NewCheck() {
+			out += fmt.Sprintf(" Because this BPMN change adds an invisible redo behind a new check (decision '%s' now returns to '%s'), mark RELEVANT %s, together with its test, when inspected source shows it; mark the code that presents '%s' RELEVANT only when source shows it cannot show the server's failure message or loses the user's input, otherwise WEAK.",
+				c.Decision, c.Target, c.checkOwner(), c.Target)
+			continue
+		}
 		owner := stepOwner(c.Target, c.TargetType)
 		if c.UserReentry {
 			owner = fmt.Sprintf("the code that presents the user step '%s' and handles the answer of its server call", c.Target)
@@ -192,6 +273,13 @@ func (c redoContract) reviewerInstruction() string {
 	cond := c.Condition
 	if cond == "" {
 		cond = "the new branch"
+	}
+	if c.NewCheck() {
+		s := fmt.Sprintf(" In an invisible redo at decision '%s', verify that the new check (%s) runs on the server with the existing checks of the request, before anything is stored, and fails like them; that the branch %q returns to '%s'", c.Decision, c.newCheckNames(), cond, c.Target)
+		if c.UserReentry {
+			s += " for the user to correct and repeat (no automatic repeat)"
+		}
+		return s + "; and that the other branches and a first attempt that passes the decision are unchanged."
 	}
 	s := fmt.Sprintf(" In an invisible redo at decision '%s', verify that the branch %q returns to '%s'", c.Decision, cond, c.Target)
 	if c.UserReentry {
@@ -260,6 +348,11 @@ func redoPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
 	}
 	var issues []string
 	for _, c := range userReentryRedos(pc) {
+		if c.NewCheck() {
+			// The route back is the server's failure answer; the
+			// client recovery checks below do not apply.
+			continue
+		}
 		issues = append(issues, c.polishIssues(plan)...)
 	}
 	return issues

@@ -52,6 +52,7 @@ KEY = ROOT / ".data" / "eval-v5-blind-key.json"
 PLANS = ROOT / ".data" / "plans"
 SESSIONS = ROOT / ".data" / "agent-sessions"
 FREEZE_TAG = "freeze-eval-v5"
+TITLE = "# Evaluation v5 results"
 
 
 def _tag_commit(tag):
@@ -469,7 +470,7 @@ def cmd_score(args):
         scored.append(item)
     valid = [s for s in scored if not s["problems"] and s["files"]]
     failures = [s for s in valid if s["files"].get("no_plan")]
-    lines = ["# Evaluation v5 results", "",
+    lines = [TITLE, "",
              f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze): {len(valid)}, "
              f"of which {len(failures)} ended without a plan and score as method failures (F1 0, rubric 0).", ""]
     bad = [s for s in scored if s["problems"] or not s["files"]]

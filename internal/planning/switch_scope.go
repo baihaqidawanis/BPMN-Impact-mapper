@@ -3,6 +3,7 @@ package planning
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
@@ -23,6 +24,10 @@ type switchContract struct {
 	BeforeTyp           string   // its BPMN type
 	Outcomes            []string // upper-case status tokens of the switched outcome
 	UserStep            bool     // a user activity takes the decision or runs after the switch
+	FailureRoute        bool     // the switch enters the failure route the process already has
+	BeforeNew           bool     // the activity before the decision is new in this change
+	Anchor              string   // closest activity before the decision that the before graph has
+	AnchorTyp           string   // its BPMN type
 	ConditionPatterns   []string
 	ConditionQueryTerms []string
 }
@@ -32,7 +37,12 @@ var (
 	switchAbortSeparateCauseRe = regexp.MustCompile(`(?i)\b(?:precondition|guard|stale\s+version|non[- ]?[a-z_]+|db\s+(?:read|query|lookup|error)|database\s+(?:read|query|error)|read\s+fail|query\s+fail|lookup\s+fail)\b`)
 	switchExistingFailureCue   = regexp.MustCompile(`(?i)\b(?:preconditions?|existing\s+(?:checks?|failures?|errors?|guards?|validations?)|(?:read|query|lookup|database|db)\s+(?:fail\w*|errors?))\b`)
 	switchWordTokenRe          = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_-]{2,}`)
-	switchConditionStop        = map[string]bool{
+	// switchFailureRouteCue reads a failure route on the branch a switch
+	// enters, in Indonesian or English labels ("Tidak; Ditolak / gagal; tidak
+	// commit", "fails, no commit"). A stored rejection ("Set PR REJECTED") is
+	// an outcome of the process, not a failure.
+	switchFailureRouteCue = regexp.MustCompile(`(?i)\b(?:gagal|fail(?:s|ed|ure|ing)?|errors?|tidak\s+(?:di)?commit|tanpa\s+commit|no\s+commit|not\s+committed|roll(?:s|ed)?\s*back)\b`)
+	switchConditionStop   = map[string]bool{
 		"ada": true, "yang": true, "semua": true, "the": true, "any": true,
 		"all": true, "has": true, "have": true, "are": true, "not": true,
 		"with": true, "for": true, "from": true, "when": true, "this": true,
@@ -114,10 +124,11 @@ func switchContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) switc
 	f := tauFlow(pc, tau)
 	c.Condition = tauCondition(f)
 	c.Outcomes = extractUpperStatusTokens(tauFlowText(f))
+	beforeID := ""
 	for _, a := range tau.Activities {
 		switch a.Role {
 		case "before":
-			c.Before, c.BeforeTyp = displayName(a.ElementContext), a.Type
+			c.Before, c.BeforeTyp, beforeID = displayName(a.ElementContext), a.Type, a.ID
 			c.UserStep = c.UserStep || isUserActivity(a.Type)
 		case "to":
 			c.To = append(c.To, displayName(a.ElementContext))
@@ -127,8 +138,22 @@ func switchContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) switc
 	if c.Before == "" {
 		// The rule book lists the activity before the decision as part of
 		// the current branch ("from"); read it from the graph.
-		c.Before, c.BeforeTyp = activityBefore(pc.After, tau.Source.ID)
-		c.UserStep = c.UserStep || isUserActivity(c.BeforeTyp)
+		if el := upstreamActivity(pc.After, tau.Source.ID, func(*domain.Element) bool { return true }); el != nil {
+			c.Before, c.BeforeTyp, beforeID = strings.TrimSpace(el.Name), el.Type, el.ID
+			c.UserStep = c.UserStep || isUserActivity(c.BeforeTyp)
+		}
+	}
+	if isNewElement(pc, beforeID) {
+		// A step drawn in this change has no code yet: the decision goes
+		// with the code of the existing step before it.
+		if el := existingActivityBefore(pc.After, pc.Before, tau.Source.ID); el != nil {
+			c.BeforeNew = true
+			c.Anchor, c.AnchorTyp = strings.TrimSpace(el.Name), el.Type
+		}
+	}
+	if switchFailureRouteCue.MatchString(switchTargetText(pc, tau)) {
+		c.FailureRoute = true
+		c.Outcomes = nil
 	}
 	c.Target = displayName(tau.Target)
 	if strings.Contains(strings.ToLower(tau.Target.Type), "gateway") {
@@ -140,7 +165,7 @@ func switchContractOf(pc *domain.ProcessContext, tau domain.InvisibleTask) switc
 		c.To = append([]string{c.Target}, c.To...)
 		c.UserStep = c.UserStep || isUserActivity(tau.Target.Type)
 	}
-	if len(c.Outcomes) == 0 && len(c.To) > 0 {
+	if len(c.Outcomes) == 0 && len(c.To) > 0 && !c.FailureRoute {
 		// Without a status on the flow, the first switched step names it.
 		c.Outcomes = extractUpperStatusTokens(c.To[0])
 	}
@@ -226,6 +251,51 @@ func hasSwitchAbortOnCondition(line string, c switchContract) bool {
 	return !switchAbortSeparateCauseRe.MatchString(tail)
 }
 
+// switchTargetText is the text of the branch a switch enters: the target
+// element, the other flows into it, and for a join the elements those flows
+// come from.
+func switchTargetText(pc *domain.ProcessContext, tau domain.InvisibleTask) string {
+	g := pc.After
+	own := map[string]bool{}
+	for _, id := range tau.FlowIDs {
+		own[id] = true
+	}
+	join := false
+	if el := g.Elements[tau.Target.ID]; el != nil {
+		join = strings.Contains(strings.ToLower(el.Type), "gateway")
+	}
+	parts := []string{elementText(g, tau.Target.ID)}
+	ids := make([]string, 0, len(g.Flows))
+	for id := range g.Flows {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		f := g.Flows[id]
+		if f == nil || own[id] || f.TargetRef != tau.Target.ID {
+			continue
+		}
+		parts = append(parts, f.Name, f.Condition, f.Documentation)
+		if join {
+			parts = append(parts, elementText(g, f.SourceRef))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// owner names the code that takes the decision: the code of the step right
+// before it, or, when that step is new in this change, the code of the
+// existing step before it.
+func (c switchContract) owner() string {
+	if c.BeforeNew {
+		return newStepOwner(c.Anchor, c.AnchorTyp)
+	}
+	if c.Before != "" {
+		return stepOwner(c.Before, c.BeforeTyp)
+	}
+	return "the code that takes this decision"
+}
+
 func (c switchContract) outcomeText() string {
 	if len(c.Outcomes) == 0 {
 		return ""
@@ -254,12 +324,18 @@ func (c switchContract) plannerLine() string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "SWITCH OUTCOME (from the BPMN change): at decision '%s', the new branch %q leaves the current branch and continues at '%s' on another branch of the process, so %s run there", c.Decision, cond, c.Target, to)
-	if o := c.outcomeText(); o != "" {
-		fmt.Fprintf(&b, " and give the outcome %s", o)
+	if c.FailureRoute {
+		b.WriteString(". That branch is the failure route the process already has: on the new branch the request fails like the existing failures, so nothing of the current branch is stored (no status, version, record or audit change) and the existing failure answer is returned. The decision is a new precondition of the current branch and runs before its first write.")
+	} else {
+		if o := c.outcomeText(); o != "" {
+			fmt.Fprintf(&b, " and give the outcome %s", o)
+		}
+		b.WriteString(". A switch is a completed route: on this branch the process ends with that branch's outcome, stored the way that branch stores it, not with an error, a failed request or a rollback. Only the failures the process already had, and a failure to read the data the decision needs, stay errors.")
 	}
-	b.WriteString(". A switch is a completed route: on this branch the process ends with that branch's outcome, stored the way that branch stores it, not with an error, a failed request or a rollback. Only the failures the process already had, and a failure to read the data the decision needs, stay errors.")
-	if c.Before != "" {
-		fmt.Fprintf(&b, " The decision is taken right after '%s', so it belongs in %s.", c.Before, stepOwner(c.Before, c.BeforeTyp))
+	if c.BeforeNew {
+		fmt.Fprintf(&b, " The decision follows '%s', which is new in this change and has no code yet: put both in %s.", c.Before, c.owner())
+	} else if c.Before != "" {
+		fmt.Fprintf(&b, " The decision is taken right after '%s', so it belongs in %s.", c.Before, c.owner())
 	}
 	if !c.UserStep {
 		b.WriteString(" No user step takes the decision or runs after it, so the user interface needs no change.")
@@ -278,10 +354,7 @@ func switchAssessmentGuidance(pc *domain.ProcessContext) string {
 }
 
 func (c switchContract) assessmentGuidance() string {
-	owner := "the code that takes this decision"
-	if c.Before != "" {
-		owner = stepOwner(c.Before, c.BeforeTyp)
-	}
+	owner := c.owner()
 	to := quoteNames(c.To)
 	if to == "" {
 		to = "the steps of the other branch"
@@ -314,6 +387,10 @@ func (c switchContract) reviewerInstruction() string {
 	}
 	s := fmt.Sprintf(" In an invisible switch at decision '%s', verify that the branch %q continues at '%s' and completes %s (stored, not reported as an error or rolled back), that only the existing failures and a failure to read the decision's data abort, and that the existing route into '%s' is unchanged.",
 		c.Decision, cond, c.Target, outcome, c.Target)
+	if c.FailureRoute {
+		s = fmt.Sprintf(" In an invisible switch at decision '%s', verify that the branch %q ends on the existing failure route '%s' like the existing failures: the check runs before the first write of the current branch, nothing is stored, and the current branch and the existing route into '%s' are otherwise unchanged.",
+			c.Decision, cond, c.Target, c.Target)
+	}
 	if !c.UserStep {
 		s += " No user step is involved: do not require user-interface changes or mark NO_ACTION client files REVISE."
 	}
@@ -356,6 +433,10 @@ func validateSwitchRouting(pc *domain.ProcessContext, plan FilePlan) error {
 }
 
 func (c switchContract) validateRouting(plan FilePlan) error {
+	if c.FailureRoute {
+		// The switched branch is the failure route: an error there is correct.
+		return nil
+	}
 	cond := c.Condition
 	if cond == "" {
 		cond = "the switch condition"
@@ -389,6 +470,10 @@ func switchPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {
 }
 
 func (c switchContract) polishIssues(plan FilePlan) []string {
+	if c.FailureRoute {
+		// The stored-outcome checks below do not apply to a failure route.
+		return nil
+	}
 	cond := c.Condition
 	if cond == "" {
 		cond = "the switch condition"

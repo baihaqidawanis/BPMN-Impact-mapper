@@ -116,7 +116,7 @@ func TestPatternDetectionOnAnotherRepository(t *testing.T) {
 		{"tau-redo", "redo/R2", "redo_invisible_loop", redoPlannerLine,
 			[]string{"'Boleh disimpan?'", "returns to 'Ubah progres harian'", "re-enters the user step", "version check in 'Periksa permintaan dan versi data'"}},
 		{"tau-switch", "switch/R3", "switch_invisible_branch", switchPlannerLine,
-			[]string{"'Overdue?'", "continues at 'Siapkan respons penolakan'", "'Kirim hasil perubahan'", "system step 'Cek target date'", "user interface needs no change"}},
+			[]string{"'Overdue?'", "continues at 'Siapkan respons penolakan'", "'Kirim hasil perubahan'", "'Cek target date', which is new in this change", "system step 'Periksa permintaan dan versi data'", "user interface needs no change"}},
 		// A stored-choice NFC across a request boundary that already existed.
 		{"nfc-stored", "", "nfc_stored_route", nfcPlannerLine,
 			[]string{"'Tandai jalur verifikasi FAST atau FULL'", "after 'Kirim hasil perubahan'", "'Verifikasi progres oleh atasan'", "'Jalur cocok?'", "'Baca jalur tersimpan' reads the stored value", "FAST / FULL"}},

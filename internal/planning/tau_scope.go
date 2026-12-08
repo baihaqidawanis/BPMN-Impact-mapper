@@ -70,8 +70,44 @@ func elementText(g *domain.Graph, id string) string {
 // activityBefore is the closest named activity upstream of a node in g (ties
 // broken by ID), with its BPMN type.
 func activityBefore(g *domain.Graph, id string) (string, string) {
+	if el := upstreamActivity(g, id, func(*domain.Element) bool { return true }); el != nil {
+		return strings.TrimSpace(el.Name), el.Type
+	}
+	return "", ""
+}
+
+// existingActivityBefore is the closest named activity upstream of a node in
+// the after graph that the before graph already has (new activities on the
+// way are passed through): the step whose code a new step sits next to.
+func existingActivityBefore(after, before *domain.Graph, id string) *domain.Element {
+	if before == nil {
+		return nil
+	}
+	return upstreamActivity(after, id, func(el *domain.Element) bool { return before.Elements[el.ID] != nil })
+}
+
+// isNewElement reports an element of the after graph that the before graph
+// does not have.
+func isNewElement(pc *domain.ProcessContext, id string) bool {
+	return pc != nil && pc.Before != nil && id != "" && pc.Before.Elements[id] == nil
+}
+
+// newStepOwner names where a step that is new in this change goes: with the
+// code of the existing step that runs just before it. For a user step that
+// code is the server side that handles its request, before it stores anything.
+func newStepOwner(anchor, typ string) string {
+	if isUserActivity(typ) {
+		return fmt.Sprintf("the server code that handles the request of the existing user step '%s', before it stores anything", anchor)
+	}
+	return stepOwner(anchor, typ)
+}
+
+// upstreamActivity is the closest named activity upstream of a node in g that
+// accept admits (ties broken by ID). Named activities accept refuses are
+// passed through.
+func upstreamActivity(g *domain.Graph, id string, accept func(*domain.Element) bool) *domain.Element {
 	if g == nil {
-		return "", ""
+		return nil
 	}
 	rev := map[string][]string{}
 	for _, f := range g.Flows {
@@ -91,7 +127,7 @@ func activityBefore(g *domain.Graph, id string) (string, string) {
 				}
 				seen[src] = true
 				el := g.Elements[src]
-				if el != nil && isNamedActivity(el) {
+				if el != nil && isNamedActivity(el) && accept(el) {
 					if best == nil || el.ID < best.ID {
 						best = el
 					}
@@ -101,11 +137,11 @@ func activityBefore(g *domain.Graph, id string) (string, string) {
 			}
 		}
 		if best != nil {
-			return strings.TrimSpace(best.Name), best.Type
+			return best
 		}
 		frontier = next
 	}
-	return "", ""
+	return nil
 }
 
 func isNamedActivity(el *domain.Element) bool {

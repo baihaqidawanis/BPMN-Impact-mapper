@@ -71,7 +71,7 @@ func weakSourceRequests(bundle EvidenceBundle, decisions []CandidateDecision, li
 		}
 		candidates = append(prioritized, candidates...)
 	}
-	clientRetryLoop := hasUserReentryRedo(bundle.ProcessContext)
+	clientRetryLoop := hasClientRouteRedo(bundle.ProcessContext)
 	if clientRetryLoop {
 		// An invisible redo that re-enters a user step is routed where that
 		// step is presented: read the client component first, with a
@@ -445,10 +445,10 @@ func lightNeedsMoreSourceWithContext(pc *domain.ProcessContext, candidates []Can
 	if !proposed {
 		return true
 	}
-	if hasUserReentryRedo(pc) && roles["frontend"] {
+	if hasClientRouteRedo(pc) && roles["frontend"] {
 		return false
 	}
-	if hasSystemSwitch(pc) && roles["backend"] && roles["test"] {
+	if (hasSystemSwitch(pc) || hasNewCheckRedo(pc)) && roles["backend"] && roles["test"] {
 		return false
 	}
 	if hasCrossRequestStoredRouteNFC(pc) && roles["backend"] && roles["test"] {
