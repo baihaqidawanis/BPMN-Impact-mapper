@@ -135,6 +135,13 @@ export function V7Panel() {
     ["Simple-Cuti tambah task", "3", "1", "1", "2"],
     ["Total Simple-Cuti", "10", "5", "6", "9"],
   ];
+  const planning: [string, string, string, string, string, string][] = [
+    ["Skip", "2/2", "0", "0.50", "1 benar, 1 terlewat, 1 salah", "3.3"],
+    ["Redo", "3/3", "0.33", "0.57", "2 benar, 1 terlewat, 2 salah", "5.7"],
+    ["Switch", "2/2", "0.50", "0", "0 benar, 2 terlewat, 1 salah", "6.4"],
+    ["Tambah task", "2/3", "0.40", "0.40", "1 benar, 2 terlewat, 1 salah", "2.0"],
+    ["Rata-rata", "9/10", "0.31", "0.37", "4 benar dari 10, 5 salah", "4.4"],
+  ];
   return (
     <>
       <section>
@@ -162,6 +169,17 @@ export function V7Panel() {
         </table>
         <p className={styles.note}>Angkanya adalah jumlah file jawaban yang sampai ke planner (10 teratas per perubahan ditambah maksimal 3 file terkait). Aturan yang ditulis sebelum angkanya keluar: v7 hanya dipakai kalau Simple-Cuti di atas 5/10 dan tidak ada kasus Simple-ERP yang kehilangan file. <b>v7 lolos</b> dan dibekukan sebagai <code>freeze-eval-v7</code>. Di redo Simple-ERP, file jawabannya tetap masuk tapi turun dari peringkat 2 ke 10.</p>
         <Verdict tone="good">Simple-Cuti naik dari 5/10 ke 9/10 dan Simple-ERP tidak kehilangan apa pun. Catatan: v7 dirancang setelah melihat kegagalan Simple-Cuti, jadi masih perlu dicek di repo yang tidak dipakai saat merancang.</Verdict>
+      </section>
+      <section>
+        <h2>Uji kilat planning v7 (Simple-Cuti, aturan nyala, seed 42)</h2>
+        <table className={styles.table}>
+          <thead><tr><th>Kasus</th><th>File jawaban sampai ke planner</th><th title={TIP.F1}>F1 v5</th><th title={TIP.F1}>F1 v7</th><th>Detail v7</th><th>Menit v7</th></tr></thead>
+          <tbody>
+            {planning.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{i === 3 ? <b>{v}</b> : v}</td>)}</tr>)}
+          </tbody>
+        </table>
+        <p className={styles.note}>Satu run per kasus, dibandingkan dengan run v5 pada kasus dan seed yang sama. Aturan planning v6 sudah termasuk di v7, jadi selisihnya gabungan perubahan v6 dan v7.</p>
+        <Verdict tone="mixed">Retrieval sudah membawa 9 dari 10 file jawaban ke planner, tapi planner baru memilih 4 dari 10 (v5: 3 dari 10) dan file salahnya turun dari 7 ke 5. Skip dan redo naik, add task sama, switch turun ke 0 padahal kedua file jawabannya ada di daftar. Kelemahan berikutnya ada di cara planner memilih file, bukan lagi di pencarian.</Verdict>
       </section>
     </>
   );

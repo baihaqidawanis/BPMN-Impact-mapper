@@ -129,3 +129,21 @@ case-study file, so `eval_v7.py` exempts this one case (`SIMPLIFIED`) from that
 check. The server binary is unchanged; only the evaluation input changed after
 the tag. E3 v5 and the quick retrieval test above used `skip-l2-canonical`, so a
 v7 skip result is not a like-for-like comparison with them.
+
+## Quick planning pass result (Simple-Cuti, 8 December 2026)
+
+Four runs, pattern rules on, seed 42, build `freeze-eval-v7`, all valid. Full
+table: `experiments/eval-v7-cuti/results.md`.
+
+| Case | Reference files reaching the planner | F1 v5 | F1 v7 | v7 TP / FP / FN | Minutes v7 |
+|---|---|---:|---:|---|---:|
+| skip | 2/2 | 0 | 0.50 | 1 / 1 / 1 | 3.3 |
+| redo | 3/3 | 0.33 | 0.57 | 2 / 2 / 1 | 5.7 |
+| switch | 2/2 | 0.50 | 0 | 0 / 1 / 2 | 6.4 |
+| add-task | 2/3 | 0.40 | 0.40 | 1 / 1 / 2 | 2.0 |
+| mean | 9/10 | 0.31 | 0.37 | 4 / 5 / 6 | 4.4 |
+
+The planner now receives 9 of the 10 reference files but edits 4 (v5: 3), with
+5 wrong files (v5: 7). Switch drops to 0 although both of its reference files are
+in the planner's list (ranks 8 and 3). The v6 planning rules are part of v7, so
+the difference mixes both changes. One run per case: an indication, not a test.

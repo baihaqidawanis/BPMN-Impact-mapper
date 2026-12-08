@@ -1,0 +1,5 @@
+run,case,mode,seed,analysis_id,session_id,plan_id,status,active_ms,started_at,note
+1,skip,on,42,1d337aaf48fdbcf76fa8260ab0cdf7bd,96941d96a049741c1780c67af7602a52,5c704a3c0f5c420134aa62ac4b82488f,NEEDS_REVIEW,195854,2026-12-08T18:45:30,Review finished. Model approval is not independent validation.
+2,redo,on,42,4e3512f4f9e71e852f482c30670d23de,706cda7b38e0c6522a37c78c2ce4f89d,5adc953271eb449fe558c91cb315b462,NEEDS_REVIEW,340443,2026-12-08T18:49:33,Review finished. Model approval is not independent validation.
+3,switch,on,42,75c17a75a515984f616147937e275a22,7b30a2877be168e1d961acae8e0c3748,d76c6e38d65d18fd236ce72a3dc5b56d,NEEDS_REVIEW,384893,2026-12-08T18:55:52,Review finished. Model approval is not independent validation.
+4,add-task,on,42,24bf96ffeeef90b53af03cffd025983f,2c778f778f8fa3d47d77ac1dc78f8b06,e9e438fd3d66824ba1518cdc295e166d,NEEDS_REVIEW,121217,2026-12-08T19:03:01,Review finished. Model approval is not independent validation.
