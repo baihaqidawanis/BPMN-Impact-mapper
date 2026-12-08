@@ -13,7 +13,7 @@ Stages, per run or per stored report:
   edited  - ADD, MODIFY or REMOVE in the final plan
 
 Usage:
-  python -B experiments/tools/funnel.py runs <results.json> [--block erp|cuti|v5|v5-cuti] [-- <agent-bundle flags>]
+  python -B experiments/tools/funnel.py runs <results.json> [--block erp|cuti|v5|v5-cuti|<eval_v8 block>] [-- <agent-bundle flags>]
   python -B experiments/tools/funnel.py reports <outdir> <label> [<label> ...]
 
 `runs` reads .data/analyses, .data/agent-sessions and .data/plans, checks
@@ -91,6 +91,9 @@ def configure(block):
     if block in ("erp", "cuti"):
         import eval_v7
         eval_v7.configure(block)
+    elif block.startswith(("test-", "dev-", "cuti-")):
+        import eval_v8
+        eval_v8.configure(block)
     elif block == "v5-cuti":
         import eval_v5_cuti  # noqa: F401  (sets the Simple-Cuti cases on eval_v5)
     return ev
