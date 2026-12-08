@@ -88,6 +88,29 @@ type Service struct {
 	views           map[string]View
 }
 
+// AgentLimits returns the evidence bundle limits a session of this review mode
+// uses for the selected changes. Evaluation tools call it to rebuild the exact
+// bundle a planner received from a stored report.
+func AgentLimits(selected domain.Report, mode string, groupRetargetFlows, disablePatternRules bool) planning.Limits {
+	limit := 3
+	related := 1
+	if mode != "full" {
+		limit = 1
+		related = -1
+		for _, c := range selected.Changes {
+			if len(c.Impacts) > limit {
+				limit = len(c.Impacts)
+			}
+		}
+	}
+	limits := planning.Limits{CandidatesPerChange: limit, RelatedPerChange: related, EvidencePerCandidate: 2, ExcerptRunes: 320}
+	limits.GroupGatewayChanges = mode != "full"
+	limits.GroupGatewayBranches = mode != "full"
+	limits.DisablePatternRules = disablePatternRules
+	limits.GroupRetargetFlows = groupRetargetFlows && mode != "full"
+	return limits
+}
+
 func (s *Service) Check(ctx context.Context) error {
 	if s == nil {
 		return errors.New("model disabled")
@@ -131,22 +154,7 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 	if changeIndex >= 0 {
 		selected.Changes = []domain.Change{report.Changes[changeIndex]}
 	}
-	limit := 3
-	related := 1
-	if mode != "full" {
-		limit = 1
-		related = -1
-		for _, c := range selected.Changes {
-			if len(c.Impacts) > limit {
-				limit = len(c.Impacts)
-			}
-		}
-	}
-	limits := planning.Limits{CandidatesPerChange: limit, RelatedPerChange: related, EvidencePerCandidate: 2, ExcerptRunes: 320}
-	limits.GroupGatewayChanges = mode != "full"
-	limits.GroupGatewayBranches = mode != "full"
-	limits.DisablePatternRules = s.DisablePatternRules
-	limits.GroupRetargetFlows = s.GroupRetargetFlows && mode != "full"
+	limits := AgentLimits(selected, mode, s.GroupRetargetFlows, s.DisablePatternRules)
 	bundle := planning.BuildAgentBundle(selected, limits)
 	var resumeIdentity *planning.ProviderIdentity
 	var elapsedAtStart int64

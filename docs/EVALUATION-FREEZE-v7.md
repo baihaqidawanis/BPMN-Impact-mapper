@@ -107,9 +107,53 @@ Simple-Cuti skip: `approve, request, review, leave, decision, save, reject`;
 add-task: `counts, days, dates, request, submit`. One bridge call per
 analysis; the first call loads the model.
 
+### Correction: the measure counted the report, not the planner's bundle
+
+Found on 8 December 2026 after the quick planning pass, while tracing why the
+planning F1 barely moved. The test above counted the Top 10 of every report
+change plus three related files. The evaluated planner (`ultra-light`, the
+mode of every campaign) receives a smaller set:
+
+- Subordinate sequence-flow changes are folded into the gateway or task that
+  owns them. A flow without its own context passes on only files the owner
+  already has (`mergeAgentLead` with `existingOnly`,
+  `internal/planning/agent_bundle_grouping.go`); its other files are dropped.
+- Modes other than `full` build the bundle with `RelatedPerChange = -1`
+  (`internal/agentjobs/service.go`), so no related file, and therefore no
+  paired file of v7, reaches the planner.
+
+`cmd/agent-bundle` rebuilds the bundle with the server's own limits and
+grouping (`agentjobs.AgentLimits`, `planning.BuildAgentBundle`); for all 40
+stored campaign sessions (E3, Simple-Cuti v5 and v7) the rebuilt bundle equals
+the stored one. `experiments/tools/funnel.py reports` recounts the same
+reports at both stages:
+
+| Case | Refs | v6 report / bundle | v7 paired files only report / bundle | v7 full report / bundle |
+|---|---:|---|---|---|
+| Simple-ERP, 6 cases | 10 | 10 / 10 | 10 / 10 | 10 / 10 |
+| Simple-Cuti skip | 2 | 0 / 0 | 0 / 0 | 2 / 2 |
+| Simple-Cuti redo | 3 | 2 / 2 | 3 / 2 | 3 / 1 |
+| Simple-Cuti switch | 2 | 2 / 1 | 2 / 1 | 2 / 0 |
+| Simple-Cuti add-task | 3 | 1 / 1 | 1 / 1 | 2 / 2 |
+| Simple-Cuti total | 10 | 5 / **4** | 6 / **4** | 9 / **5** |
+
+Measured as the rule states it (files the planner receives), Simple-Cuti goes
+from 4 to 5 of 10, which does not exceed 5: **v7 does not pass its own rule.**
+The bridge works at the retrieval stage (5 to 9 of 10 in the report); the
+files it finds are lost in the handoff to the planner. The v7 runs remain
+valid measurements of v7. The handoff is addressed in v8
+(`docs/EVALUATION-FREEZE-v8.md`).
+
+The bridge is also not reproducible in practice. The same Simple-Cuti skip
+input (fingerprint `e2d934db`) got `approve, request, repeatable, review,
+save, decision, trace` in the quick test and `approve, request, role,
+repeatable, twice, review, save, decision, trace, records` in the campaign
+run, with the same model, seed 42, temperature 0 and context 32768; the
+planner bundle then held 2 and 1 of the 2 reference files.
+
 ## Quick planning pass
 
-v7 passed, and by Haqi's decision the quick planning pass is the Simple-Cuti
+v7 was taken as passed at the time (see the correction above), and by Haqi's decision the quick planning pass is the Simple-Cuti
 block only: `python -B experiments/tools/eval_v7.py --block cuti campaign`,
 skip, redo, switch and add-task with pattern rules on and seed 42 (4 runs). It is compared with the v5
 runs of the same case and seed; the planning rules of v6 are part of v7, so
@@ -135,15 +179,18 @@ v7 skip result is not a like-for-like comparison with them.
 Four runs, pattern rules on, seed 42, build `freeze-eval-v7`, all valid. Full
 table: `experiments/eval-v7-cuti/results.md`.
 
-| Case | Reference files reaching the planner | F1 v5 | F1 v7 | v7 TP / FP / FN | Minutes v7 |
+| Case | Reference files in the report / in the planner's bundle | F1 v5 | F1 v7 | v7 TP / FP / FN | Minutes v7 |
 |---|---|---:|---:|---|---:|
-| skip | 2/2 | 0 | 0.50 | 1 / 1 / 1 | 3.3 |
-| redo | 3/3 | 0.33 | 0.57 | 2 / 2 / 1 | 5.7 |
-| switch | 2/2 | 0.50 | 0 | 0 / 1 / 2 | 6.4 |
-| add-task | 2/3 | 0.40 | 0.40 | 1 / 1 / 2 | 2.0 |
-| mean | 9/10 | 0.31 | 0.37 | 4 / 5 / 6 | 4.4 |
+| skip | 2/2 / 1/2 | 0 | 0.50 | 1 / 1 / 1 | 3.3 |
+| redo | 3/3 / 2/3 | 0.33 | 0.57 | 2 / 2 / 1 | 5.7 |
+| switch | 2/2 / 0/2 | 0.50 | 0 | 0 / 1 / 2 | 6.4 |
+| add-task | 2/3 / 2/3 | 0.40 | 0.40 | 1 / 1 / 2 | 2.0 |
+| mean | 9/10 / 5/10 | 0.31 | 0.37 | 4 / 5 / 6 | 4.4 |
 
-The planner now receives 9 of the 10 reference files but edits 4 (v5: 3), with
-5 wrong files (v5: 7). Switch drops to 0 although both of its reference files are
-in the planner's list (ranks 8 and 3). The v6 planning rules are part of v7, so
+The first column was first reported as files reaching the planner; it counts
+the report. The planner's bundle (`funnel.py runs`) held 5 of the 10 reference
+files and the plans edit 4 of them (v5: bundle 4, edited 3), with 5 wrong files
+(v5: 7). Switch drops to 0 because both of its reference files sit only in
+flows without context that are folded into the gateways, so neither reaches
+the planner (see the correction above). The v6 planning rules are part of v7, so
 the difference mixes both changes. One run per case: an indication, not a test.

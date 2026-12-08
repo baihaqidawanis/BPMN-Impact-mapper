@@ -17,7 +17,7 @@ export function ProgressPanel() {
     { date: "5 Des", items: ["Tiga mode review: Detailed, Standard, Fast", "Mulai permintaan dosen: retrieval per metode, uji RRF k, BPMN multi-level (fiturnya sudah jadi)"] },
     { date: "6 Des", items: ["Aturan task tak terlihat (τ): skip, redo, switch yang digambar sebagai panah langsung", "RRF k = 60 dipertahankan setelah diuji"] },
     { date: "7 Des", items: ["Validator kolom SQL dan field struct Go", "Ablasi komponen Hybrid dan benchmark retrieval τ", "Desain evaluasi E1 sampai E3 dan build beku pertama"] },
-    { date: "8 Des", items: ["Build beku freeze-eval-v5: E3 30 run di Simple-ERP, 8 run di Simple-Cuti", "Perbaikan aturan pola v6 dan dua kasus held-out baru (dibekukan, belum dijalankan)", "Bandingkan encoder MiniLM dan E5 multibahasa: MiniLM tetap dipakai", "v7 jembatan istilah dan pasangan file: file jawaban Simple-Cuti yang sampai ke planner naik dari 5/10 ke 9/10, dibekukan sebagai freeze-eval-v7"] },
+    { date: "8 Des", items: ["Build beku freeze-eval-v5: E3 30 run di Simple-ERP, 8 run di Simple-Cuti", "Perbaikan aturan pola v6 dan dua kasus held-out baru (dibekukan, belum dijalankan)", "Bandingkan encoder MiniLM dan E5 multibahasa: MiniLM tetap dipakai", "v7 jembatan istilah dan pasangan file: file jawaban Simple-Cuti di laporan naik dari 5/10 ke 9/10, tapi yang sampai ke planner hanya 4/10 ke 5/10 (koreksi setelah ditelusuri)"] },
   ];
   const requests: [string, string, string][] = [
     ["Retrieval per metode (BM25, Semantic, Fusion, Hybrid)", "Selesai", "7 kasus, lihat tab Retrieval"],
@@ -34,9 +34,9 @@ export function ProgressPanel() {
           <li>Aturan pola nyala vs mati (E3, 12 run per mode): rata-rata F1 file <b>0,79</b> vs <b>0,56</b>; plan gagal 1 vs 3; waktu rata-rata 3,4 vs 5,2 menit (Mann-Whitney U = 99, p = 0,119).</li>
           <li>Retrieval Hybrid di 7 kasus: Recall@10 <b>0,905</b>, artinya 9 dari 10 file jawaban masuk 10 teratas. BM25, Semantic dan Fusion masing-masing di bawah 0,11.</li>
           <li>Detektor pola (E1, 25 pasang BPMN): Skip 3/3, Redo 2/2, Switch 3/3, NFC 2/3 (NFC Level 2 yang digambar dengan call activity terlewat). Di 14 pasang tanpa pola, tidak ada detektor yang salah menyala.</li>
-          <li>Simple-Cuti (label BPMN bahasa Indonesia, kode bahasa Inggris): file jawaban yang sampai ke planner naik dari 5/10 di v5 ke <b>9/10</b> dengan v7; Simple-ERP tetap 10/10.</li>
+          <li>Simple-Cuti (label BPMN bahasa Indonesia, kode bahasa Inggris): dengan v7, file jawaban di 10 teratas laporan naik dari 5/10 ke <b>9/10</b>, tapi yang sampai ke planner hanya dari 4/10 ke 5/10 karena hilang saat penggabungan flow. Simple-ERP tetap 10/10 di kedua tahap.</li>
         </ul>
-        <Verdict tone="good">Retrieval dan v7 hasilnya jelas. Planning dengan aturan pola lebih baik di semua kasus pola, tapi secara statistik belum signifikan (p = 0,119, batasnya 0,05).</Verdict>
+        <Verdict tone="mixed">Retrieval Simple-ERP hasilnya jelas. Di Simple-Cuti, v7 bekerja di pencarian tapi filenya hilang sebelum sampai ke planner; perbaikannya masuk v8. Planning dengan aturan pola lebih baik di semua kasus pola, tapi secara statistik belum signifikan (p = 0,119, batasnya 0,05).</Verdict>
       </section>
       <section>
         <h2>Permintaan dosen</h2>
@@ -128,19 +128,19 @@ export function RetrievalPanel() {
 
 export function V7Panel() {
   const rows: [string, string, string, string, string][] = [
-    ["Simple-ERP, 6 kasus", "10", "10", "10", "10"],
-    ["Simple-Cuti skip", "2", "0", "0", "2"],
-    ["Simple-Cuti redo", "3", "2", "3", "3"],
-    ["Simple-Cuti switch", "2", "2", "2", "2"],
-    ["Simple-Cuti tambah task", "3", "1", "1", "2"],
-    ["Total Simple-Cuti", "10", "5", "6", "9"],
+    ["Simple-ERP, 6 kasus", "10", "10 / 10", "10 / 10", "10 / 10"],
+    ["Simple-Cuti skip", "2", "0 / 0", "0 / 0", "2 / 2"],
+    ["Simple-Cuti redo", "3", "2 / 2", "3 / 2", "3 / 1"],
+    ["Simple-Cuti switch", "2", "2 / 1", "2 / 1", "2 / 0"],
+    ["Simple-Cuti tambah task", "3", "1 / 1", "1 / 1", "2 / 2"],
+    ["Total Simple-Cuti", "10", "5 / 4", "6 / 4", "9 / 5"],
   ];
   const planning: [string, string, string, string, string, string][] = [
-    ["Skip", "2/2", "0", "0.50", "1 benar, 1 terlewat, 1 salah", "3.3"],
-    ["Redo", "3/3", "0.33", "0.57", "2 benar, 1 terlewat, 2 salah", "5.7"],
-    ["Switch", "2/2", "0.50", "0", "0 benar, 2 terlewat, 1 salah", "6.4"],
-    ["Tambah task", "2/3", "0.40", "0.40", "1 benar, 2 terlewat, 1 salah", "2.0"],
-    ["Rata-rata", "9/10", "0.31", "0.37", "4 benar dari 10, 5 salah", "4.4"],
+    ["Skip", "2 / 1", "0", "0.50", "1 benar, 1 terlewat, 1 salah", "3.3"],
+    ["Redo", "3 / 2", "0.33", "0.57", "2 benar, 1 terlewat, 2 salah", "5.7"],
+    ["Switch", "2 / 0", "0.50", "0", "0 benar, 2 terlewat, 1 salah", "6.4"],
+    ["Tambah task", "2 / 2", "0.40", "0.40", "1 benar, 2 terlewat, 1 salah", "2.0"],
+    ["Total", "9 / 5", "0.31", "0.37", "4 benar dari 10, 5 salah", "4.4"],
   ];
   return (
     <>
@@ -164,22 +164,22 @@ export function V7Panel() {
         <h2>v7: jembatan istilah dan pasangan file</h2>
         <p>Jembatan istilah: model lokal memilihkan, untuk tiap label BPMN, kata-kata dari kosakata kode repo itu sendiri (kata di luar kosakata dibuang). Contoh: “Setujui permintaan cuti” jadi approve, leave, request. Pasangan file: kalau file kode masuk daftar, file test-nya ikut dibawa, dan sebaliknya.</p>
         <table className={styles.table}>
-          <thead><tr><th>Kasus</th><th>Jumlah file jawaban</th><th>v6</th><th>v7, pasangan file saja</th><th>v7 lengkap</th></tr></thead>
+          <thead><tr><th>Kasus</th><th>Jumlah file jawaban</th><th>v6 (laporan / planner)</th><th>v7 pasangan file saja (laporan / planner)</th><th>v7 lengkap (laporan / planner)</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
-        <p className={styles.note}>Angkanya adalah jumlah file jawaban yang sampai ke planner (10 teratas per perubahan ditambah maksimal 3 file terkait). Aturan yang ditulis sebelum angkanya keluar: v7 hanya dipakai kalau Simple-Cuti di atas 5/10 dan tidak ada kasus Simple-ERP yang kehilangan file. <b>v7 lolos</b> dan dibekukan sebagai <code>freeze-eval-v7</code>. Di redo Simple-ERP, file jawabannya tetap masuk tapi turun dari peringkat 2 ke 10.</p>
-        <Verdict tone="good">Simple-Cuti naik dari 5/10 ke 9/10 dan Simple-ERP tidak kehilangan apa pun. Catatan: v7 dirancang setelah melihat kegagalan Simple-Cuti, jadi masih perlu dicek di repo yang tidak dipakai saat merancang.</Verdict>
+        <p className={styles.note}><b>Laporan</b> = file jawaban di 10 teratas perubahan mana pun (ukuran yang awalnya dipakai). <b>Planner</b> = file jawaban di bundle yang benar-benar diterima planner, dibuat ulang persis seperti server (sama dengan bundle tersimpan di 40 dari 40 sesi). Di mode yang dievaluasi, flow yang digabung ke gateway atau task hanya membawa file yang sudah ada di pemiliknya, dan file pasangan atau pemanggil tidak ikut sama sekali. Aturan v7: Simple-Cuti harus di atas 5/10 file yang diterima planner. Dengan ukuran yang benar hasilnya 5/10, jadi <b>v7 tidak lolos</b> aturannya sendiri.</p>
+        <Verdict tone="mixed">Jembatan istilah bekerja di tahap pencarian: file jawaban Simple-Cuti di laporan naik dari 5/10 ke 9/10. Tapi hanya 5/10 yang sampai ke planner karena hilang saat penggabungan. Perbaikan penyerahan ini masuk v8. Kata pilihan Qwen juga bisa berbeda untuk input yang sama, jadi v8 menyimpan jawaban jembatan istilah di cache.</Verdict>
       </section>
       <section>
         <h2>Uji kilat planning v7 (Simple-Cuti, aturan nyala, seed 42)</h2>
         <table className={styles.table}>
-          <thead><tr><th>Kasus</th><th>File jawaban sampai ke planner</th><th title={TIP.F1}>F1 v5</th><th title={TIP.F1}>F1 v7</th><th>Detail v7</th><th>Menit v7</th></tr></thead>
+          <thead><tr><th>Kasus</th><th>File jawaban di laporan / di planner</th><th title={TIP.F1}>F1 v5</th><th title={TIP.F1}>F1 v7</th><th>Detail v7</th><th>Menit v7</th></tr></thead>
           <tbody>
             {planning.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{i === 3 ? <b>{v}</b> : v}</td>)}</tr>)}
           </tbody>
         </table>
         <p className={styles.note}>Satu run per kasus, dibandingkan dengan run v5 pada kasus dan seed yang sama. Aturan planning v6 sudah termasuk di v7, jadi selisihnya gabungan perubahan v6 dan v7.</p>
-        <Verdict tone="mixed">Retrieval sudah membawa 9 dari 10 file jawaban ke planner, tapi planner baru memilih 4 dari 10 (v5: 3 dari 10) dan file salahnya turun dari 7 ke 5. Skip dan redo naik, add task sama, switch turun ke 0 padahal kedua file jawabannya ada di daftar. Kelemahan berikutnya ada di cara planner memilih file, bukan lagi di pencarian.</Verdict>
+        <Verdict tone="mixed">Dari 9 file jawaban di laporan, hanya 5 yang sampai ke planner, dan 4 di antaranya diedit (v5: 3 dari 10). File salah turun dari 7 ke 5. Switch turun ke 0 karena kedua file jawabannya hanya ada di flow yang digabung, jadi tidak pernah sampai ke planner. Jadi kebocoran terbesar di Simple-Cuti ada di penyerahan file ke planner, bukan di pencarian.</Verdict>
       </section>
     </>
   );
