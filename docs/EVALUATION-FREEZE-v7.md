@@ -76,7 +76,9 @@ Partial result (8 December 2026, paired files only, no model):
 | Simple-Cuti add-task | 3 | 1 | 1 |
 | Simple-Cuti total | 10 | 5 | 6 |
 
-Pairing adds 0 to 3 files per case, as VERIFY candidates.
+Pairing raises the number of files the planner receives by 0 to 2 per case
+(paired files can push source callers out of the three related slots); they
+enter as VERIFY candidates.
 
 The variant with the query bridge needs the model (SSH tunnel) and is run
 next; it decides by the rule above.
