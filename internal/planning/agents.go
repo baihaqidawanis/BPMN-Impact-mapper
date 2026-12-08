@@ -49,6 +49,9 @@ type ToolResult struct {
 	Candidates []Candidate `json:"candidates"`
 	Truncated  bool        `json:"truncated,omitempty"`
 	NextLine   int         `json:"next_line,omitempty"`
+	// HeadFallback marks an inspection none of whose query words occurs in
+	// the file; its window is the file's first lines, not matched source.
+	HeadFallback bool `json:"head_fallback,omitempty"`
 }
 
 // SourceTools must return bounded evidence from a fixed approved source snapshot.

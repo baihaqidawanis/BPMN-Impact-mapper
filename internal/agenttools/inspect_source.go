@@ -197,6 +197,7 @@ func (s *Snapshot) inspectSource(ctx context.Context, q planning.ToolRequest) (p
 	if len(chosen) == 0 {
 		fallback, err := s.readSource(ctx, planning.ToolRequest{Name: "read_source", File: q.File, StartLine: 1})
 		fallback.Note = "No inspection query terms matched; fallback shows file beginning only. Do not infer absence of behavior."
+		fallback.HeadFallback = err == nil
 		return fallback, err
 	}
 	sort.Slice(chosen, func(i, j int) bool {

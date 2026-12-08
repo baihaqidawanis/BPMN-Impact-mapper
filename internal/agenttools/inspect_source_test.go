@@ -57,6 +57,9 @@ func TestInspectSourceFindsDistantAndCompressedBehavior(t *testing.T) {
 	if err != nil || fallback.Error != "" || fallback.Note == "" || len(fallback.Candidates) == 0 {
 		t.Fatal("fallback must be readable with an explicit limitation", fallback, err)
 	}
+	if !fallback.HeadFallback || result.HeadFallback {
+		t.Fatal("only the unmatched inspection is marked as a head fallback", fallback.HeadFallback, result.HeadFallback)
+	}
 }
 
 func TestInspectSourcePrioritizesRequestedDispatchBlock(t *testing.T) {

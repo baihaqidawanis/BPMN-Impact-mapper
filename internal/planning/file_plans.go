@@ -28,8 +28,9 @@ const (
 	StrategyFast     = "fast"
 
 	// v14 (v8 evaluation): paired files reach the Analyst through the reserve
-	// supplement, and file planning gives a planned production file a test
-	// (promoteCoverageTests).
+	// supplement, file planning gives a planned production file a test
+	// (promoteCoverageTests), and an inspection that matches no label word
+	// reads from the retrieval line instead of the file head.
 	UltraLightChangeProtocol = "focused-ultra-light-v14-entry-reach"
 	UltraLightFileProtocol   = "focused-ultra-light-v14-file-plans"
 	UltraLightFastProtocol   = "focused-ultra-light-v14-fast"
@@ -92,6 +93,19 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 			read = append(read, ToolObservation{Request: q, Result: ToolResult{Candidates: []Candidate{}, Error: "Source lookup rejected or unavailable; no evidence was added."}})
 			continue
 		}
+		if q.Name == "inspect_source" && result.HeadFallback {
+			// No label word occurs in the file (labels and code in different
+			// languages, for instance), so the window is the file head, which
+			// says nothing about behaviour. Read from the line retrieval
+			// matched instead; the head is kept in the record only.
+			if line := retrievalAnchorLine(seeds, q.File); line > 0 && ctx.Err() == nil {
+				anchor := ToolRequest{Name: "read_source", File: q.File, StartLine: line}
+				if found, err := e.Tools.Execute(ctx, anchor); err == nil && len(found.Candidates) > 0 {
+					read = append(read, ToolObservation{Request: q, Result: result})
+					q, result = anchor, found
+				}
+			}
+		}
 		sourceRead := q.Name == "read_source" || q.Name == "inspect_source" || q.Name == "read_function"
 		for _, found := range result.Candidates {
 			if k := matchingSeed(seeds, found, q.Name); k >= 0 {
@@ -132,6 +146,31 @@ func matchingSeed(seeds []Candidate, found Candidate, tool string) int {
 		}
 	}
 	return -1
+}
+
+// retrievalAnchorLine is the line of the first retrieval excerpt (BM25,
+// semantic or any other non-source-tool item) that a seed of file carries in
+// that file, or 0. Retrieval found the change's words, bridged ones
+// included, on that line.
+func retrievalAnchorLine(seeds []Candidate, file string) int {
+	for _, c := range seeds {
+		if c.File != file {
+			continue
+		}
+		for _, e := range c.Evidence {
+			rest, ok := strings.CutPrefix(e.Location, file+":")
+			if !ok || sourceEvidenceType(e.Type) {
+				continue
+			}
+			if i := strings.IndexByte(rest, ':'); i >= 0 {
+				rest = rest[:i]
+			}
+			if line, err := strconv.Atoi(rest); err == nil && line > 0 {
+				return line
+			}
+		}
+	}
+	return 0
 }
 
 func sourceEvidenceType(t string) bool {
