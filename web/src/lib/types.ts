@@ -98,7 +98,7 @@ export interface Impact {
 }
 
 export interface Change {
-	 related_files?: { file: string; module: string; layer: string; seed_file: string; seed_function: string; hops: number; ranked_position?: number; evidence: Evidence[] }[];
+	 related_files?: { file: string; module: string; layer: string; seed_file: string; seed_function: string; hops: number; ranked_position?: number; evidence: Evidence[]; origin?: "paired-file" }[];
   change_type: string;
   old_element: ElementRef | null;
   new_element: ElementRef | null;
@@ -107,6 +107,8 @@ export interface Change {
   unresolved_impacts: string[];
   reason?: string;
 	context?: ChangeContext;
+  /** Code-vocabulary words the query bridge chose for this change's BPMN labels. */
+  bridge_terms?: string[];
 }
 
 export interface Warning {

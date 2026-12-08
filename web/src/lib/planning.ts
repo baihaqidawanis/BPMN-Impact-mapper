@@ -12,7 +12,7 @@ export interface PlanningCandidate {
   layer: string;
   suggested_action: string;
   retrieval_score?: number;
-  origin?: "source-caller";
+  origin?: "source-caller" | "paired-file";
   evidence: PlanningEvidence[];
 }
 

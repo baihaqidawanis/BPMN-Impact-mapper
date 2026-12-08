@@ -26,7 +26,7 @@ test("unranked source caller and exact BPMN condition reach the planning context
 
   await page.goto(`/?analysis=${report.analysis_id}`);
   const view = page.getByTestId("report-view");
-  await view.getByText("Related source connections (1)", { exact: true }).click();
+  await view.getByText("Related files (1)", { exact: true }).click();
   await expect(view.getByRole("region", { name: "Related file ui/panel.tsx" })).toContainText("Not ranked");
   await view.getByText("Show connection evidence", { exact: true }).click();
   await expect(view).toContainText("SOURCE_CALLER_EDGE");

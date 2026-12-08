@@ -300,6 +300,12 @@ function ChangeCard({
         <p className={styles.contextLine}>{contextSummary(change)}</p>
       )}
 
+      {!!change.bridge_terms?.length && (
+        <p className={styles.contextLine} title="Words from this repository's code that the language model matched to the BPMN labels; they were added to the search query.">
+          Code terms matched to the labels: {change.bridge_terms.join(", ")}
+        </p>
+      )}
+
       <details className={styles.contextDetails}>
         <summary>
           BPMN context{supportingFlows.length > 0 ? ` & ${supportingFlows.length} grouped flow${supportingFlows.length === 1 ? "" : "s"}` : ""}
@@ -372,14 +378,16 @@ function ChangeCard({
 
       {!!change.related_files?.length && (
         <details className={styles.structural}>
-          <summary>Related source connections ({change.related_files.length})</summary>
-          <p>Possible callers found through indexed source connections. These connections add no retrieval score and do not prove a change is required.</p>
+          <summary>Related files ({change.related_files.length})</summary>
+          <p>Paired tests or code of ranked files, and possible callers found through indexed source connections. They add no retrieval score and do not prove a change is required.</p>
           {change.related_files.map(file => (
             <section key={file.file} aria-label={`Related file ${file.file}`}>
               <p>
                 <b>{file.file}</b> · {file.module} / {file.layer} · VERIFY · {file.ranked_position ? `Also ranked #${file.ranked_position}` : "Not ranked"}
               </p>
-              <p>Connected to {file.seed_function} in {file.seed_file} through {file.hops} source connections.</p>
+              {file.origin === "paired-file"
+                ? <p>Paired test or code of the ranked file {file.seed_file}.</p>
+                : <p>Connected to {file.seed_function} in {file.seed_file} through {file.hops} source connections.</p>}
               <details>
                 <summary>Show connection evidence</summary>
                 {file.evidence.map((e, idx) => (
