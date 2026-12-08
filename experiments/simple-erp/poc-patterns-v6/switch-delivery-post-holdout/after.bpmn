@@ -1,0 +1,276 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_delivery_post" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-delivery-post" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_delivery_post" name="Posting delivery dan stok keluar - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Lock delivery, SO, lines dan saldo dalam transaksi. Posting hanya untuk delivery draft yang sudah dibuat di modul Sales. Pelaksana request: Staff; guard backend tetap berlaku.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_delivery_post">
+      <bpmn:lane id="Lane_role_staff_l3_delivery_post_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_delivery_post_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_effect2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_delivery_post_Flow_7_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CheckCustomerAtPost</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>PostCustomerDecision</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_delivery_post_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_delivery_post_input" name="Post Delivery">
+      <bpmn:documentation>Aktor alternatif pada lane, bukan dua persetujuan.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_delivery_post_check" name="Delivery DRAFT; versi cocok; SO APPROVED/PARTIALLY_DELIVERED; sisa dan stok cukup">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Lock delivery, SO, lines dan saldo dalam transaksi. Posting hanya untuk delivery draft yang sudah dibuat di modul Sales.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_delivery_post_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_delivery_post_effect0" name="Kurangi stok; append stock movement keluar">
+      <bpmn:incoming>ContinuePosting</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_delivery_post_effect1" name="Delivery POSTED; SO PARTIALLY_DELIVERED atau DELIVERED">
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_delivery_post_effect2" name="Audit SAL-DLV-002; commit atomik">
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_6</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_0" sourceRef="role_staff_l3_delivery_post_start" targetRef="role_staff_l3_delivery_post_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_1" sourceRef="role_staff_l3_delivery_post_input" targetRef="role_staff_l3_delivery_post_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_2" sourceRef="role_staff_l3_delivery_post_check" targetRef="role_staff_l3_delivery_post_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_3" name="Ya" sourceRef="role_staff_l3_delivery_post_valid" targetRef="CheckCustomerAtPost">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_4" sourceRef="role_staff_l3_delivery_post_effect0" targetRef="role_staff_l3_delivery_post_effect1" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_5" sourceRef="role_staff_l3_delivery_post_effect1" targetRef="role_staff_l3_delivery_post_effect2" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_6" sourceRef="role_staff_l3_delivery_post_effect2" targetRef="role_staff_l3_delivery_post_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_7" name="Tidak; Ditolak / gagal; tidak commit" sourceRef="role_staff_l3_delivery_post_valid" targetRef="role_staff_l3_delivery_post_Flow_7_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="role_staff_l3_delivery_post_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_delivery_post_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sendTask id="role_staff_l3_delivery_post_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_delivery_post_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_result_to_end" sourceRef="role_staff_l3_delivery_post_result_activity" targetRef="role_staff_l3_delivery_post_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_delivery_post_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_6</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_7_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_delivery_post_Flow_7_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_7</bpmn:incoming>
+      <bpmn:incoming>SwitchToFailedPost</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_delivery_post_Flow_7_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_Flow_7_prepared" sourceRef="role_staff_l3_delivery_post_Flow_7_prepare_result" targetRef="role_staff_l3_delivery_post_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_delivery_post_result_joined" sourceRef="role_staff_l3_delivery_post_result_merge" targetRef="role_staff_l3_delivery_post_result_activity" />
+    <bpmn:serviceTask id="CheckCustomerAtPost" name="Periksa status pelanggan SO">
+      <bpmn:documentation>Pada posting yang lolos status delivery, versi, status SO induk, sisa, dan stok, baca status aktif pelanggan SO dalam transaksi posting sebelum stok berubah. Jika pembacaan gagal, tolak request tanpa commit.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_delivery_post_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>CustomerChecked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="PostCustomerDecision" name="Pelanggan SO masih aktif?" gatewayDirection="Diverging">
+      <bpmn:incoming>CustomerChecked</bpmn:incoming>
+      <bpmn:outgoing>ContinuePosting</bpmn:outgoing>
+      <bpmn:outgoing>SwitchToFailedPost</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="CustomerChecked" sourceRef="CheckCustomerAtPost" targetRef="PostCustomerDecision" />
+    <bpmn:sequenceFlow id="ContinuePosting" sourceRef="PostCustomerDecision" targetRef="role_staff_l3_delivery_post_effect0" name="pelanggan SO aktif">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">pelanggan SO aktif</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="SwitchToFailedPost" sourceRef="PostCustomerDecision" targetRef="role_staff_l3_delivery_post_Flow_7_prepare_result" name="pelanggan SO nonaktif">
+      <bpmn:documentation>Pelanggan yang dinonaktifkan setelah SO disetujui memindahkan posting ke jalur gagal yang sudah ada: respons konflik tanpa pengurangan stok, stock movement, perubahan status, versi, atau audit posting. Delivery tetap DRAFT dan dapat dibatalkan lewat aksi yang sudah ada.</bpmn:documentation>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">pelanggan SO nonaktif</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_delivery_post">
+    <bpmn:participant id="Pool_role_staff_l3_delivery_post" name="Simple ERP" processRef="Process_role_staff_l3_delivery_post" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_delivery_post">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_delivery_post_di" bpmnElement="Pool_role_staff_l3_delivery_post" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="3180" height="940" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_delivery_post_0_di" bpmnElement="Lane_role_staff_l3_delivery_post_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="3150" height="470" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_delivery_post_1_di" bpmnElement="Lane_role_staff_l3_delivery_post_1" isHorizontal="true">
+        <dc:Bounds x="50" y="510" width="3150" height="470" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_start_di" bpmnElement="role_staff_l3_delivery_post_start">
+        <dc:Bounds x="170" y="110" width="42" height="42" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="120" y="162" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_input_di" bpmnElement="role_staff_l3_delivery_post_input">
+        <dc:Bounds x="420" y="110" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_check_di" bpmnElement="role_staff_l3_delivery_post_check">
+        <dc:Bounds x="670" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_valid_di" bpmnElement="role_staff_l3_delivery_post_valid">
+        <dc:Bounds x="920" y="580" width="55" height="55" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="870" y="645" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_effect0_di" bpmnElement="role_staff_l3_delivery_post_effect0">
+        <dc:Bounds x="1670" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_effect1_di" bpmnElement="role_staff_l3_delivery_post_effect1">
+        <dc:Bounds x="1920" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_effect2_di" bpmnElement="role_staff_l3_delivery_post_effect2">
+        <dc:Bounds x="2170" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_done_di" bpmnElement="role_staff_l3_delivery_post_done">
+        <dc:Bounds x="2920" y="580" width="42" height="42" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2870" y="632" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_result_activity_di" bpmnElement="role_staff_l3_delivery_post_result_activity">
+        <dc:Bounds x="2670" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_result_merge_di" bpmnElement="role_staff_l3_delivery_post_result_merge">
+        <dc:Bounds x="2420" y="580" width="55" height="55" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2370" y="645" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_delivery_post_Flow_7_prepare_result_di" bpmnElement="role_staff_l3_delivery_post_Flow_7_prepare_result">
+        <dc:Bounds x="1670" y="725" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckCustomerAtPost_di" bpmnElement="CheckCustomerAtPost">
+        <dc:Bounds x="1170" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PostCustomerDecision_di" bpmnElement="PostCustomerDecision">
+        <dc:Bounds x="1420" y="580" width="55" height="55" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1370" y="645" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_0_di" bpmnElement="role_staff_l3_delivery_post_Flow_0">
+        <di:waypoint x="212.0" y="131.0" />
+        <di:waypoint x="236.0" y="131.0" />
+        <di:waypoint x="236.0" y="152.5" />
+        <di:waypoint x="420.0" y="152.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_1_di" bpmnElement="role_staff_l3_delivery_post_Flow_1">
+        <di:waypoint x="595.0" y="152.5" />
+        <di:waypoint x="619.0" y="152.5" />
+        <di:waypoint x="619.0" y="622.5" />
+        <di:waypoint x="670.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_2_di" bpmnElement="role_staff_l3_delivery_post_Flow_2">
+        <di:waypoint x="845.0" y="622.5" />
+        <di:waypoint x="869.0" y="622.5" />
+        <di:waypoint x="869.0" y="607.5" />
+        <di:waypoint x="920.0" y="607.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_3_di" bpmnElement="role_staff_l3_delivery_post_Flow_3">
+        <di:waypoint x="975.0" y="607.5" />
+        <di:waypoint x="999.0" y="607.5" />
+        <di:waypoint x="999.0" y="622.5" />
+        <di:waypoint x="1170.0" y="622.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1024.5" y="578.5" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_4_di" bpmnElement="role_staff_l3_delivery_post_Flow_4">
+        <di:waypoint x="1845.0" y="622.5" />
+        <di:waypoint x="1920.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_5_di" bpmnElement="role_staff_l3_delivery_post_Flow_5">
+        <di:waypoint x="2095.0" y="622.5" />
+        <di:waypoint x="2170.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_6_di" bpmnElement="role_staff_l3_delivery_post_Flow_6">
+        <di:waypoint x="2345.0" y="622.5" />
+        <di:waypoint x="2369.0" y="622.5" />
+        <di:waypoint x="2369.0" y="607.5" />
+        <di:waypoint x="2420.0" y="607.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2297.0" y="692.5" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_7_di" bpmnElement="role_staff_l3_delivery_post_Flow_7">
+        <di:waypoint x="947.5" y="580.0" />
+        <di:waypoint x="947.5" y="556.0" />
+        <di:waypoint x="1646.0" y="556.0" />
+        <di:waypoint x="1646.0" y="767.5" />
+        <di:waypoint x="1670.0" y="767.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1514.0" y="645.75" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_result_to_end_di" bpmnElement="role_staff_l3_delivery_post_result_to_end">
+        <di:waypoint x="2845.0" y="622.5" />
+        <di:waypoint x="2869.0" y="622.5" />
+        <di:waypoint x="2869.0" y="601.0" />
+        <di:waypoint x="2920.0" y="601.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_Flow_7_prepared_di" bpmnElement="role_staff_l3_delivery_post_Flow_7_prepared">
+        <di:waypoint x="1845.0" y="767.5" />
+        <di:waypoint x="1869.0" y="767.5" />
+        <di:waypoint x="1869.0" y="556.0" />
+        <di:waypoint x="2447.5" y="556.0" />
+        <di:waypoint x="2447.5" y="580.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_delivery_post_result_joined_di" bpmnElement="role_staff_l3_delivery_post_result_joined">
+        <di:waypoint x="2475.0" y="607.5" />
+        <di:waypoint x="2499.0" y="607.5" />
+        <di:waypoint x="2499.0" y="622.5" />
+        <di:waypoint x="2670.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CustomerChecked_di" bpmnElement="CustomerChecked">
+        <di:waypoint x="1345.0" y="622.5" />
+        <di:waypoint x="1369.0" y="622.5" />
+        <di:waypoint x="1369.0" y="607.5" />
+        <di:waypoint x="1420.0" y="607.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ContinuePosting_di" bpmnElement="ContinuePosting">
+        <di:waypoint x="1475.0" y="607.5" />
+        <di:waypoint x="1499.0" y="607.5" />
+        <di:waypoint x="1499.0" y="622.5" />
+        <di:waypoint x="1670.0" y="622.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1524.5" y="578.5" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SwitchToFailedPost_di" bpmnElement="SwitchToFailedPost">
+        <di:waypoint x="1447.5" y="580.0" />
+        <di:waypoint x="1447.5" y="556.0" />
+        <di:waypoint x="1396.0" y="556.0" />
+        <di:waypoint x="1396.0" y="767.5" />
+        <di:waypoint x="1670.0" y="767.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1264.0" y="698.625" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

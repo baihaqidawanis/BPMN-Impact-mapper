@@ -1,0 +1,221 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_supervisor_l3_po_issue" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-po-issue" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_po_issue" name="Terbitkan Purchase Order - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Tidak ada email atau pengiriman otomatis PO ke supplier. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_po_issue">
+      <bpmn:lane id="Lane_role_supervisor_l3_po_issue_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_po_issue_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_po_issue_Flow_6_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_po_issue_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_po_issue_input" name="Review dan issue PO draft">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_0</bpmn:incoming>
+      <bpmn:incoming>RetryStalePO</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_po_issue_check" name="PO DRAFT; version cocok; Supervisor bukan creator; Super Admin boleh self-issue">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Tidak ada email atau pengiriman otomatis PO ke supplier.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_po_issue_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_6</bpmn:outgoing>
+      <bpmn:outgoing>RetryStalePO</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_po_issue_effect0" name="Update PO menjadi ISSUED">
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_po_issue_effect1" name="Audit PUR-PO-002; commit">
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_po_issue_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_po_issue_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_0" sourceRef="role_supervisor_l3_po_issue_start" targetRef="role_supervisor_l3_po_issue_input" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_1" sourceRef="role_supervisor_l3_po_issue_input" targetRef="role_supervisor_l3_po_issue_check" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_2" sourceRef="role_supervisor_l3_po_issue_check" targetRef="role_supervisor_l3_po_issue_valid" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_3" sourceRef="role_supervisor_l3_po_issue_valid" targetRef="role_supervisor_l3_po_issue_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">PO DRAFT, versi cocok, dan Supervisor boleh issue</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_4" sourceRef="role_supervisor_l3_po_issue_effect0" targetRef="role_supervisor_l3_po_issue_effect1" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_5" sourceRef="role_supervisor_l3_po_issue_effect1" targetRef="role_supervisor_l3_po_issue_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_6" sourceRef="role_supervisor_l3_po_issue_valid" targetRef="role_supervisor_l3_po_issue_Flow_6_prepare_result" name="Konflik lain">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">PO bukan DRAFT atau Supervisor tidak boleh issue</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_supervisor_l3_po_issue_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_po_issue_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_result_to_end" sourceRef="role_supervisor_l3_po_issue_result_activity" targetRef="role_supervisor_l3_po_issue_done" />
+    <bpmn:exclusiveGateway id="role_supervisor_l3_po_issue_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_po_issue_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_po_issue_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_po_issue_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_Flow_6_prepared" sourceRef="role_supervisor_l3_po_issue_Flow_6_prepare_result" targetRef="role_supervisor_l3_po_issue_result_merge" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_po_issue_result_joined" sourceRef="role_supervisor_l3_po_issue_result_merge" targetRef="role_supervisor_l3_po_issue_result_activity" />
+    <bpmn:sequenceFlow id="RetryStalePO" sourceRef="role_supervisor_l3_po_issue_valid" targetRef="role_supervisor_l3_po_issue_input" name="Versi usang, PO masih DRAFT">
+      <bpmn:documentation>Jika issue gagal karena versi usang dan PO masih DRAFT, respons konflik dikirim tanpa perubahan. Supervisor memuat ulang PO yang sama, meninjau data terbaru, lalu menerbitkan ulang secara manual pada request baru dengan versi terbaru. Konflik karena status atau maker-checker tidak ditawarkan ulang.</bpmn:documentation>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">versi usang dan PO masih DRAFT</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_po_issue">
+    <bpmn:participant id="Pool_role_supervisor_l3_po_issue" name="Simple ERP" processRef="Process_role_supervisor_l3_po_issue" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_supervisor_l3_po_issue">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_po_issue_di" bpmnElement="Pool_role_supervisor_l3_po_issue" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2430" height="940" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_po_issue_0_di" bpmnElement="Lane_role_supervisor_l3_po_issue_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2400" height="470" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_po_issue_1_di" bpmnElement="Lane_role_supervisor_l3_po_issue_1" isHorizontal="true">
+        <dc:Bounds x="50" y="510" width="2400" height="470" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_start_di" bpmnElement="role_supervisor_l3_po_issue_start">
+        <dc:Bounds x="170" y="110" width="42" height="42" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="120" y="162" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_input_di" bpmnElement="role_supervisor_l3_po_issue_input">
+        <dc:Bounds x="420" y="110" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_check_di" bpmnElement="role_supervisor_l3_po_issue_check">
+        <dc:Bounds x="670" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_valid_di" bpmnElement="role_supervisor_l3_po_issue_valid">
+        <dc:Bounds x="920" y="580" width="55" height="55" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="870" y="645" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_effect0_di" bpmnElement="role_supervisor_l3_po_issue_effect0">
+        <dc:Bounds x="1170" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_effect1_di" bpmnElement="role_supervisor_l3_po_issue_effect1">
+        <dc:Bounds x="1420" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_done_di" bpmnElement="role_supervisor_l3_po_issue_done">
+        <dc:Bounds x="2170" y="580" width="42" height="42" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2120" y="632" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_result_activity_di" bpmnElement="role_supervisor_l3_po_issue_result_activity">
+        <dc:Bounds x="1920" y="580" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_result_merge_di" bpmnElement="role_supervisor_l3_po_issue_result_merge">
+        <dc:Bounds x="1670" y="580" width="55" height="55" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1620" y="645" width="155" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_po_issue_Flow_6_prepare_result_di" bpmnElement="role_supervisor_l3_po_issue_Flow_6_prepare_result">
+        <dc:Bounds x="1170" y="725" width="175" height="85" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_0_di" bpmnElement="role_supervisor_l3_po_issue_Flow_0">
+        <di:waypoint x="212.0" y="131.0" />
+        <di:waypoint x="236.0" y="131.0" />
+        <di:waypoint x="236.0" y="152.5" />
+        <di:waypoint x="420.0" y="152.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_1_di" bpmnElement="role_supervisor_l3_po_issue_Flow_1">
+        <di:waypoint x="595.0" y="152.5" />
+        <di:waypoint x="619.0" y="152.5" />
+        <di:waypoint x="619.0" y="622.5" />
+        <di:waypoint x="670.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_2_di" bpmnElement="role_supervisor_l3_po_issue_Flow_2">
+        <di:waypoint x="845.0" y="622.5" />
+        <di:waypoint x="869.0" y="622.5" />
+        <di:waypoint x="869.0" y="607.5" />
+        <di:waypoint x="920.0" y="607.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_3_di" bpmnElement="role_supervisor_l3_po_issue_Flow_3">
+        <di:waypoint x="975.0" y="607.5" />
+        <di:waypoint x="999.0" y="607.5" />
+        <di:waypoint x="999.0" y="622.5" />
+        <di:waypoint x="1170.0" y="622.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1024.5" y="578.5" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_4_di" bpmnElement="role_supervisor_l3_po_issue_Flow_4">
+        <di:waypoint x="1345.0" y="622.5" />
+        <di:waypoint x="1420.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_5_di" bpmnElement="role_supervisor_l3_po_issue_Flow_5">
+        <di:waypoint x="1595.0" y="622.5" />
+        <di:waypoint x="1619.0" y="622.5" />
+        <di:waypoint x="1619.0" y="607.5" />
+        <di:waypoint x="1670.0" y="607.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1547.0" y="692.5" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_6_di" bpmnElement="role_supervisor_l3_po_issue_Flow_6">
+        <di:waypoint x="947.5" y="580.0" />
+        <di:waypoint x="947.5" y="556.0" />
+        <di:waypoint x="1146.0" y="556.0" />
+        <di:waypoint x="1146.0" y="767.5" />
+        <di:waypoint x="1170.0" y="767.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1014.0" y="645.75" width="120.0" height="32.0" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_result_to_end_di" bpmnElement="role_supervisor_l3_po_issue_result_to_end">
+        <di:waypoint x="2095.0" y="622.5" />
+        <di:waypoint x="2119.0" y="622.5" />
+        <di:waypoint x="2119.0" y="601.0" />
+        <di:waypoint x="2170.0" y="601.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_Flow_6_prepared_di" bpmnElement="role_supervisor_l3_po_issue_Flow_6_prepared">
+        <di:waypoint x="1345.0" y="767.5" />
+        <di:waypoint x="1369.0" y="767.5" />
+        <di:waypoint x="1369.0" y="556.0" />
+        <di:waypoint x="1697.5" y="556.0" />
+        <di:waypoint x="1697.5" y="580.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_po_issue_result_joined_di" bpmnElement="role_supervisor_l3_po_issue_result_joined">
+        <di:waypoint x="1725.0" y="607.5" />
+        <di:waypoint x="1749.0" y="607.5" />
+        <di:waypoint x="1749.0" y="622.5" />
+        <di:waypoint x="1920.0" y="622.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RetryStalePO_di" bpmnElement="RetryStalePO">
+        <di:waypoint x="947.5" y="580.0" />
+        <di:waypoint x="947.5" y="556.0" />
+        <di:waypoint x="396.0" y="556.0" />
+        <di:waypoint x="396.0" y="152.5" />
+        <di:waypoint x="420.0" y="152.5" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
