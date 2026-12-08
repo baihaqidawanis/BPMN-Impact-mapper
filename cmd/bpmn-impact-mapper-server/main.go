@@ -233,10 +233,11 @@ func run(arguments []string) error {
 			log.Printf("query bridge off: no --agent-model")
 			break
 		}
-		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed, *agentContext, keepAlive)
+		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed, *agentContext, keepAlive, filepath.Join(root, "query-bridge-cache"))
 		if err != nil {
 			return fmt.Errorf("query bridge: %w", err)
 		}
+		bridge.OnStoreError = func(err error) { log.Printf("query bridge cache: %v", err) }
 		analyzer.QueryBridge = bridge
 		if agents != nil {
 			agents.ExtraModels = append(agents.ExtraModels, *agentModel)

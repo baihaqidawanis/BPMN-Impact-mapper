@@ -58,6 +58,12 @@ func NewOllama(baseURL, model string, seed, contextSize int, timeout time.Durati
 
 func (o *Ollama) Identity() string { return o.model }
 
+// CacheIdentity adds the options that shape the answer, so a cached answer is
+// reused only for the same model, seed and context size.
+func (o *Ollama) CacheIdentity() string {
+	return fmt.Sprintf("%s|seed=%d|num_ctx=%d|temperature=0|top_k=1", o.model, o.seed, o.contextSize)
+}
+
 func (o *Ollama) keepAlive() string {
 	if o.KeepAlive == "" {
 		return "2m"

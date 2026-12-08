@@ -66,14 +66,20 @@ const (
 
 // NewQueryBridge returns a bridge that asks model at baseURL with the given
 // context size (the planning agent's, so the model is not reloaded) and the
-// agent's keep-alive (empty means the agent default).
-func NewQueryBridge(baseURL, model string, seed, contextSize int, keepAlive string) (*querybridge.Bridge, error) {
+// agent's keep-alive (empty means the agent default). A non-empty cacheDir
+// keeps its answers across restarts, so every run of a case after the first
+// retrieves with the same words.
+func NewQueryBridge(baseURL, model string, seed, contextSize int, keepAlive, cacheDir string) (*querybridge.Bridge, error) {
 	generator, err := querybridge.NewOllama(baseURL, model, seed, contextSize, 3*time.Minute)
 	if err != nil {
 		return nil, err
 	}
 	generator.KeepAlive = keepAlive
-	return &querybridge.Bridge{Generator: generator}, nil
+	bridge := &querybridge.Bridge{Generator: generator}
+	if cacheDir != "" {
+		bridge.Store = querybridge.DirCache{Root: cacheDir}
+	}
+	return bridge, nil
 }
 
 // QueryBridgeFromEnvironment returns the CLI bridge, or nil when no model is
@@ -87,7 +93,7 @@ func QueryBridgeFromEnvironment() (*querybridge.Bridge, error) {
 	if url == "" {
 		url = DefaultQueryBridgeURL
 	}
-	return NewQueryBridge(url, model, DefaultQueryBridgeSeed, DefaultQueryBridgeContext, "")
+	return NewQueryBridge(url, model, DefaultQueryBridgeSeed, DefaultQueryBridgeContext, "", "")
 }
 
 func envOff(name string) bool {

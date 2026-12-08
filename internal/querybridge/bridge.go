@@ -51,9 +51,23 @@ type Bridge struct {
 	MaxVocabulary     int
 	MaxTermsPerChange int
 	MaxDocumentShare  float64
+	// Store, when set, keeps answers across restarts (see CacheStore).
+	Store CacheStore
+	// OnStoreError, when set, is told about a failed cache write; the
+	// analysis continues with the model's answer.
+	OnStoreError func(error)
 
 	mu    sync.Mutex
 	cache map[string]map[string][]string
+}
+
+// cacheIdentity names the model and the options that shape its answer.
+// Generators without options fall back to the model name.
+func (b *Bridge) cacheIdentity() string {
+	if g, ok := b.Generator.(interface{ CacheIdentity() string }); ok {
+		return g.CacheIdentity()
+	}
+	return b.Generator.Identity()
 }
 
 // Annotate sets BridgeTerms on every change it can bridge. It never fails the
@@ -115,7 +129,20 @@ func (b *Bridge) Annotate(ctx context.Context, changes []domain.Change, artifact
 		}
 	}
 	metadata["query_bridge_changes"] = fmt.Sprintf("%d/%d", bridged, len(changes))
+	metadata["query_bridge_terms"] = termsDigest(changes)
 	return nil, metadata
+}
+
+// termsDigest fingerprints the words given to each change, so the analysis
+// identity changes whenever the bridge output does.
+func termsDigest(changes []domain.Change) string {
+	hash := sha256.New()
+	for _, change := range changes {
+		encoded, _ := json.Marshal(change.BridgeTerms)
+		hash.Write(encoded)
+		hash.Write([]byte{0})
+	}
+	return hex.EncodeToString(hash.Sum(nil))[:16]
 }
 
 func (b *Bridge) words(ctx context.Context, labels, vocabulary []string) (map[string][]string, error) {
@@ -128,7 +155,7 @@ func (b *Bridge) words(ctx context.Context, labels, vocabulary []string) (map[st
 		end := min(start+labelsPerCall, len(labels))
 		batch := labels[start:end]
 		user := userPrompt(vocabulary, batch)
-		key := cacheKey(b.Generator.Identity(), user)
+		key := cacheKey(b.cacheIdentity(), user)
 		if cached, ok := b.cached(key); ok {
 			for label, words := range cached {
 				result[label] = words
@@ -355,13 +382,31 @@ var codeWords = map[string]bool{
 func (b *Bridge) cached(key string) (map[string][]string, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	value, ok := b.cache[key]
+	if value, ok := b.cache[key]; ok {
+		return value, true
+	}
+	if b.Store == nil {
+		return nil, false
+	}
+	value, ok := b.Store.Load(key)
+	if ok {
+		b.remember(key, value)
+	}
 	return value, ok
 }
 
 func (b *Bridge) store(key string, value map[string][]string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.remember(key, value)
+	if b.Store != nil {
+		if err := b.Store.Save(key, value); err != nil && b.OnStoreError != nil {
+			b.OnStoreError(err)
+		}
+	}
+}
+
+func (b *Bridge) remember(key string, value map[string][]string) {
 	if b.cache == nil {
 		b.cache = map[string]map[string][]string{}
 	}
