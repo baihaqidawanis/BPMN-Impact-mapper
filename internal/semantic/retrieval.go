@@ -217,6 +217,9 @@ func (strategy Strategy) queryText(change domain.Change) string {
 			}
 		}
 	}
+	if len(change.BridgeTerms) > 0 {
+		query += ". Code terms: " + strings.Join(change.BridgeTerms, ", ")
+	}
 	if strategy.IncludeProcessContext && change.Context != nil {
 		name := strings.Join(strings.Fields(change.Context.ProcessName), " ")
 		runes := []rune(name)

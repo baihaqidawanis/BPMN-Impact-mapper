@@ -1,0 +1,66 @@
+# Evaluation v7: retrieval across languages and repositories
+
+Status: design locked 8 December 2026, before any v7 retrieval number was
+read. The v6 freeze (`freeze-eval-v6`) was not run; v7 replaces it.
+
+## Why v7
+
+The v5 Simple-Cuti runs showed a retrieval ceiling: with MiniLM only 5 of the
+10 reference files reached the planner, so Simple-Cuti skip scored F1 0 in
+every run whatever the planner did. The cause is the vocabulary gap between
+the diagram and the code. Simple-ERP labels borrow the code's English words
+("Submit adjustment", "DRAFT"), while Simple-Cuti labels are Indonesian only
+("Setujui permintaan cuti") and its code is English (`Service.Review`,
+`LeaveRequest`). BM25 finds no shared word and the English-only MiniLM scores
+stay under its threshold (0 of 20 Top 10 impacts in Simple-Cuti skip carry a
+semantic signal). The same gap appears without a second language when a label
+says "Approve leave" and the code says `Review`.
+
+## Changes from v6
+
+Both are generic: no glossary, no repository-specific word or path.
+
+1. **Query bridge** (`internal/querybridge`, policy `repo-vocabulary-llm-v1`).
+   Before retrieval, the BPMN texts that retrieval reads for each change
+   (names, states, documentation, process name, neighbouring activities,
+   activities around an invisible task, branch conditions) go to the local
+   model in one call per analysis, together with the repository's identifier
+   vocabulary: the words of symbol, receiver and file names, without
+   programming keywords and without words in more than 40% of the files, at
+   most 600 words. For each label the model picks up to six vocabulary words.
+   Words outside the vocabulary are dropped, so the model cannot add a term
+   the code does not contain. Up to 16 words per change are added to the BM25
+   query, the semantic query ("Code terms: …") and the source-caller seed.
+   Temperature 0, `top_k` 1, seed 42; answers are cached per prompt. When the
+   model is unavailable the analysis continues without the bridge and reports
+   `QUERY_BRIDGE_UNAVAILABLE`. Server: `--query-bridge on|off` (default on,
+   uses `--agent-model`); CLI: `BPMN_IMPACT_QUERY_BRIDGE_MODEL`.
+2. **Paired files** (`internal/relationprobe`, policy
+   `test-implementation-pair-top5-cap2-v1`). For the top five ranked files of a
+   change, the test of an implementation file and the implementation of a test
+   file are added ahead of source callers to the planner's related candidates
+   (at most two per change), by common naming conventions (Go `_test.go`,
+   JS/TS `.test.`/`.spec.`, Python `test_`, Java/Kotlin/C# `Test(s)`). Server:
+   `--paired-files on|off` (default on); CLI: `BPMN_IMPACT_PAIRED_FILES=0`.
+
+The MiniLM encoder, the static `alasan`/`versi` aliases and all planning rules
+stay as in v6.
+
+## Quick retrieval test (decides whether v7 is used)
+
+Measure: reference files among the files the planner receives (the Top 10 of
+every change plus up to three related files per change), per case.
+
+Cases: Simple-ERP `skip`, `redo`, `switch`, `nfc` (development) and the two v6
+held-out cases; Simple-Cuti `skip`, `redo`, `switch`, `add-task`.
+
+Variants: v6 (existing reports), v7 with paired files only (no model), v7
+with bridge and paired files (`qwen3.5:35b-a3b-q4_K_M`).
+
+Rule, written before the numbers: v7 is used if Simple-Cuti receives more
+than 5 of its 10 reference files **and** no Simple-ERP case receives fewer
+reference files than in v6. One pass, no prompt or parameter change after
+the Simple-Cuti numbers are read; a later change makes Simple-Cuti a
+development set and is reported as such.
+
+_Result: to be filled._

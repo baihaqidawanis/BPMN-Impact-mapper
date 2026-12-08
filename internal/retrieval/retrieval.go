@@ -394,6 +394,9 @@ func queryFor(change domain.Change) ([]string, []string) {
 			raw = append(raw, element.Name)
 		}
 	}
+	// Code-vocabulary words chosen for the labels (query bridge) let labels in
+	// another language or register meet the code's identifiers.
+	raw = append(raw, change.BridgeTerms...)
 	if len(raw) == 0 || strings.TrimSpace(strings.Join(raw, "")) == "" {
 		// Unlabelled BPMN elements still need a lexical fallback. Exact-ID
 		// evidence remains the decisive signal for these cases.

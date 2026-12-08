@@ -1,0 +1,94 @@
+package querybridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Ollama calls a local Ollama model through /api/chat with a JSON schema,
+// temperature 0 and a fixed seed, so the same labels give the same words.
+type Ollama struct {
+	base   string
+	model  string
+	seed   int
+	client *http.Client
+}
+
+// NewOllama accepts only a numeric loopback HTTP URL and a local model, like
+// the planning agent.
+func NewOllama(baseURL, model string, seed int, timeout time.Duration) (*Ollama, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, errors.New("invalid Ollama URL")
+	}
+	ip := net.ParseIP(u.Hostname())
+	if ip == nil || !ip.IsLoopback() || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Path != "" || u.Fragment != "" {
+		return nil, errors.New("query bridge requires a numeric loopback HTTP URL without credentials/path/query")
+	}
+	if strings.TrimSpace(model) == "" || strings.Contains(strings.ToLower(model), ":cloud") {
+		return nil, errors.New("query bridge requires an explicit local model; cloud models are forbidden")
+	}
+	if seed < 0 {
+		seed = 42
+	}
+	if timeout <= 0 {
+		timeout = 3 * time.Minute
+	}
+	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Ollama{base: strings.TrimRight(baseURL, "/"), model: model, seed: seed, client: client}, nil
+}
+
+func (o *Ollama) Identity() string { return o.model }
+
+func (o *Ollama) Generate(ctx context.Context, system, user string, schema map[string]any) (string, error) {
+	payload := map[string]any{
+		"model":  o.model,
+		"stream": false,
+		"think":  false,
+		"format": schema,
+		"messages": []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		},
+		"options": map[string]any{"temperature": 0, "top_k": 1, "seed": o.seed, "num_predict": 4096, "num_ctx": 16384},
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, o.base+"/api/chat", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := o.client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("model request: %w", err)
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return "", err
+	}
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("model returned HTTP %d", response.StatusCode)
+	}
+	var decoded struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return "", fmt.Errorf("decode model response: %w", err)
+	}
+	return decoded.Message.Content, nil
+}

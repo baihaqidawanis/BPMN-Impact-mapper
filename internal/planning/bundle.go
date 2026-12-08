@@ -168,7 +168,11 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 			}
 			seen[related.File] = true
 			added++
-			candidate := Candidate{File: related.File, Module: related.Module, Layer: related.Layer, SuggestedAction: domain.ActionVerify, Origin: "source-caller", Evidence: []EvidenceItem{}}
+			origin := related.Origin
+			if origin == "" {
+				origin = "source-caller"
+			}
+			candidate := Candidate{File: related.File, Module: related.Module, Layer: related.Layer, SuggestedAction: domain.ActionVerify, Origin: origin, Evidence: []EvidenceItem{}}
 			for i, e := range related.Evidence {
 				if i >= limits.EvidencePerCandidate {
 					break

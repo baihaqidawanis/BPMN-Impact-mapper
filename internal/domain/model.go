@@ -289,6 +289,10 @@ type Change struct {
 	UnresolvedImpact []string       `json:"unresolved_impacts"`
 	Reason           string         `json:"reason,omitempty"`
 	Context          *ChangeContext `json:"context,omitempty"`
+	// BridgeTerms are code-vocabulary words a language model chose for the
+	// change's BPMN labels (query bridge). Retrieval adds them to the query so
+	// labels in another language or register still meet the code's words.
+	BridgeTerms []string `json:"bridge_terms,omitempty"`
 }
 
 // RelatedFile is an unranked source association, not a proven required change.
@@ -301,6 +305,9 @@ type RelatedFile struct {
 	SeedFunction   string     `json:"seed_function"`
 	Hops           int        `json:"hops"`
 	Evidence       []Evidence `json:"evidence"`
+	// Origin names the relation that found the file; empty means a source
+	// caller.
+	Origin string `json:"origin,omitempty"`
 }
 
 type BranchChange struct {

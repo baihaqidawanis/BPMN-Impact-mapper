@@ -57,6 +57,8 @@ func run(arguments []string) error {
 	foldRetargets := flags.Bool("agent-fold-retargets", false, "fold a sequence flow whose only change is a new target that was itself added into that element (fewer agent targets; changes the context ID)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	tauContext := flags.String("tau-context", "on", "invisible prime task (τ) labels in the BPMN change context: on, or off to reproduce analyses made without the rule book; BPMN_IMPACT_TAU_CONTEXT=0 also turns it off")
+	queryBridge := flags.String("query-bridge", "on", "map BPMN labels to the repository's code words with the --agent-model before retrieval: on, or off for ablation runs (needs --agent-model)")
+	pairedFiles := flags.String("paired-files", "on", "add the test of a ranked file and the code of a ranked test to the planner's candidates: on, or off for ablation runs")
 	agentProfile := flags.String("agent-profile", "baseline", "generation profile: baseline or coding (explicit sampling options)")
 	analystProfile := flags.String("analyst-profile", "", "optional Analyst profile; falls back to --agent-profile")
 	plannerProfile := flags.String("planner-profile", "", "optional Planner profile; falls back to --agent-profile")
@@ -201,6 +203,28 @@ func run(arguments []string) error {
 		return errors.New("--tau-context must be on or off")
 	}
 	log.Printf("invisible task (τ) context=%t", analyzer.InvisibleTaskContext)
+	switch *pairedFiles {
+	case "on", "off":
+		wiring.SetPairedFiles(&analyzer, *pairedFiles == "on")
+	default:
+		return errors.New("--paired-files must be on or off")
+	}
+	switch *queryBridge {
+	case "on":
+		if *agentModel == "" {
+			log.Printf("query bridge off: no --agent-model")
+			break
+		}
+		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed)
+		if err != nil {
+			return fmt.Errorf("query bridge: %w", err)
+		}
+		analyzer.QueryBridge = bridge
+	case "off":
+	default:
+		return errors.New("--query-bridge must be on or off")
+	}
+	log.Printf("query bridge=%t paired files=%t", analyzer.QueryBridge != nil, analyzer.PairedFiles != nil)
 	var semanticProbe struct {
 		sync.Mutex
 		ready bool

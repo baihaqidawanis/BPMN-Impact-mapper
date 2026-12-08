@@ -39,6 +39,12 @@ type Request struct {
 	RelatedBPMNPaths []string `json:"related_bpmn_paths,omitempty"`
 }
 
+// QueryBridge annotates changes with code-vocabulary terms (BridgeTerms) and
+// returns warnings plus method metadata. It must not fail the analysis.
+type QueryBridge interface {
+	Annotate(context.Context, []domain.Change, []domain.Artifact) ([]domain.Warning, map[string]string)
+}
+
 type Analyzer struct {
 	// ConditionDeltaQueries annotates changed condition words for offline query studies.
 	ConditionDeltaQueries bool
@@ -55,7 +61,15 @@ type Analyzer struct {
 	// drawn as direct flows or τ tasks, and adds the activities around them
 	// to retrieval and planning context.
 	InvisibleTaskContext bool
-	Resolver             mapping.Resolver
+	// QueryBridge maps the changes' BPMN labels to the repository's code
+	// words before retrieval. Nil leaves retrieval unchanged.
+	QueryBridge QueryBridge
+	// PairedFiles adds, ahead of source callers, files paired with a ranked
+	// file (a test and the code it tests). Nil adds none.
+	PairedFiles func(domain.Change, []domain.Artifact) []domain.RelatedFile
+	// PairedFilePolicy names the PairedFiles rule in the method metadata.
+	PairedFilePolicy string
+	Resolver         mapping.Resolver
 	// Indexers optionally supplies language adapters at the composition boundary.
 	Indexers *index.Registry
 }
@@ -131,10 +145,19 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 		}
 		processHierarchy, hierarchyWarnings, hierarchyDigest = analyzer.Hierarchy(inventory.Root, request.RelatedBPMNPaths, oldGraph, newGraph, changes, request.OldBPMNPath, request.NewBPMNPath)
 	}
+	var bridgeWarnings []domain.Warning
+	var bridgeMetadata map[string]string
+	if analyzer.QueryBridge != nil {
+		bridgeWarnings, bridgeMetadata = analyzer.QueryBridge.Annotate(ctx, changes, artifacts)
+		if err := ctx.Err(); err != nil {
+			return domain.Report{}, err
+		}
+	}
 	changes, retrievalWarnings, err := attachPrimaryChanges(ctx, strategy, changes, artifacts, request.Retrieval)
 	if err != nil {
 		return domain.Report{}, fmt.Errorf("apply %s mapping: %w", method, err)
 	}
+	retrievalWarnings = append(retrievalWarnings, bridgeWarnings...)
 	if analyzer.IncludeSourceCallers {
 		if analyzer.SourceCallers == nil {
 			return domain.Report{}, errors.New("source-caller resolver is not configured")
@@ -152,6 +175,14 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 			for _, file := range analyzer.SourceCallers(changes[i], artifacts) {
 				file.RankedPosition = ranked[file.File]
 				changes[i].RelatedFiles = append(changes[i].RelatedFiles, file)
+			}
+		}
+	}
+	if analyzer.PairedFiles != nil {
+		for i := range changes {
+			paired := analyzer.PairedFiles(changes[i], artifacts)
+			if len(paired) > 0 {
+				changes[i].RelatedFiles = append(paired, changes[i].RelatedFiles...)
 			}
 		}
 	}
@@ -207,6 +238,12 @@ func (analyzer Analyzer) Analyze(ctx context.Context, request Request) (domain.R
 	}
 	if analyzer.InvisibleTaskContext {
 		methodMetadata["invisible_task_policy"] = diff.InvisibleRuleVersion()
+	}
+	for key, value := range bridgeMetadata {
+		methodMetadata[key] = value
+	}
+	if analyzer.PairedFiles != nil {
+		methodMetadata["paired_file_policy"] = analyzer.PairedFilePolicy
 	}
 	if analyzer.ConditionDeltaQueries {
 		methodMetadata["condition_query_policy"] = "per-flow-token-delta-gateway-label-v1-full-fallback"

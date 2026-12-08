@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/app"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/configmapping"
@@ -16,6 +17,7 @@ import (
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/hierarchy"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/index"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/mapping"
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/querybridge"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/relationprobe"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/retrieval"
 	"github.com/baihaqidawan/bpmn-impact-mapper/internal/semantic"
@@ -33,7 +35,62 @@ func NewAnalyzerWithSemanticEmbedder(embedder semantic.Embedder) app.Analyzer {
 	analyzer := app.Analyzer{Resolver: strategyResolver{semanticEmbedder: embedder}, Indexers: &registry, IncludeSourceCallers: true, SourceCallers: relationprobe.CallerFiles}
 	analyzer.Hierarchy = hierarchy.Resolve
 	analyzer.InvisibleTaskContext = InvisibleTaskContextFromEnvironment()
+	SetPairedFiles(&analyzer, !envOff(PairedFilesEnvironment))
 	return analyzer
+}
+
+// SetPairedFiles turns the test/implementation pairs on or off.
+func SetPairedFiles(analyzer *app.Analyzer, on bool) {
+	if on {
+		analyzer.PairedFiles, analyzer.PairedFilePolicy = relationprobe.PairedFiles, relationprobe.PairedFilePolicy
+		return
+	}
+	analyzer.PairedFiles, analyzer.PairedFilePolicy = nil, ""
+}
+
+// PairedFilesEnvironment set to "0", "off", "false" or "no" turns off the
+// test/implementation pairs added to the planner's candidates.
+const PairedFilesEnvironment = "BPMN_IMPACT_PAIRED_FILES"
+
+// QueryBridgeModelEnvironment names the local Ollama model the CLI uses to
+// bridge BPMN labels to code words; unset leaves the bridge off.
+// QueryBridgeURLEnvironment overrides the loopback Ollama URL.
+const (
+	QueryBridgeModelEnvironment = "BPMN_IMPACT_QUERY_BRIDGE_MODEL"
+	QueryBridgeURLEnvironment   = "BPMN_IMPACT_QUERY_BRIDGE_URL"
+	DefaultQueryBridgeURL       = "http://127.0.0.1:11435"
+	DefaultQueryBridgeSeed      = 42
+)
+
+// NewQueryBridge returns a bridge that asks model at baseURL.
+func NewQueryBridge(baseURL, model string, seed int) (*querybridge.Bridge, error) {
+	generator, err := querybridge.NewOllama(baseURL, model, seed, 3*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	return &querybridge.Bridge{Generator: generator}, nil
+}
+
+// QueryBridgeFromEnvironment returns the CLI bridge, or nil when no model is
+// set.
+func QueryBridgeFromEnvironment() (*querybridge.Bridge, error) {
+	model := strings.TrimSpace(os.Getenv(QueryBridgeModelEnvironment))
+	if model == "" {
+		return nil, nil
+	}
+	url := strings.TrimSpace(os.Getenv(QueryBridgeURLEnvironment))
+	if url == "" {
+		url = DefaultQueryBridgeURL
+	}
+	return NewQueryBridge(url, model, DefaultQueryBridgeSeed)
+}
+
+func envOff(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "0", "off", "false", "no":
+		return true
+	}
+	return false
 }
 
 // InvisibleTaskEnvironment switches on the invisible prime task rule book

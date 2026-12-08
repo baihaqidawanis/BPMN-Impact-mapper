@@ -180,7 +180,15 @@ func runAnalyze(arguments []string, stdout, stderr io.Writer) error {
 		Retrieval:  mapping.Options{TopK: *topK},
 		MultiLevel: *multiLevel,
 	}
-	value, err := wiring.NewAnalyzer().Analyze(ctx, request)
+	analyzer := wiring.NewAnalyzer()
+	bridge, err := wiring.QueryBridgeFromEnvironment()
+	if err != nil {
+		return err
+	}
+	if bridge != nil {
+		analyzer.QueryBridge = bridge
+	}
+	value, err := analyzer.Analyze(ctx, request)
 	if err != nil {
 		return err
 	}

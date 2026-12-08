@@ -26,6 +26,11 @@ func CallerFiles(change domain.Change, artifacts []domain.Artifact) []domain.Rel
 			}
 		}
 	}
+	for _, w := range change.BridgeTerms {
+		if len(w) >= 3 {
+			query[w] = true
+		}
+	}
 	byID := map[string]domain.Artifact{}
 	byFile := map[string][]domain.Artifact{}
 	type incoming struct {
