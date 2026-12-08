@@ -28,6 +28,6 @@ python -B -u experiments/tools/eval_v5_cuti.py campaign >> .data/eval-v5-cuti-lo
 python -B experiments/tools/eval_v5_cuti.py score
 ```
 
-Build yang dipakai sama dengan E3 (`freeze-eval-v5`). Daftar run: tiga kasus τ dengan aturan pola on dan off untuk seed 42–44 (18 run), lalu add-task dan kontrol dengan aturan on untuk seed 42–44 (6 run). Jalankan setelah kampanye E3 selesai, bukan bersamaan.
+Build yang dipakai sama dengan E3 (`freeze-eval-v5`). Daftar run: tiga kasus τ dengan aturan pola on dan off untuk seed 42 (6 run), lalu add-task dan kontrol dengan aturan on untuk seed 42 (2 run). Semula 24 run; dipangkas Haqi pada 8 Desember 2026 sebelum run pertama karena blok ini hanya uji lintas repo yang dilaporkan deskriptif. Jalankan setelah kampanye E3 selesai, bukan bersamaan.
 
 Acuan bersifat **sementara**, ditulis oleh satu penilai dari source. Simpan di luar input Mapper dan minta penilaian independen sebelum dipakai sebagai hasil akhir TA.

@@ -398,8 +398,12 @@ back at review, so one would have to invent schema and rules.
   positive on add-task or the control, and the diff reports 4 of 4 reference
   cases. These pairs are not part of E1, which stays at 25 pairs.
 - **Plans.** `eval_v5_cuti.py campaign` runs the three τ cases with pattern
-  rules on and off for seeds 42–44 (18 runs), then add-task and the control
-  with rules on for seeds 42–44 (6 runs), after the E3 campaign. Scoring,
+  rules on and off for seed 42 (6 runs), then add-task and the control with
+  rules on for seed 42 (2 runs), after the E3 campaign. Haqi cut the block
+  from 24 to 8 runs on 2026-12-08, before any Simple-Cuti run: it is a
+  descriptive cross-repository check, and later held-out cases (v6) are new
+  Simple-ERP cases, not Simple-Cuti. Bima's thesis also uses Simple-Cuti as a
+  case study; Mapper was never tuned on it. Scoring,
   blinding and the rubric are those of `eval_v5.py`; results go to
   `experiments/eval-v5-cuti/`.
 

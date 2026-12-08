@@ -57,13 +57,9 @@ GENERIC = ["add-task", "unchanged"]
 
 
 def planned_blocks():
-    blocks = []
-    for seed in range(42, 45):
-        blocks.append(("on", seed, list(PATTERN)))
-        blocks.append(("off", seed, list(PATTERN)))
-    for seed in range(42, 45):
-        blocks.append(("on", seed, list(GENERIC)))
-    return blocks
+    # Cut from 24 to 8 runs on 2026-12-08 by Haqi before any Simple-Cuti run:
+    # the block is a descriptive cross-repository check, seed 42 only.
+    return [("on", 42, list(PATTERN)), ("off", 42, list(PATTERN)), ("on", 42, list(GENERIC))]
 
 
 def input_problems():
