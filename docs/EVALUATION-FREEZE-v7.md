@@ -83,13 +83,34 @@ enter as VERIFY candidates.
 The variant with the query bridge needs the model (SSH tunnel) and is run
 next; it decides by the rule above.
 
-_Result with the bridge: to be filled._
+Result with the bridge (8 December 2026, `qwen3.5:35b-a3b-q4_K_M`): **v7 passes**.
+
+| Case | Refs | v6 | v7 paired files only | v7 full (ranks) |
+|---|---:|---|---|---|
+| Simple-ERP skip | 2 | 2 | 2 | 2 (1, 2) |
+| Simple-ERP redo | 1 | 1 | 1 | 1 (10; v6: 2) |
+| Simple-ERP switch | 2 | 2 | 2 | 2 (1, 1) |
+| Simple-ERP nfc | 2 | 2 | 2 | 2 (1, 1; v6: 1, 3) |
+| Simple-ERP redo PO issue (v6 held-out) | 1 | 1 | 1 | 1 (9) |
+| Simple-ERP switch delivery (v6 held-out) | 2 | 2 | 2 | 2 (1, 2) |
+| Simple-Cuti skip | 2 | 0 | 0 | 2 (8, 4) |
+| Simple-Cuti redo | 3 | 2 | 3 | 3 (5, 1, 3) |
+| Simple-Cuti switch | 2 | 2 | 2 | 2 (8, 3) |
+| Simple-Cuti add-task | 3 | 1 | 1 | 2 (3, -, 2) |
+| Simple-ERP total | 10 | 10 | 10 | 10 |
+| Simple-Cuti total | 10 | 5 | 6 | 9 |
+
+Simple-Cuti receives 9 of 10 reference files and no Simple-ERP case loses
+one. The bridge moves Simple-ERP redo's reference file from rank 2 to rank 10
+(still received) and NFC's second file from rank 3 to rank 1. Words chosen for
+Simple-Cuti skip: `approve, request, review, leave, decision, save, reject`;
+add-task: `counts, days, dates, request, submit`. One bridge call per
+analysis; the first call loads the model.
 
 ## Quick planning pass
 
-If v7 passes, `python -B experiments/tools/eval_v7.py --block erp|cuti
-campaign` runs one pass with pattern rules on and seed 42: the two v6
-held-out cases, redo, skip, switch and nfc on Simple-ERP (6 runs) and skip,
-redo, switch and add-task on Simple-Cuti (4 runs). It is compared with the v5
+v7 passed, and by Haqi's decision the quick planning pass is the Simple-Cuti
+block only: `python -B experiments/tools/eval_v7.py --block cuti campaign`,
+skip, redo, switch and add-task with pattern rules on and seed 42 (4 runs). It is compared with the v5
 runs of the same case and seed; the planning rules of v6 are part of v7, so
 that comparison mixes both changes and is reported as such.
