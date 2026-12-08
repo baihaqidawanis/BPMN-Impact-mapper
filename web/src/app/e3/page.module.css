@@ -48,3 +48,43 @@
   font-size: 0.85rem;
   opacity: 0.75;
 }
+
+.tabs {
+  display: grid;
+  gap: 24px;
+}
+
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.tab[data-state="active"] {
+  border-bottom-color: currentColor;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.panel {
+  display: grid;
+  gap: 32px;
+}
+
+.list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}

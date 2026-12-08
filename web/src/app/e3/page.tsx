@@ -1,5 +1,7 @@
 import data from "@/data/e3-v5-results.json";
 import styles from "./page.module.css";
+import { ResultTabs } from "./ResultTabs";
+import { ProgressPanel, RetrievalPanel, V7Panel } from "./panels";
 
 // Temporary view of the E3 v5 campaign (Simple-ERP, 30 runs, build
 // freeze-eval-v5). Data: experiments/eval-v5/results.json, copied to
@@ -24,13 +26,13 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.l
 const fmt = (x: number | null | undefined) => (x === null || x === undefined ? "–" : x.toFixed(2));
 const minutes = (ms: string) => (ms ? (Number(ms) / 60000).toFixed(1) : "–");
 
-export default function E3Page() {
+function E3Panel() {
   const pattern = runs.filter(r => PATTERN.includes(r.case));
   const other = runs.filter(r => !PATTERN.includes(r.case));
   return (
-    <main className={styles.page}>
+    <>
       <header>
-        <h1>E3 results · Simple-ERP</h1>
+        <h2>E3 results · Simple-ERP</h2>
         <p>
           {runs.length} runs on build <code>freeze-eval-v5</code>, model <code>qwen3.5:35b-a3b-q4_K_M</code>, 8 December 2026.
           File F1 counts edits of existing files. Rubric scores are pending blind grading.
@@ -78,6 +80,20 @@ export default function E3Page() {
         <h2>All pattern runs</h2>
         <RunTable rows={pattern} />
       </section>
+    </>
+  );
+}
+
+export default function ResultsPage() {
+  return (
+    <main className={styles.page}>
+      <h1>BPMN Impact Mapper · results (temporary)</h1>
+      <ResultTabs panels={[
+        { id: "progress", label: "Progress since last week", content: <ProgressPanel /> },
+        { id: "e3", label: "E3 planning (30 runs)", content: <E3Panel /> },
+        { id: "retrieval", label: "Retrieval methods & RRF k", content: <RetrievalPanel /> },
+        { id: "v7", label: "v7 cross-language retrieval", content: <V7Panel /> },
+      ]} />
     </main>
   );
 }
