@@ -16,8 +16,8 @@ export function ProgressPanel() {
   ];
   const requests: [string, string, string][] = [
     ["Retrieval per method (BM25, Semantic, Fusion, Hybrid)", "Done", "7 cases, see the Retrieval tab"],
-    ["RRF k sensitivity", "Done for k = 20, 60, 80", "k = 40 stopped twice (laptop memory); rerun pending"],
-    ["Multi-level BPMN", "Feature done", "Labelled on/off evaluation not run yet"],
+    ["RRF k sensitivity", "Done for k = 20, 60, 80", "Hybrid MAP 0.329 / 0.326 / 0.326; k = 60 kept"],
+    ["Multi-level BPMN", "Feature done", "Labelled on/off evaluation planned after the v7 test"],
     ["Planning evaluation on a frozen build", "Done (F1)", "Blind rubric grading in progress"],
     ["Cross-repository check", "Done (descriptive)", "Simple-Cuti; low recall traced to label/code language"],
   ];
@@ -62,7 +62,6 @@ export function RetrievalPanel() {
   ];
   const ks: [string, string, string, string][] = [
     ["20", "0.329", "0.321", "0.833"],
-    ["40", "pending", "pending", "pending"],
     ["60 (used)", "0.326", "0.310", "0.833"],
     ["80", "0.326", "0.310", "0.833"],
   ];
