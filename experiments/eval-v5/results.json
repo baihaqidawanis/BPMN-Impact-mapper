@@ -1,0 +1,876 @@
+{
+ "runs": [
+  {
+   "run": "1",
+   "case": "skip",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "ddd722b31e1c4e81c6668aab12dbd9e7",
+   "plan_id": "98735de438f08316cdf2853866086d06",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "185580",
+   "started_at": "2026-12-08T01:51:24",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "skip_invisible_bypass"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "2",
+   "case": "redo",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "9f28fbedfa2fb6143df4061781536c82",
+   "plan_id": "c3e5fb11976f087b9e9d51080a7ead67",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "131399",
+   "started_at": "2026-12-08T01:56:54",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "redo_invisible_loop"
+   ],
+   "files": {
+    "precision": 0.5,
+    "recall": 1,
+    "f1": 0.6667,
+    "mandatory_found": true,
+    "true_positives": 1,
+    "false_positives": 1,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "3",
+   "case": "switch",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "2e348dd58a506734d9b9300232e19146",
+   "plan_id": "19a9ecdee233cef069189c52637ca81e",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "133498",
+   "started_at": "2026-12-08T02:00:45",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "switch_invisible_branch"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 0.5,
+    "f1": 0.6667,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 0,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "4",
+   "case": "nfc",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "b349285827b64734ef654ef00903af3d",
+   "plan_id": "905077c5078afcbc768105ef8d102410",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "259475",
+   "started_at": "2026-12-08T07:37:55",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "nfc_stored_route"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "5",
+   "case": "skip",
+   "mode": "off",
+   "seed": "42",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "700870a36c6c913c6083b5550d34d2d0",
+   "plan_id": "5d9eced65f6b9243a18ce1174cffce43",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "64724",
+   "started_at": "2026-12-08T07:44:40",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0,
+    "recall": 0,
+    "f1": 0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": 2,
+    "new_files": []
+   }
+  },
+  {
+   "run": "6",
+   "case": "redo",
+   "mode": "off",
+   "seed": "42",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "0263956cf55de62b19b271e2db549fbc",
+   "plan_id": "d547b470e85551fb39441928567c6c05",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "79924",
+   "started_at": "2026-12-08T07:47:29",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0,
+    "recall": 0,
+    "f1": 0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 1,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "7",
+   "case": "switch",
+   "mode": "off",
+   "seed": "42",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "6a0662dcabaa22e2297224c93eceb6a4",
+   "plan_id": "175abd4c5a801f085db57ec0fe2ad32d",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "631115",
+   "started_at": "2026-12-08T09:12:05",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "8",
+   "case": "nfc",
+   "mode": "off",
+   "seed": "42",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "4e17847fabdc27645323aeb48a492c16",
+   "plan_id": "50180dc1a7d920d1bf2612d5dec46b73",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "545495",
+   "started_at": "2026-12-08T09:30:11",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.5,
+    "recall": 1,
+    "f1": 0.6667,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 2,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "9",
+   "case": "skip",
+   "mode": "on",
+   "seed": "43",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "16236c05ccade2c938f2db1d64413305",
+   "plan_id": "fac316ed41330d9bdaebefc3b5d936fd",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "227855",
+   "started_at": "2026-12-08T09:42:11",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "skip_invisible_bypass"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 0.5,
+    "f1": 0.6667,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 0,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "10",
+   "case": "redo",
+   "mode": "on",
+   "seed": "43",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "f2888288111c96e2082f9878c2993345",
+   "plan_id": "",
+   "status": "PAUSED",
+   "active_ms": "104674",
+   "started_at": "2026-12-08T09:48:23",
+   "note": "A model turn exceeded its time budget while loading or generating. The checkpoint is saved; a timeout alone does not prove VPN/tunnel failure.",
+   "problems": [],
+   "detectors": [
+    "redo_invisible_loop"
+   ],
+   "files": {
+    "no_plan": true,
+    "precision": null,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": null,
+    "new_files": []
+   },
+   "rubric": 0.0,
+   "critical": true
+  },
+  {
+   "run": "11",
+   "case": "switch",
+   "mode": "on",
+   "seed": "43",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "94c311925ff74458edab68f9511352e0",
+   "plan_id": "45615ba5fb1b7aabd60cd12e7bdceaa9",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "279178",
+   "started_at": "2026-12-08T10:48:48",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "switch_invisible_branch"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "12",
+   "case": "nfc",
+   "mode": "on",
+   "seed": "43",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "f85f94c938a6ac92da05d1eb96504891",
+   "plan_id": "915b9a609b940c83ab9df24d36297d53",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "287656",
+   "started_at": "2026-12-08T10:55:37",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "nfc_stored_route"
+   ],
+   "files": {
+    "precision": 0.6667,
+    "recall": 1,
+    "f1": 0.8,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 1,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "13",
+   "case": "skip",
+   "mode": "off",
+   "seed": "43",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "ead55f8ff30472d8761a448d3c24cf9f",
+   "plan_id": "24cbc09120b2b4006684193593b49efd",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "233686",
+   "started_at": "2026-12-08T12:46:50",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "14",
+   "case": "redo",
+   "mode": "off",
+   "seed": "43",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "a1d6835bca7eb86ab7c095607186348e",
+   "plan_id": "4ba9f59fd7dcc7e7a3d378567f8f6c1d",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "140316",
+   "started_at": "2026-12-08T12:52:36",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.3333,
+    "recall": 1,
+    "f1": 0.5,
+    "mandatory_found": true,
+    "true_positives": 1,
+    "false_positives": 2,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "15",
+   "case": "switch",
+   "mode": "off",
+   "seed": "43",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "524d2029acdf2984f262d47066b8f7cb",
+   "plan_id": "c1f7c053f594d6f967c7ae4eb8186132",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "265388",
+   "started_at": "2026-12-08T12:56:50",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 0.5,
+    "f1": 0.6667,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 0,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "16",
+   "case": "nfc",
+   "mode": "off",
+   "seed": "43",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "9678a42ae4a2a9a70251db679ed71d41",
+   "plan_id": "813eeae1bda0ed3c817569ee021c81c8",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "548214",
+   "started_at": "2026-12-08T13:03:10",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.3333,
+    "recall": 0.5,
+    "f1": 0.4,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 2,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "17",
+   "case": "skip",
+   "mode": "on",
+   "seed": "44",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "1917fde46254ac5c64c6f0c0e3500f07",
+   "plan_id": "d697e7b4302728761c633ffbd306668f",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "225349",
+   "started_at": "2026-12-08T13:14:09",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "skip_invisible_bypass"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "18",
+   "case": "redo",
+   "mode": "on",
+   "seed": "44",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "22c94bf6bffbb8ec4fe6b3f2abea1c22",
+   "plan_id": "dc22a8ecd7009ea33ce82c0a7ded89ef",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "153258",
+   "started_at": "2026-12-08T13:20:09",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "redo_invisible_loop"
+   ],
+   "files": {
+    "precision": 0.5,
+    "recall": 1,
+    "f1": 0.6667,
+    "mandatory_found": true,
+    "true_positives": 1,
+    "false_positives": 1,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "19",
+   "case": "switch",
+   "mode": "on",
+   "seed": "44",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "3591492c03003d76f9f32516390793a9",
+   "plan_id": "7ffc849b85d57498a6e026b3b844d002",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "172241",
+   "started_at": "2026-12-08T13:24:32",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "switch_invisible_branch"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "20",
+   "case": "nfc",
+   "mode": "on",
+   "seed": "44",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "f692c10b4c508aee7e64bd5a0e829b03",
+   "plan_id": "9e17a076b4aac388416b0a7d755c1c91",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "297062",
+   "started_at": "2026-12-08T13:29:09",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "nfc_stored_route"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "21",
+   "case": "skip",
+   "mode": "off",
+   "seed": "44",
+   "analysis_id": "57cb57a8d312c9442800c16b309417b5",
+   "session_id": "2513c057190ccd08aeba1fcc7e47986d",
+   "plan_id": "fea47ca30beba9814d0aec27a272b8cd",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "218375",
+   "started_at": "2026-12-08T13:35:48",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "22",
+   "case": "redo",
+   "mode": "off",
+   "seed": "44",
+   "analysis_id": "aab37562899ba1a3e5d1e93adc8a0aa6",
+   "session_id": "9269b485f5961d7b6796686c260e78a0",
+   "plan_id": "641696749d660eda882d1dd64132989c",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "125278",
+   "started_at": "2026-12-08T13:41:06",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0,
+    "recall": 0,
+    "f1": 0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 1,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "23",
+   "case": "switch",
+   "mode": "off",
+   "seed": "44",
+   "analysis_id": "2b53d85f37ab6988cc796b8df13d71f8",
+   "session_id": "249a451330ecbcf9fe2d624df7667581",
+   "plan_id": "c470433ed724d8e4e1b9f1e5035ca727",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "371632",
+   "started_at": "2026-12-08T13:44:57",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.6667,
+    "recall": 1,
+    "f1": 0.8,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 1,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "24",
+   "case": "nfc",
+   "mode": "off",
+   "seed": "44",
+   "analysis_id": "c31891627d14631cc9ea29f9bca225c0",
+   "session_id": "c23b07cbef2c601cee6d9a21de669b6f",
+   "plan_id": "b4a1b4168858cac45ab8091cd8b1e182",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "526051",
+   "started_at": "2026-12-08T13:59:04",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.5,
+    "recall": 1,
+    "f1": 0.6667,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 2,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "25",
+   "case": "redo-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "9299494d6dae7e904731bf4170871983",
+   "session_id": "fde5fc72c6fe21fd4a308764538585bc",
+   "plan_id": "9f9a2afc4ec890c8fd727c60aa958efc",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "357210",
+   "started_at": "2026-12-08T14:09:42",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.3333,
+    "recall": 1,
+    "f1": 0.5,
+    "mandatory_found": true,
+    "true_positives": 1,
+    "false_positives": 2,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "26",
+   "case": "switch-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "9b749a47d0ada7dc09425d5f0f46d6b1",
+   "session_id": "bfd533ca819bfb5d7ac4f243ac972293",
+   "plan_id": "28d4eb6e1ff421d407cb0cb8432398c3",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "355693",
+   "started_at": "2026-12-08T14:17:17",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 0.5,
+    "recall": 0.5,
+    "f1": 0.5,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 1,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "27",
+   "case": "add-task",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "1cae1247b747e37ebebe9c67b5d94ea5",
+   "session_id": "c7ed53b94e2e37ee373e47a7ca34dd56",
+   "plan_id": "23d9c13c5b0ea2e641e9078385a57740",
+   "status": "COMPLETE",
+   "active_ms": "141735",
+   "started_at": "2026-12-08T14:24:55",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 3,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "28",
+   "case": "add-xor",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "066ab3445927208248ea51eab6e2975e",
+   "session_id": "345b7674ee70f8d26c64da6800989989",
+   "plan_id": "af4dc71a99dfe63026a655b51df81299",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "177924",
+   "started_at": "2026-12-08T14:28:59",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 0.6667,
+    "f1": 0.8,
+    "mandatory_found": false,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 1,
+    "new_files": []
+   }
+  },
+  {
+   "run": "29",
+   "case": "combined",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "6569f0dbc7030de042a5e137c60fb523",
+   "session_id": "e31e499e48c7c569d992305c3f2c49a0",
+   "plan_id": "e20cd006b984d6beda12aa932de627c4",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "551101",
+   "started_at": "2026-12-08T14:33:34",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 3,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   }
+  },
+  {
+   "run": "30",
+   "case": "unchanged",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "256967eeccda5b9b35f470ddf439a0e8",
+   "session_id": "",
+   "plan_id": "",
+   "status": "NO_CHANGE",
+   "active_ms": "",
+   "started_at": "2026-12-08T14:45:42",
+   "note": "Diff reported no BPMN change; planning was not started.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "control": true,
+    "no_plan": false,
+    "false_edit": false,
+    "false_positive_files": [],
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "mandatory_found": true,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": [],
+    "no_change": true
+   }
+  }
+ ],
+ "tests": {
+  "skip/f1": {
+   "on": [
+    1,
+    0.6667,
+    1
+   ],
+   "off": [
+    0,
+    1,
+    1
+   ],
+   "u": 5.0,
+   "p": 1.0
+  },
+  "redo/f1": {
+   "on": [
+    0.6667,
+    0.0,
+    0.6667
+   ],
+   "off": [
+    0,
+    0.5,
+    0
+   ],
+   "u": 7.0,
+   "p": 0.4
+  },
+  "switch/f1": {
+   "on": [
+    0.6667,
+    1,
+    1
+   ],
+   "off": [
+    1,
+    0.6667,
+    0.8
+   ],
+   "u": 5.5,
+   "p": 1.0
+  },
+  "nfc/f1": {
+   "on": [
+    1,
+    0.8,
+    1
+   ],
+   "off": [
+    0.6667,
+    0.4,
+    0.6667
+   ],
+   "u": 9.0,
+   "p": 0.1
+  },
+  "all pattern cases/f1": {
+   "on": [
+    1,
+    0.6667,
+    0.6667,
+    1,
+    0.6667,
+    0.0,
+    1,
+    0.8,
+    1,
+    0.6667,
+    1,
+    1
+   ],
+   "off": [
+    0,
+    0,
+    1,
+    0.6667,
+    1,
+    0.5,
+    0.6667,
+    0.4,
+    1,
+    0,
+    0.8,
+    0.6667
+   ],
+   "u": 99.0,
+   "p": 0.1190328984570079
+  }
+ }
+}
