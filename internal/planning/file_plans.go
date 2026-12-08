@@ -27,9 +27,9 @@ const (
 	StrategyStandard = "standard"
 	StrategyFast     = "fast"
 
-	UltraLightChangeProtocol = "focused-ultra-light-v12-entry-reach"
-	UltraLightFileProtocol   = "focused-ultra-light-v12-file-plans"
-	UltraLightFastProtocol   = "focused-ultra-light-v12-fast"
+	UltraLightChangeProtocol = "focused-ultra-light-v13-entry-reach"
+	UltraLightFileProtocol   = "focused-ultra-light-v13-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v13-fast"
 )
 
 // ValidStrategy reports whether s names an Ultra Light strategy.
