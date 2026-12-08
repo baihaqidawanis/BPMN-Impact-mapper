@@ -850,11 +850,9 @@ func (e FocusedEngine) analyzeChange(ctx context.Context, id string, i int, orig
 		}
 		if position == len(batches)-1 && !supplemented && len(reserve) > 0 {
 			pseudo := relevantPseudoPlans(local, r.decisions)
-			if lightNeedsMoreSourceWithContext(pc, change.Candidates, pseudo) {
-				if extra := ultraLightReserve(initial, reserve, pseudo); len(extra) > 0 {
-					batches = append(batches, focusedSeedBatches(extra)[0])
-					r.extraBatches++
-				}
+			if extra := lightSupplement(pc, change.Candidates, initial, reserve, pseudo); len(extra) > 0 {
+				batches = append(batches, focusedSeedBatches(extra)[0])
+				r.extraBatches++
 			}
 			supplemented = true
 		}

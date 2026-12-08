@@ -540,3 +540,74 @@ func lightFileRole(file, module, layer string) string {
 		return ""
 	}
 }
+
+// LightSeedPreview splits each change of an ultra-light bundle into the
+// candidates the Analyst reads first and the reserve, as analyzeChange does
+// before any model turn. Which reserve candidates are read later depends on
+// the Analyst's verdicts, so the reserve is an upper bound. Offline
+// evaluation uses it to see where reference files drop out without a model.
+func LightSeedPreview(bundle EvidenceBundle, tools SourceTools) (initial, reserve [][]Candidate) {
+	e := FocusedEngine{UltraLight: true, Tools: tools}
+	for _, change := range bundle.Changes {
+		in, re := e.seedCandidatesWithContext(bundle.ProcessContext, change.Candidates)
+		initial = append(initial, in)
+		reserve = append(reserve, re)
+	}
+	return initial, reserve
+}
+
+// maxPairSeeds bounds the paired files one reserve supplement reads.
+const maxPairSeeds = 2
+
+// pairedReserve picks the reserve candidates that pair with a file the plans
+// change: the test of edited code or the code of an edited test (relation
+// "paired-file"), at most maxPairSeeds. A change to code is then checked
+// against its test, and the reverse, without seeding every pair up front.
+func pairedReserve(candidates, initial, reserve []Candidate, plans []FilePlan) []Candidate {
+	edited := map[string]bool{}
+	for _, p := range plans {
+		switch p.Action {
+		case domain.ActionAdd, domain.ActionModify, domain.ActionRemove:
+			edited[p.File] = true
+		}
+	}
+	partner := map[string]bool{}
+	for _, c := range candidates {
+		if c.PairedWith == "" {
+			continue
+		}
+		if edited[c.PairedWith] {
+			partner[c.File] = true
+		}
+		if edited[c.File] {
+			partner[c.PairedWith] = true
+		}
+	}
+	read := map[string]bool{}
+	for _, c := range initial {
+		read[c.File] = true
+	}
+	var out []Candidate
+	for _, c := range reserve {
+		if len(out) == maxPairSeeds {
+			break
+		}
+		if !partner[c.File] || read[c.File] || edited[c.File] {
+			continue
+		}
+		read[c.File] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// lightSupplement is the one reserve batch of an ultra-light change: the
+// pairs of edited files first, then one file per uncovered role.
+func lightSupplement(pc *domain.ProcessContext, candidates, initial, reserve []Candidate, plans []FilePlan) []Candidate {
+	extra := pairedReserve(candidates, initial, reserve, plans)
+	if !lightNeedsMoreSourceWithContext(pc, candidates, plans) {
+		return extra
+	}
+	seen := append(append([]Candidate(nil), initial...), extra...)
+	return append(extra, ultraLightReserve(seen, reserve, plans)...)
+}

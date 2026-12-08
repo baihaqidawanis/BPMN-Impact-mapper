@@ -376,9 +376,13 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 				s.FocusedReview.BatchesNeedingReview++
 			}
 			s.FocusedReview.CandidatesProcessed += len(seeds)
-			if position == len(batches)-1 && len(reserve) > 0 && lightNeedsMoreSourceWithContext(s.Bundle.ProcessContext, change.Candidates, s.Draft[draftStart:]) {
-				if e.UltraLight {
-					reserve = ultraLightReserve(initial, reserve, s.Draft[draftStart:])
+			if position == len(batches)-1 && len(reserve) > 0 {
+				drafts := s.Draft[draftStart:]
+				switch {
+				case e.UltraLight:
+					reserve = lightSupplement(s.Bundle.ProcessContext, change.Candidates, initial, reserve, drafts)
+				case !lightNeedsMoreSourceWithContext(s.Bundle.ProcessContext, change.Candidates, drafts):
+					reserve = nil
 				}
 				if len(reserve) == 0 {
 					continue

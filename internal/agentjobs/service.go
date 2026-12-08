@@ -119,6 +119,13 @@ func AgentLimits(selected domain.Report, mode string, groupRetargetFlows, disabl
 	limits.GroupGatewayBranches = mode != "full"
 	limits.DisablePatternRules = disablePatternRules
 	limits.GroupRetargetFlows = groupRetargetFlows && mode != "full"
+	if mode != "full" {
+		// Modes without related files still receive the paired test or
+		// code of a ranked file; the Analyst reads it once its partner is
+		// judged RELEVANT (v8).
+		limits.PairedPerChange = 2
+		limits.PairedPlacement = planning.PairedAppend
+	}
 	return limits
 }
 

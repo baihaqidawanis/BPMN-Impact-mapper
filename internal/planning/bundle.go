@@ -181,6 +181,7 @@ func buildEvidenceBundle(report domain.Report, limits Limits, agent bool) Eviden
 			}
 			input.Candidates = append(input.Candidates, candidate)
 		}
+		input.Candidates = addPairedFiles(input.Candidates, change, changeIndex, added, limits, seen)
 		bundle.Changes = append(bundle.Changes, input)
 	}
 	if limits.DisablePatternRules && bundle.ProcessContext != nil {
@@ -255,4 +256,52 @@ func warningReviewNotes(b EvidenceBundle) []string {
 		}
 	}
 	return out
+}
+
+// addPairedFiles admits up to limits.PairedPerChange "paired-file" related
+// files whose partner is a candidate of the change and that are not yet
+// candidates. Their evidence IDs continue the change's related numbering.
+func addPairedFiles(candidates []Candidate, change domain.Change, changeIndex, related int, limits Limits, seen map[string]bool) []Candidate {
+	if limits.PairedPerChange <= 0 {
+		return candidates
+	}
+	ranked := map[string]bool{}
+	for _, c := range candidates {
+		ranked[c.File] = true
+	}
+	added := 0
+	for _, r := range change.RelatedFiles {
+		if added >= limits.PairedPerChange {
+			break
+		}
+		if r.Origin != "paired-file" || seen[r.File] || len(r.Evidence) == 0 || !ranked[r.SeedFile] {
+			continue
+		}
+		seen[r.File] = true
+		added++
+		related++
+		candidate := Candidate{File: r.File, Module: r.Module, Layer: r.Layer, SuggestedAction: domain.ActionVerify, Origin: r.Origin, PairedWith: r.SeedFile, Evidence: []EvidenceItem{}}
+		for i, e := range r.Evidence {
+			if i >= limits.EvidencePerCandidate {
+				break
+			}
+			candidate.Evidence = append(candidate.Evidence, EvidenceItem{ID: fmt.Sprintf("CH%02d-R%02d-E%02d", changeIndex+1, related, i+1), Type: e.Type, Location: e.Location, Excerpt: boundedRunes(e.Excerpt, limits.ExcerptRunes)})
+		}
+		if limits.PairedPlacement != PairedAfterSeed {
+			candidates = append(candidates, candidate)
+			continue
+		}
+		at := len(candidates)
+		for i, c := range candidates {
+			if c.File == r.SeedFile {
+				at = i + 1
+				for at < len(candidates) && candidates[at].File == r.SeedFile {
+					at++
+				}
+				break
+			}
+		}
+		candidates = append(candidates[:at], append([]Candidate{candidate}, candidates[at:]...)...)
+	}
+	return candidates
 }

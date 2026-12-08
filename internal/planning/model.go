@@ -39,7 +39,23 @@ type Limits struct {
 	// DisablePatternRules marks the bundle's process context for an
 	// ablation run without pattern-specific detectors and guards.
 	DisablePatternRules bool
+	// PairedPerChange admits up to this many "paired-file" related files
+	// (the test of a ranked code file, the code of a ranked test) to a change
+	// even when RelatedPerChange admits none, so a test reaches the Analyst
+	// together with the code it tests. PairedPlacement chooses where they go.
+	PairedPerChange int
+	PairedPlacement PairedPlacement
 }
+
+// PairedPlacement places a paired file in a change's candidate list.
+type PairedPlacement int
+
+const (
+	// PairedAppend puts paired files after the ranked candidates.
+	PairedAppend PairedPlacement = iota
+	// PairedAfterSeed puts each paired file right after its ranked partner.
+	PairedAfterSeed
+)
 
 func DefaultLimits() Limits {
 	return Limits{CandidatesPerChange: 10, RelatedPerChange: 3, EvidencePerCandidate: 8, ExcerptRunes: 240}
@@ -60,7 +76,10 @@ type Candidate struct {
 	SuggestedAction domain.RequiredAction `json:"suggested_action"`
 	RetrievalScore  *float64              `json:"retrieval_score,omitempty"`
 	Origin          string                `json:"origin,omitempty"`
-	Evidence        []EvidenceItem        `json:"evidence"`
+	// PairedWith names the ranked file a "paired-file" candidate belongs to
+	// (its code or its test).
+	PairedWith string         `json:"paired_with,omitempty"`
+	Evidence   []EvidenceItem `json:"evidence"`
 }
 
 type ChangeInput struct {
