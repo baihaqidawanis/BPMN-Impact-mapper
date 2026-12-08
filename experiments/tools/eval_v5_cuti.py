@@ -40,7 +40,7 @@ ev.RUBRIC = ev.OUT / "rubric.csv"
 ev.BLIND = ev.OUT / "blind"
 ev.KEY = ROOT / ".data" / "eval-v5-cuti-blind-key.json"
 ev.CASE_STUDY = str(cuti.CUTI).replace("/", "\\")
-ev.CASE_STUDY_REVISION = ""  # no commit; the tree hash is checked instead
+ev.CASE_STUDY_REVISION = "unspecified"  # no commit: Mapper records "unspecified"; snapshot.json pins the tree
 
 C = "experiments/simple-cuti/"
 ev.CASES = {
