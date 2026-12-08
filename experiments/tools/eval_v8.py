@@ -69,6 +69,10 @@ DEV_CASES = dict(ev.CASES)
 DEV_CASES["skip"] = ("pattern", E + "poc-patterns-tau/skip-l2")
 DEV_CANONICAL = dict(ev.CANONICAL)
 SIMPLIFIED = {"skip"}
+# Cut by Haqi on 8 December 2026, after run 1 of test-v8 and before any result
+# was read: only the two held-out blocks run (24 runs). These blocks keep their
+# definition but have an empty run list, so the campaign ends without them.
+DROPPED = {"dev-v8", "dev-v7", "cuti-v8"}
 CUTI_CASES = ["skip", "redo", "switch", "add-task"]
 CUTI_V7 = ROOT / "experiments" / "eval-v7-cuti" / "results.json"
 
@@ -105,6 +109,10 @@ def configure(block):
 
 
 def cmd_campaign(args, block, arm, blocks, input_problems):
+    if block in DROPPED:
+        print(f"{block} was dropped from the run list (docs/EVALUATION-FREEZE-v8.md)")
+        print(f"campaign stop: {len(ev.read_runs())} runs recorded, 0 left in {block}")
+        return
     tag, binary = ARMS[arm]
     info = subprocess.run(["go", "version", "-m", str(binary)], capture_output=True, text=True).stdout
     if f"vcs.revision={ev.FREEZE_COMMIT}" not in info or "vcs.modified=false" not in info:
@@ -238,7 +246,10 @@ def cmd_compare(args):
             lines.append("\nThe test blocks are incomplete, so rule 1 is not decided.")
 
     lines += ["", "## Development guard: Simple-ERP E3 cases, seed 42", ""]
-    if dev8 is None or dev7 is None:
+    if "dev-v8" in DROPPED:
+        lines.append("Not run (dropped by Haqi's decision, docs/EVALUATION-FREEZE-v8.md): "
+                     "a drop on the development cases is not checked.")
+    elif dev8 is None or dev7 is None:
         lines.append("Not scored yet: run `score` for dev-v8 and dev-v7.")
         verdicts.append(None)
     else:

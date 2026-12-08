@@ -135,6 +135,18 @@ Rubric grading is not part of the rule. Blind codes are made for every plan
 (`eval_v8.py --block <block> blind`) so the plans can be graded later with the
 E3 protocol.
 
+## Run list cut (8 December 2026, 23:30)
+
+After run 1 of `test-v8` and before any result was read, Haqi cut the run list
+to the two held-out blocks, `test-v8` and `test-v7` (24 runs, about 2.5 hours).
+`dev-v8`, `dev-v7` and `cuti-v8` are not run (`DROPPED` in `eval_v8.py`). The
+decision therefore rests on rule 1 alone: v8 replaces v7 if its mean held-out
+F1 is higher. Rule 2 is not checked, so a drop on the development cases would
+go unseen; the book states this limit. The v7 arm stays the comparison
+because it was already set up; v7 did not pass its own rule (see the v7
+correction), so a v8 win means "better than v7", not "better than the v5
+system reported in E3".
+
 ## Change control
 
 No code, prompt or parameter change after the first `test-*` run is read. A
