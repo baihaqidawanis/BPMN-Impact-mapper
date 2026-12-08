@@ -1,0 +1,316 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_ap_invoice" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-ap-invoice" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_ap_invoice" name="Catat invoice supplier - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Hanya PO diterima penuh. Supervisor melakukan match setelah Staff membuat invoice. Perspektif Staff; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_ap_invoice">
+      <bpmn:lane id="Lane_role_staff_l3_ap_invoice_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_ap_invoice_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_ap_invoice_Flow_6_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LockMatchRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReturnInvoiceReceipt</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LoadMatchRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>MatchRouteDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ApplyInvoiceMatch</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RejectInvoiceMatch</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="InvoiceChecker" name="Pemeriksa invoice">
+        <bpmn:flowNodeRef>RequestInvoiceMatch</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_ap_invoice_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_ap_invoice_input" name="Isi invoice supplier dan referensi PO">
+      <bpmn:documentation>Request ini dijalankan oleh Staff; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_ap_invoice_check" name="PO RECEIVED; metadata/lines valid; jika pengganti, invoice terakhir harus VOID dan ID-nya dirujuk">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Hanya PO diterima penuh. Supervisor melakukan match setelah Staff membuat invoice.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_invoice_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_ap_invoice_effect0" name="Simpan invoice MATCH_PENDING dan line invoice">
+      <bpmn:incoming>MatchRouteLocked</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_ap_invoice_effect1" name="Audit PUR-INV-001; commit">
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_staff_l3_ap_invoice_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_ap_invoice_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_0" sourceRef="role_staff_l3_ap_invoice_start" targetRef="role_staff_l3_ap_invoice_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_1" sourceRef="role_staff_l3_ap_invoice_input" targetRef="role_staff_l3_ap_invoice_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_2" sourceRef="role_staff_l3_ap_invoice_check" targetRef="role_staff_l3_ap_invoice_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_3" sourceRef="role_staff_l3_ap_invoice_valid" targetRef="LockMatchRoute" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_4" sourceRef="role_staff_l3_ap_invoice_effect0" targetRef="role_staff_l3_ap_invoice_effect1" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_5" sourceRef="role_staff_l3_ap_invoice_effect1" targetRef="ReturnInvoiceReceipt" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_6" sourceRef="role_staff_l3_ap_invoice_valid" targetRef="role_staff_l3_ap_invoice_Flow_6_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_staff_l3_ap_invoice_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_invoice_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_result_to_end" sourceRef="role_staff_l3_ap_invoice_result_activity" targetRef="role_staff_l3_ap_invoice_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_ap_invoice_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_6_prepared</bpmn:incoming>
+      <bpmn:incoming>ApplyInvoiceMatchDone</bpmn:incoming>
+      <bpmn:incoming>RejectInvoiceMatchDone</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_ap_invoice_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_ap_invoice_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_Flow_6_prepared" sourceRef="role_staff_l3_ap_invoice_Flow_6_prepare_result" targetRef="role_staff_l3_ap_invoice_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_ap_invoice_result_joined" sourceRef="role_staff_l3_ap_invoice_result_merge" targetRef="role_staff_l3_ap_invoice_result_activity" />
+    <bpmn:serviceTask id="LockMatchRoute" name="Tetapkan jalur match invoice">
+      <bpmn:documentation>Saat registrasi, hitung nilai PO yang dirujuk dari quantity × unit_price semua baris PO. Nilai ini yang akan diposting, karena match hanya memposting invoice yang barisnya sama persis dengan baris PO. Nilai di bawah ambang otorisasi match mendapat jalur STANDARD; nilai yang mencapai ambang mendapat HIGH_VALUE. Simpan jalur untuk ID invoice yang sama bersama status MATCH_PENDING dalam satu transaksi. Perubahan ambang berikutnya hanya berlaku pada registrasi baru.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>MatchRouteLocked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="ReturnInvoiceReceipt" name="Konfirmasi registrasi invoice">
+      <bpmn:incoming>role_staff_l3_ap_invoice_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>ContinueToMatch</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:userTask id="RequestInvoiceMatch" name="Kirim request match invoice">
+      <bpmn:documentation>Ini request match invoice yang sudah ada dan dapat datang setelah transaksi registrasi selesai.</bpmn:documentation>
+      <bpmn:incoming>ContinueToMatch</bpmn:incoming>
+      <bpmn:outgoing>ReadMatchRoute</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="LoadMatchRoute" name="Cek hak dari jalur invoice">
+      <bpmn:documentation>Pada request match, baca jalur invoice yang sama sebelum mutasi. Jalur STANDARD boleh di-match Supervisor atau Super Admin; HIGH_VALUE hanya oleh Super Admin. Ambang yang berubah dan resolve-match tidak mengubah jalur yang sudah tersimpan. Pertahankan pemeriksaan status MATCH_PENDING, self-review pembuat invoice, dan kecocokan baris dengan PO.</bpmn:documentation>
+      <bpmn:incoming>ReadMatchRoute</bpmn:incoming>
+      <bpmn:outgoing>MatchRouteLoaded</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="MatchRouteDecision" name="Match diizinkan?" gatewayDirection="Diverging" default="MatchRouteDenied">
+      <bpmn:incoming>MatchRouteLoaded</bpmn:incoming>
+      <bpmn:outgoing>MatchRouteAllowed</bpmn:outgoing>
+      <bpmn:outgoing>MatchRouteDenied</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="ApplyInvoiceMatch" name="Proses match invoice">
+      <bpmn:incoming>MatchRouteAllowed</bpmn:incoming>
+      <bpmn:outgoing>ApplyInvoiceMatchDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="RejectInvoiceMatch" name="Tolak request match">
+      <bpmn:documentation>Jika jalur kosong, tidak valid, atau role pemeriksa tidak cocok dengan jalur, tolak request match tanpa mengubah status, versi, atau audit invoice.</bpmn:documentation>
+      <bpmn:incoming>MatchRouteDenied</bpmn:incoming>
+      <bpmn:outgoing>RejectInvoiceMatchDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="ApplyInvoiceMatchDone" sourceRef="ApplyInvoiceMatch" targetRef="role_staff_l3_ap_invoice_result_merge" />
+    <bpmn:sequenceFlow id="RejectInvoiceMatchDone" sourceRef="RejectInvoiceMatch" targetRef="role_staff_l3_ap_invoice_result_merge" />
+    <bpmn:sequenceFlow id="MatchRouteLocked" sourceRef="LockMatchRoute" targetRef="role_staff_l3_ap_invoice_effect0" />
+    <bpmn:sequenceFlow id="ContinueToMatch" sourceRef="ReturnInvoiceReceipt" targetRef="RequestInvoiceMatch" name="Request match berikutnya" />
+    <bpmn:sequenceFlow id="ReadMatchRoute" sourceRef="RequestInvoiceMatch" targetRef="LoadMatchRoute" />
+    <bpmn:sequenceFlow id="MatchRouteLoaded" sourceRef="LoadMatchRoute" targetRef="MatchRouteDecision" />
+    <bpmn:sequenceFlow id="MatchRouteAllowed" sourceRef="MatchRouteDecision" targetRef="ApplyInvoiceMatch" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">(jalur tersimpan = STANDARD dan role Supervisor atau Super Admin) atau (jalur tersimpan = HIGH_VALUE dan role Super Admin); syarat match lain lolos</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="MatchRouteDenied" sourceRef="MatchRouteDecision" targetRef="RejectInvoiceMatch" name="Tidak" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_ap_invoice">
+    <bpmn:participant id="Pool_role_staff_l3_ap_invoice" name="Simple ERP" processRef="Process_role_staff_l3_ap_invoice" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_ap_invoice">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_ap_invoice_di" bpmnElement="Pool_role_staff_l3_ap_invoice" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2795" height="670" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_ap_invoice_0_di" bpmnElement="Lane_role_staff_l3_ap_invoice_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_ap_invoice_1_di" bpmnElement="Lane_role_staff_l3_ap_invoice_1" isHorizontal="true">
+        <dc:Bounds x="50" y="190" width="2765" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InvoiceChecker_di" bpmnElement="InvoiceChecker" isHorizontal="true">
+        <dc:Bounds x="50" y="560" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_start_di" bpmnElement="role_staff_l3_ap_invoice_start">
+        <dc:Bounds x="90" y="95.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="144.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_input_di" bpmnElement="role_staff_l3_ap_invoice_input">
+        <dc:Bounds x="205" y="73.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_check_di" bpmnElement="role_staff_l3_ap_invoice_check">
+        <dc:Bounds x="430" y="317.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_valid_di" bpmnElement="role_staff_l3_ap_invoice_valid" isMarkerVisible="true">
+        <dc:Bounds x="690" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="657" y="403" width="124" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_effect0_di" bpmnElement="role_staff_l3_ap_invoice_effect0">
+        <dc:Bounds x="990" y="317.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_effect1_di" bpmnElement="role_staff_l3_ap_invoice_effect1">
+        <dc:Bounds x="1200" y="317.5" width="150" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_done_di" bpmnElement="role_staff_l3_ap_invoice_done">
+        <dc:Bounds x="2710" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2666.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_result_activity_di" bpmnElement="role_staff_l3_ap_invoice_result_activity">
+        <dc:Bounds x="2460" y="317.5" width="178" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_result_merge_di" bpmnElement="role_staff_l3_ap_invoice_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2355" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2317.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_ap_invoice_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_ap_invoice_Flow_6_prepare_result">
+        <dc:Bounds x="990" y="207.5" width="176" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LockMatchRoute_di" bpmnElement="LockMatchRoute">
+        <dc:Bounds x="800" y="317.5" width="155" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReturnInvoiceReceipt_di" bpmnElement="ReturnInvoiceReceipt">
+        <dc:Bounds x="1385" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RequestInvoiceMatch_di" bpmnElement="RequestInvoiceMatch">
+        <dc:Bounds x="1580" y="592.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LoadMatchRoute_di" bpmnElement="LoadMatchRoute">
+        <dc:Bounds x="1775" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="MatchRouteDecision_di" bpmnElement="MatchRouteDecision" isMarkerVisible="true">
+        <dc:Bounds x="1985" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1945" y="278" width="135" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApplyInvoiceMatch_di" bpmnElement="ApplyInvoiceMatch">
+        <dc:Bounds x="2100" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RejectInvoiceMatch_di" bpmnElement="RejectInvoiceMatch">
+        <dc:Bounds x="2100" y="440.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_0_di" bpmnElement="role_staff_l3_ap_invoice_Flow_0">
+        <di:waypoint x="132.0" y="116.0" />
+        <di:waypoint x="205" y="116.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_1_di" bpmnElement="role_staff_l3_ap_invoice_Flow_1">
+        <di:waypoint x="385" y="116.0" />
+        <di:waypoint x="412" y="116" />
+        <di:waypoint x="412" y="360" />
+        <di:waypoint x="430" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_2_di" bpmnElement="role_staff_l3_ap_invoice_Flow_2">
+        <di:waypoint x="635" y="360.0" />
+        <di:waypoint x="690" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_3_di" bpmnElement="role_staff_l3_ap_invoice_Flow_3">
+        <di:waypoint x="745.0" y="360.0" />
+        <di:waypoint x="800" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="750" y="320" width="45" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_4_di" bpmnElement="role_staff_l3_ap_invoice_Flow_4">
+        <di:waypoint x="1165" y="360.0" />
+        <di:waypoint x="1200" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_5_di" bpmnElement="role_staff_l3_ap_invoice_Flow_5">
+        <di:waypoint x="1350" y="360.0" />
+        <di:waypoint x="1385" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_6_di" bpmnElement="role_staff_l3_ap_invoice_Flow_6">
+        <di:waypoint x="717.5" y="332.5" />
+        <di:waypoint x="717.5" y="250" />
+        <di:waypoint x="990" y="250.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="735" y="210" width="245" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_result_to_end_di" bpmnElement="role_staff_l3_ap_invoice_result_to_end">
+        <di:waypoint x="2638" y="360.0" />
+        <di:waypoint x="2710" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_Flow_6_prepared_di" bpmnElement="role_staff_l3_ap_invoice_Flow_6_prepared">
+        <di:waypoint x="1166" y="250.0" />
+        <di:waypoint x="2382.5" y="250" />
+        <di:waypoint x="2382.5" y="332.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_ap_invoice_result_joined_di" bpmnElement="role_staff_l3_ap_invoice_result_joined">
+        <di:waypoint x="2410.0" y="360.0" />
+        <di:waypoint x="2460" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ApplyInvoiceMatchDone_di" bpmnElement="ApplyInvoiceMatchDone">
+        <di:waypoint x="2260" y="360.0" />
+        <di:waypoint x="2355" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RejectInvoiceMatchDone_di" bpmnElement="RejectInvoiceMatchDone">
+        <di:waypoint x="2260" y="483.0" />
+        <di:waypoint x="2382.5" y="483" />
+        <di:waypoint x="2382.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MatchRouteLocked_di" bpmnElement="MatchRouteLocked">
+        <di:waypoint x="955" y="360.0" />
+        <di:waypoint x="990" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ContinueToMatch_di" bpmnElement="ContinueToMatch">
+        <di:waypoint x="1545" y="360.0" />
+        <di:waypoint x="1562" y="360" />
+        <di:waypoint x="1562" y="635" />
+        <di:waypoint x="1580" y="635.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1370" y="465" width="185" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadMatchRoute_di" bpmnElement="ReadMatchRoute">
+        <di:waypoint x="1740" y="635.0" />
+        <di:waypoint x="1757" y="635" />
+        <di:waypoint x="1757" y="360" />
+        <di:waypoint x="1775" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MatchRouteLoaded_di" bpmnElement="MatchRouteLoaded">
+        <di:waypoint x="1935" y="360.0" />
+        <di:waypoint x="1985" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MatchRouteAllowed_di" bpmnElement="MatchRouteAllowed">
+        <di:waypoint x="2040.0" y="360.0" />
+        <di:waypoint x="2100" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2045" y="317" width="50" height="35" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MatchRouteDenied_di" bpmnElement="MatchRouteDenied">
+        <di:waypoint x="2012.5" y="387.5" />
+        <di:waypoint x="2012.5" y="483" />
+        <di:waypoint x="2100" y="483.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2018" y="445" width="78" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

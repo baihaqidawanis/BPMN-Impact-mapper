@@ -31,11 +31,14 @@ var expectedPatterns = map[string]string{
 	// Held-out pairs of the v6 evaluation, annotated when they were built.
 	"simple-erp/poc-patterns-v6/redo-po-issue-holdout":        "redo",
 	"simple-erp/poc-patterns-v6/switch-delivery-post-holdout": "switch",
-	"pln-project-tracker/tau-skip":                            "skip",
-	"pln-project-tracker/tau-skip-drawn":                      "skip",
-	"pln-project-tracker/tau-redo":                            "redo",
-	"pln-project-tracker/tau-switch":                          "switch",
-	"pln-project-tracker/nfc-stored":                          "nfc",
+	// Held-out pairs of the v8 evaluation, annotated when they were built.
+	"simple-erp/poc-patterns-v8/skip-master-status-holdout": "skip",
+	"simple-erp/poc-patterns-v8/nfc-ap-invoice-holdout":     "nfc",
+	"pln-project-tracker/tau-skip":                          "skip",
+	"pln-project-tracker/tau-skip-drawn":                    "skip",
+	"pln-project-tracker/tau-redo":                          "redo",
+	"pln-project-tracker/tau-switch":                        "switch",
+	"pln-project-tracker/nfc-stored":                        "nfc",
 }
 
 // supersededPairs were rebuilt so that before.bpmn is the canonical
