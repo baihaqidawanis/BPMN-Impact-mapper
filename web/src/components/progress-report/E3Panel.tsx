@@ -1,5 +1,6 @@
 import data from "@/data/e3-v5-results.json";
 import styles from "./ProgressReport.module.css";
+import { TIP, Verdict } from "./Verdict";
 
 // Temporary view of the E3 v5 campaign (Simple-ERP, 30 runs, build
 // freeze-eval-v5). Data: experiments/eval-v5/results.json, copied to
@@ -41,7 +42,7 @@ export function E3Panel() {
         <h2>Pattern rules on vs off</h2>
         <table className={styles.table}>
           <thead>
-            <tr><th>Case</th><th>F1 on (seed 42/43/44)</th><th>Mean on</th><th>F1 off (seed 42/43/44)</th><th>Mean off</th><th>U</th><th>p</th></tr>
+            <tr><th>Case</th><th title={TIP.F1}>F1 on (seed 42/43/44)</th><th>Mean on</th><th title={TIP.F1}>F1 off (seed 42/43/44)</th><th>Mean off</th><th title={TIP.U}>U</th><th title={TIP.p}>p</th></tr>
           </thead>
           <tbody>
             {PATTERN.map(c => {
@@ -67,11 +68,13 @@ export function E3Panel() {
           </tbody>
         </table>
         <p className={styles.note}>Two-sided exact Mann-Whitney U. With three runs per mode the smallest possible p for one case is 0.10.</p>
+        <Verdict tone="mixed">Promising, not yet proven. Rules on beat rules off in all four patterns (mean F1 0.79 vs 0.56, with fewer failed plans and shorter runs), but p = 0.119 is above 0.05, so 12 runs per mode are too few to call it significant. Redo is the weak case (0.44 even with rules on).</Verdict>
       </section>
 
       <section>
         <h2>Held-out and generic cases (rules on, seed 42)</h2>
         <RunTable rows={other} />
+        <Verdict tone="mixed">New cases the rules were not built on: add task and combined reach F1 1.0 and add XOR 0.8; the two held-out pattern cases reach only 0.5 (redo finds its reference file but also edits two extra files; switch finds one of two). The control case correctly reports no change.</Verdict>
       </section>
 
       <section>
@@ -87,7 +90,7 @@ function RunTable({ rows }: { rows: Run[] }) {
   return (
     <table className={styles.table}>
       <thead>
-        <tr><th>Run</th><th>Case</th><th>Rules</th><th>Seed</th><th>Status</th><th>P</th><th>R</th><th>F1</th><th>Minutes</th><th>Analysis</th></tr>
+        <tr><th>Run</th><th>Case</th><th>Rules</th><th>Seed</th><th>Status</th><th title={TIP.P}>P</th><th title={TIP.R}>R</th><th title={TIP.F1}>F1</th><th>Minutes</th><th>Analysis</th></tr>
       </thead>
       <tbody>
         {rows.map(r => (

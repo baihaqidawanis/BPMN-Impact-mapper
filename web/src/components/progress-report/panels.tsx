@@ -1,4 +1,9 @@
 import styles from "./ProgressReport.module.css";
+import { TIP, Verdict } from "./Verdict";
+
+const Head = ({ cols }: { cols: string[] }) => (
+  <thead><tr>{cols.map(c => <th key={c} title={TIP[c]}>{c}</th>)}</tr></thead>
+);
 
 // Numbers below are copied from saved outputs:
 // - methods and ablation: outputs/rrf-k-sweep-poc7-2026-12-05 (k60) and outputs/hybrid-ablation-2026-12-07
@@ -31,6 +36,7 @@ export function ProgressPanel() {
           <li>Pattern detectors (E1, 25 BPMN pairs): Skip 3/3, Redo 2/2, Switch 3/3, NFC 2/3 (NFC Level 2 drawn with call activities is missed); no detector fired on the 14 pairs without a pattern.</li>
           <li>Simple-Cuti (Indonesian labels, English code): reference files reaching the planner 5/10 in v5 → <b>9/10</b> with the v7 query bridge and paired files; Simple-ERP stays 10/10.</li>
         </ul>
+        <Verdict tone="good">Retrieval and v7 are clear results. Planning with the pattern rules is better in every pattern case but not yet statistically significant (p = 0.119 &gt; 0.05).</Verdict>
       </section>
       <section>
         <h2>Lecturer requests</h2>
@@ -84,33 +90,37 @@ export function RetrievalPanel() {
       <section>
         <h2>Four retrieval methods (7 cases, RRF k = 60)</h2>
         <table className={styles.table}>
-          <thead><tr><th>Method</th><th>MAP</th><th>MRR</th><th>P@10</th><th>R@5</th><th>R@10</th></tr></thead>
+          <Head cols={["Method", "MAP", "MRR", "P@10", "R@5", "R@10"]} />
           <tbody>{methods.map(m => <tr key={m[0]}>{m.map((v, i) => <td key={i}>{i === 0 ? v : <b>{v}</b>}</td>)}</tr>)}</tbody>
         </table>
         <p className={styles.note}>Simple-ERP c934497, Top 10, two deterministic repetitions with identical ranks. P@10 is at most 0.1–0.2 because each case has one or two reference files.</p>
+        <Verdict tone="good">Hybrid finds 9 of 10 reference files in the Top 10 the planner reads; the other three methods find about 1 in 10. MAP and MRR are lower because the files sit around rank 2 to 5 instead of rank 1; the planner still sees them, so ranking inside the Top 10 is the remaining improvement.</Verdict>
       </section>
       <section>
         <h2>RRF k sensitivity (Hybrid, 7 cases)</h2>
         <table className={styles.table}>
-          <thead><tr><th>k</th><th>MAP</th><th>MRR</th><th>R@5</th></tr></thead>
+          <Head cols={["k", "MAP", "MRR", "R@5"]} />
           <tbody>{ks.map(k => <tr key={k[0]}>{k.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
         <p className={styles.note}>BM25 and Semantic do not use RRF; Fusion is the same at every k. Only NFC (0.500 → 0.458) and supplier payment (0.393 → 0.417) move, in opposite directions, so k = 60 from the original RRF paper is kept.</p>
+        <Verdict tone="good">The result does not depend on k, so the choice of k is not a weak point.</Verdict>
       </section>
       <section>
         <h2>Contribution of BM25, Semantic and BPMN context</h2>
         <table className={styles.table}>
-          <thead><tr><th>Configuration</th><th>R@10</th><th>MAP</th></tr></thead>
+          <Head cols={["Configuration", "R@10", "MAP"]} />
           <tbody>{contribution.map(c => <tr key={c[0]}>{c.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
         <p className={styles.note}>BPMN context (the activities before and after the change, branch conditions, process name) adds about +0.80 Recall@10; combining BM25 and Semantic without it adds about +0.04. Which lane matters more once context is present (Hybrid with only BM25 vs only Semantic) has not been measured.</p>
+        <Verdict tone="good">BPMN context is the method&apos;s own contribution and gives almost all of the gain. Open point: the share of BM25 versus Semantic once context is added.</Verdict>
       </section>
       <section>
         <h2>Hybrid ablation (one component off at a time)</h2>
         <table className={styles.table}>
-          <thead><tr><th>Variant</th><th>MAP</th><th>R@5</th><th>R@10</th></tr></thead>
+          <Head cols={["Variant", "MAP", "R@5", "R@10"]} />
           <tbody>{ablation.map(a => <tr key={a[0]}>{a.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
+        <Verdict tone="good">Every component helps: removing any of them lowers Recall@10 or MAP, and removing change context breaks retrieval. Per-file RRF (production) keeps the same Recall@10 as per-artifact RRF with a higher MAP and R@5.</Verdict>
       </section>
     </>
   );
@@ -141,6 +151,7 @@ export function V7Panel() {
           </tbody>
         </table>
         <p className={styles.note}>Decision rule written before the numbers; MiniLM kept. With the MiniLM threshold (0.25) every E5 result passed, so E5 was not tested with a calibrated threshold.</p>
+        <Verdict tone="mixed">Changing the encoder did not fix Simple-Cuti, which pointed to the query wording rather than the model; that led to v7.</Verdict>
       </section>
       <section>
         <h2>v7: query bridge and paired files</h2>
@@ -150,6 +161,7 @@ export function V7Panel() {
           <tbody>{rows.map(r => <tr key={r[0]}>{r.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
         </table>
         <p className={styles.note}>Count of reference files among the files the planner receives (Top 10 per change plus up to three related files). Rule written before the numbers: v7 is used only if Simple-Cuti exceeds 5/10 and no Simple-ERP case loses a file. <b>v7 passed</b> and is frozen as <code>freeze-eval-v7</code>. Words the model chose for Simple-Cuti skip: approve, request, review, leave, decision. On Simple-ERP redo the reference file stays in the list but moves from rank 2 to rank 10.</p>
+        <Verdict tone="good">Simple-Cuti rises from 5/10 to 9/10 and Simple-ERP loses nothing. Caveat: v7 was designed after seeing these Simple-Cuti failures, so a repository not used during design is still needed to confirm it.</Verdict>
       </section>
     </>
   );
