@@ -140,6 +140,19 @@ def append_run(row):
         writer.writerow(row)
 
 
+def infrastructure_stop(status, message):
+    """True when the model endpoint, not the method, ended the run.
+
+    The backend reports a missing model as FAILED "Local model unavailable"
+    and a dropped connection mid-run (modelTransportError) as PAUSED "A model
+    request was interrupted". Invalid model output, context or output limits,
+    timeouts and cancellations carry their own messages and stay recorded."""
+    text = (message or "").lower()
+    if status == "FAILED" and "model unavailable" in text:
+        return True
+    return status == "PAUSED" and text.startswith("a model request was interrupted")
+
+
 def cmd_run(args):
     base = args.base.rstrip("/")
     request(base, "GET", "/api/v1/health", timeout=10)
@@ -169,7 +182,7 @@ def cmd_run(args):
                 _, view = request(base, "GET", f"/api/v1/agent-sessions/{session_id}", timeout=60)
             plan = view.get("plan") or {}
             message = view.get("message") or ""
-            if view.get("status") == "FAILED" and "model unavailable" in message.lower():
+            if infrastructure_stop(view.get("status"), message):
                 # Infrastructure, not the method: do not record; the run is repeated on resume.
                 raise SystemExit(f"model became unreachable during run {run_no} ({case}); open the tunnel and resume")
             row = {
@@ -344,6 +357,20 @@ def file_scores(binary, plan_id, case):
     return out
 
 
+def method_failure_scores(case):
+    """A run that ended without a plan for a reason other than infrastructure
+    failed as a method: it scores recall and F1 0 (rubric 0, critical) so a
+    mode that fails more often cannot look better by dropping out of the
+    test. The control has nothing to find and is reported as "no plan"."""
+    truth = json.loads((ROOT / CASES[case][1] / "reference.json").read_text(encoding="utf-8"))
+    if not truth.get("cases"):
+        return {"control": True, "no_plan": True, "false_edit": False, "false_positive_files": [],
+                "precision": None, "recall": None, "f1": None, "mandatory_found": False,
+                "true_positives": 0, "false_positives": 0, "false_negatives": 0, "new_files": []}
+    return {"no_plan": True, "precision": None, "recall": 0.0, "f1": 0.0, "mandatory_found": False,
+            "true_positives": 0, "false_positives": 0, "false_negatives": None, "new_files": []}
+
+
 def read_rubric():
     if not RUBRIC.exists() or not KEY.exists():
         return {}
@@ -413,14 +440,21 @@ def cmd_score(args):
         item["detectors"] = prov.get("active_detectors") or []
         item["files"] = file_scores(binary, row["plan_id"], row["case"]) if plan else None
         item.update(rubric.get(str(row["run"]), {}))
+        if not plan and not row["plan_id"] and session is not None and not problems:
+            item["files"] = method_failure_scores(row["case"])
+            item.setdefault("rubric", 0.0)
+            item.setdefault("critical", True)
         scored.append(item)
     valid = [s for s in scored if not s["problems"] and s["files"]]
-    lines = ["# Evaluation v5 results", "", f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze, plan scored): {len(valid)}.", ""]
+    failures = [s for s in valid if s["files"].get("no_plan")]
+    lines = ["# Evaluation v5 results", "",
+             f"Runs recorded: {len(scored)}. Valid (provenance matches the freeze): {len(valid)}, "
+             f"of which {len(failures)} ended without a plan and score as method failures (F1 0, rubric 0).", ""]
     bad = [s for s in scored if s["problems"] or not s["files"]]
     if bad:
         lines += ["## Excluded runs", "", "| Run | Case | Mode | Seed | Status | Reason |", "|---:|---|---|---:|---|---|"]
         for s in bad:
-            reason = "; ".join(s["problems"]) or "no plan"
+            reason = "; ".join(s["problems"]) or ("eval-plan could not score the plan" if s["plan_id"] else "no plan and no session checkpoint")
             lines.append(f"| {s['run']} | {s['case']} | {s['mode']} | {s['seed']} | {s['status']} | {reason} |")
         lines.append("")
     def num(v):
@@ -441,7 +475,8 @@ def cmd_score(args):
         lines += ["", "## No-change control", "", "| Run | Seed | False edit | Files |", "|---:|---:|---|---|"]
         for s in controls:
             f = s["files"]
-            lines.append(f"| {s['run']} | {s['seed']} | {'yes' if f['false_edit'] else 'no'} | {', '.join(f['false_positive_files']) or '-'} |")
+            verdict = "no plan" if f.get("no_plan") else ("yes" if f["false_edit"] else "no")
+            lines.append(f"| {s['run']} | {s['seed']} | {verdict} | {', '.join(f['false_positive_files']) or '-'} |")
     lines += ["", "## Per case and mode", "", "| Case | Mode | File F1 | File recall | Rubric | Minutes |", "|---|---|---|---|---|---|"]
     groups = {}
     for s in valid:

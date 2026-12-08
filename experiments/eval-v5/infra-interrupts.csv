@@ -1,0 +1,2 @@
+run,case,mode,seed,analysis_id,session_id,plan_id,status,active_ms,started_at,note,reason
+7,switch,off,42,2b53d85f37ab6988cc796b8df13d71f8,8492683c4336ef9793209636737fc480,,PAUSED,276473,2026-12-08T07:50:31,A model request was interrupted. The checkpoint is saved. Inspect the backend log and model runtime before resuming; this message does not establish a VPN or GPU-memory failure.,tunnel dropped 07:56:44; backend log: Ollama transport interrupted; port 11435 had no listener; repeated on resume

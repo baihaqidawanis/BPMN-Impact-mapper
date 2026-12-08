@@ -336,6 +336,22 @@ re-run to get a better result. A run that the model's absence interrupts
 (tunnel down) is infrastructure, not the method: it is not recorded and runs
 again when the campaign resumes.
 
+Two harness rules were fixed on 2026-12-08, after runs 1 to 6 and before any
+run had ended without a plan, so no result motivated them:
+
+- The backend reports a dropped connection mid-run as PAUSED "A model request
+  was interrupted" (`modelTransportError`), not as FAILED "Local model
+  unavailable". Both are infrastructure. Run 7 (switch, off, seed 42) paused
+  this way at 07:56:44 when the tunnel dropped (no listener on port 11435);
+  its row moved from `runs.csv` to `experiments/eval-v5/infra-interrupts.csv`
+  and the run is repeated. Invalid model output, context or output limits,
+  timeouts and cancellations have their own messages and stay recorded.
+- A run with a valid checkpoint that ends without a plan is a method failure.
+  `score` gives it file recall and F1 0, rubric 0 and critical, so a mode
+  that fails more often cannot gain by leaving the test. Before this rule such
+  runs were listed as excluded. The control shows "no plan". A plan that
+  exists but has no file entry is scored as it stands (run 5 is one).
+
 ## Cross-repository held-out block (Simple-Cuti)
 
 Added after the freeze, with the same build, model and settings; the Mapper
