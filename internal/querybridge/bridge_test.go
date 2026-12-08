@@ -42,6 +42,51 @@ func TestVocabularyComesFromIdentifiersWithoutKeywords(t *testing.T) {
 	}
 }
 
+func TestDeclaredNamesAcrossLanguagesSkipsVariables(t *testing.T) {
+	cases := map[string]struct {
+		content string
+		want    []string
+	}{
+		"typescript": {`export function LeaveReviewPanel({ id }: Props) {
+  const status = props.status;
+  let count = 0;
+}
+export const ApproveButton = ({ onClick }: ButtonProps) => null;
+const submitLeave = async (id: string) => api.post(id);
+const handleDecision = function () {};
+export interface LeaveRequestDto { id: string }
+export type DecisionState = "approved" | "rejected";
+enum LeaveStatus { Draft }
+class LeaveStore {}`,
+			[]string{"LeaveReviewPanel", "LeaveRequestDto", "DecisionState", "LeaveStatus", "LeaveStore", "ApproveButton", "submitLeave", "handleDecision"}},
+		"python": {"class LeaveService:\n    def approve_request(self, request_id):\n        total_days = 3\n", []string{"LeaveService", "approve_request"}},
+		"java": {"public class LeaveController {\n  private final int maxDays = 3;\n  public ResponseEntity<Leave> approveLeave(Long id) {}\n}", []string{"LeaveController", "approveLeave"}},
+		"sql": {"CREATE TABLE IF NOT EXISTS public.leave_requests (\n  status text\n);\ncreate or replace view pending_reviews as select 1;", []string{"leave_requests", "pending_reviews"}},
+	}
+	for name, c := range cases {
+		if got := DeclaredNames(c.content); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: names = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestVocabularyReadsDeclaredNamesOfTextFiles(t *testing.T) {
+	artifacts := append(leaveArtifacts(), domain.Artifact{
+		ID: "5", File: "frontend/features/leave/leave-form.tsx",
+		Symbol:  domain.Symbol{},
+		Content: "export function AnnualQuotaBadge() {\n  const remaining = 3;\n}",
+	})
+	got := Vocabulary(artifacts, 0.4, 600)
+	for _, word := range []string{"annual", "quota", "badge", "form"} {
+		if !contains(got, word) {
+			t.Errorf("vocabulary %v lacks %q", got, word)
+		}
+	}
+	if contains(got, "remaining") {
+		t.Errorf("vocabulary %v includes the variable name remaining", got)
+	}
+}
+
 func TestAnnotateKeepsOnlyVocabularyWords(t *testing.T) {
 	change := domain.Change{
 		ChangeType: domain.ModifySequenceFlow,

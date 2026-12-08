@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ import (
 )
 
 // Version names the bridge design. It is part of the analysis identity.
-const Version = "repo-vocabulary-llm-v1"
+const Version = "repo-vocabulary-llm-v2"
 
 const (
 	defaultMaxVocabulary     = 600
@@ -251,7 +252,7 @@ func Labels(change domain.Change) []string {
 }
 
 // Vocabulary returns the words of the repository's symbol, receiver and file
-// names. Words found in more than maxShare of the files, short words and
+// names, and of the names declared in files indexed as text (DeclaredNames). Words found in more than maxShare of the files, short words and
 // programming keywords are left out; the most widely used of the rest are
 // kept up to limit, then sorted.
 func Vocabulary(artifacts []domain.Artifact, maxShare float64, limit int) []string {
@@ -275,6 +276,11 @@ func Vocabulary(artifacts []domain.Artifact, maxShare float64, limit int) []stri
 		base := path.Base(artifact.File)
 		add(artifact.File, strings.TrimSuffix(base, path.Ext(base)))
 		add(artifact.File, path.Base(path.Dir(artifact.File)))
+		if artifact.Symbol.Name == "" {
+			for _, name := range DeclaredNames(artifact.Content) {
+				add(artifact.File, name)
+			}
+		}
 	}
 	type entry struct {
 		word  string
@@ -302,6 +308,35 @@ func Vocabulary(artifacts []domain.Artifact, maxShare float64, limit int) []stri
 	}
 	sort.Strings(words)
 	return words
+}
+
+// declarationPatterns find the names a file declares in languages the Go
+// parser does not read: functions, classes, interfaces, types and enums
+// (TypeScript, JavaScript, Python, Java, C#, Kotlin, Rust, PHP), functions
+// assigned to a constant (React components, handlers) and SQL tables, views
+// and routines. Plain variables, fields and constants are not declarations
+// here, the same as on the Go side.
+var declarationPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`\b(?:function|class|interface|type|enum|def|fn|fun|struct|trait|record)\s+([A-Za-z_$][\w$]*)`),
+	regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:function\b|\([^()]*\)\s*(?::[^=]+)?=>|[A-Za-z_$][\w$]*\s*=>)`),
+	regexp.MustCompile(`\b(?:public|private|protected|internal)\s+(?:(?:static|async|override|virtual|abstract|final)\s+)*[\w<>\[\],.?]+\s+([A-Za-z_]\w*)\s*\(`),
+	regexp.MustCompile(`(?i)\bcreate\s+(?:or\s+replace\s+)?(?:table|view|function|procedure|type)\s+(?:if\s+not\s+exists\s+)?(?:\w+\.)?"?(\w+)`),
+}
+
+// DeclaredNames returns the declared names in a piece of source text, in
+// order of appearance and without repeats.
+func DeclaredNames(content string) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, pattern := range declarationPatterns {
+		for _, match := range pattern.FindAllStringSubmatch(content, -1) {
+			if name := match[1]; !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 // codeWords are programming keywords and plumbing words that name no business
