@@ -368,6 +368,13 @@ run had ended without a plan, so no result motivated them:
   that fails more often cannot gain by leaving the test. Before this rule such
   runs were listed as excluded. The control shows "no plan". A plan that
   exists but has no file entry is scored as it stands (run 5 is one).
+- When the diff finds no BPMN change, the backend does not start a planning
+  session (`agentjobs.Start` rejects an empty report). Run 30, the unchanged
+  control, met this on its first attempt; the harness had expected a session
+  and stopped without recording. The run is recorded as `NO_CHANGE`: for the
+  control that is the correct answer (no false edit); for any other case it
+  would score as a method failure. This is deterministic and does not depend
+  on the pattern-rule mode.
 
 ## Cross-repository held-out block (Simple-Cuti)
 

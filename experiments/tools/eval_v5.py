@@ -173,7 +173,17 @@ def cmd_run(args):
             )
             _, analysis = request(base, "POST", "/api/v1/analyses", body, headers)
             analysis_id = analysis.get("analysis_id") or analysis.get("id")
-            payload = json.dumps({"repository_path": CASE_STUDY, "change_index": -1, "mode": "ultra-light", "strategy": "fast"}).encode()
+            if isinstance(analysis.get("changes"), list) and not analysis["changes"]:
+                # The diff found no BPMN change, so the backend refuses to start a
+                # session (agentjobs.Start). That is the system's answer: no plan.
+                row = {"run": run_no, "case": case, "mode": args.mode, "seed": args.seed,
+                       "analysis_id": analysis_id, "session_id": "", "plan_id": "", "status": "NO_CHANGE",
+                       "active_ms": "", "started_at": started,
+                       "note": "Diff reported no BPMN change; planning was not started."}
+                append_run(row)
+                print(f"    -> NO_CHANGE (diff found no BPMN change; no session)", flush=True)
+                continue
+            payload =json.dumps({"repository_path": CASE_STUDY, "change_index": -1, "mode": "ultra-light", "strategy": "fast"}).encode()
             _, view = request(base, "POST", f"/api/v1/analyses/{analysis_id}/agent-sessions", payload, {"Content-Type": "application/json"})
             session_id = view["session_id"]
             print(f"    analysis {analysis_id[:8]} session {session_id[:8]} running ...", flush=True)
@@ -436,12 +446,23 @@ def cmd_score(args):
         plan = load_plan(row["plan_id"]) if row["plan_id"] else None
         session = load_session(row["session_id"])
         problems, prov = provenance_problems(row, plan, session)
+        if row["status"] == "NO_CHANGE":
+            # No session exists to carry provenance; the campaign checked the
+            # binary before the run. Control: correct answer; otherwise a miss.
+            problems, prov = [], {}
         item = dict(row)
         item["problems"] = problems
         item["detectors"] = prov.get("active_detectors") or []
         item["files"] = file_scores(binary, row["plan_id"], row["case"]) if plan else None
         item.update(rubric.get(str(row["run"]), {}))
-        if not plan and not row["plan_id"] and session is not None and not problems:
+        if row["status"] == "NO_CHANGE":
+            item["files"] = method_failure_scores(row["case"])
+            if item["files"].get("control"):
+                item["files"].update({"no_plan": False, "no_change": True, "mandatory_found": True})
+            else:
+                item.setdefault("rubric", 0.0)
+                item.setdefault("critical", True)
+        elif not plan and not row["plan_id"] and session is not None and not problems:
             item["files"] = method_failure_scores(row["case"])
             item.setdefault("rubric", 0.0)
             item.setdefault("critical", True)
@@ -476,7 +497,7 @@ def cmd_score(args):
         lines += ["", "## No-change control", "", "| Run | Seed | False edit | Files |", "|---:|---:|---|---|"]
         for s in controls:
             f = s["files"]
-            verdict = "no plan" if f.get("no_plan") else ("yes" if f["false_edit"] else "no")
+            verdict = "no (diff found no change)" if f.get("no_change") else ("no plan" if f.get("no_plan") else ("yes" if f["false_edit"] else "no"))
             lines.append(f"| {s['run']} | {s['seed']} | {verdict} | {', '.join(f['false_positive_files']) or '-'} |")
     lines += ["", "## Per case and mode", "", "| Case | Mode | File F1 | File recall | Rubric | Minutes |", "|---|---|---|---|---|---|"]
     groups = {}
