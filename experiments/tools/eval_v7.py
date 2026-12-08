@@ -39,7 +39,9 @@ ERP_CASES = {
     "redo-po-issue-holdout": ("pattern", E + "poc-patterns-v6/redo-po-issue-holdout"),
     "switch-delivery-post-holdout": ("pattern", E + "poc-patterns-v6/switch-delivery-post-holdout"),
     "redo": ("development", E + "poc-patterns-tau/redo-pr-submit"),
-    "skip": ("development", E + "poc-patterns-tau/skip-l2-canonical"),
+    # Simplified Level 2 diagram (one result join and one result task) at Haqi's
+    # request, 8 Dec 2026; same change and reference as skip-l2-canonical.
+    "skip": ("development", E + "poc-patterns-tau/skip-l2"),
     "switch": ("development", E + "poc-patterns-tau/switch-canonical"),
     "nfc": ("development", E + "poc-patterns/non-free-choice"),
 }
@@ -68,7 +70,7 @@ def configure(block):
         ev.TITLE = "# Evaluation v7 results (Simple-ERP)"
         ev.CASES = ERP_CASES
         ev.CANONICAL = ERP_CANONICAL
-        return erp_blocks, ev.input_problems
+        return erp_blocks, erp_input_problems
     import eval_v5_cuti as cuti  # sets the Simple-Cuti case study, cases and snapshot check on ev
     ev.OUT = ROOT / "experiments" / "eval-v7-cuti"
     ev.KEY = ROOT / ".data" / "eval-v7-cuti-blind-key.json"
@@ -79,6 +81,15 @@ def configure(block):
         return [(m, s, [c for c in cases if c != "unchanged"]) for m, s, cases in cuti.planned_blocks() if m == "on" and s == 42]
 
     return cuti_blocks, cuti.input_problems
+
+
+# Cases whose before.bpmn is a documented simplification of the case-study
+# diagram, so the byte-copy check does not apply to them.
+SIMPLIFIED = {"skip"}
+
+
+def erp_input_problems():
+    return [p for p in ev.input_problems() if not any(p.startswith(f"{c}: before.bpmn is not a byte copy") for c in SIMPLIFIED)]
 
 
 def finish_paths():

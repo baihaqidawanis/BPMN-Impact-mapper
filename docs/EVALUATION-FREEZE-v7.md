@@ -114,3 +114,18 @@ block only: `python -B experiments/tools/eval_v7.py --block cuti campaign`,
 skip, redo, switch and add-task with pattern rules on and seed 42 (4 runs). It is compared with the v5
 runs of the same case and seed; the planning rules of v6 are part of v7, so
 that comparison mixes both changes and is reported as such.
+
+## Simplified Skip Level 2 diagram for the Simple-ERP block
+
+On 8 December 2026, before any Simple-ERP planning run on v7, Haqi asked for the
+Skip Level 2 case to use a simplified diagram. The Simple-ERP original ends in six
+`Siapkan hasil cabang` tasks that each feed the result join, which is hard to
+read. The `--block erp` skip case therefore uses `poc-patterns-tau/skip-l2`
+(one result join, then one `Siapkan hasil cabang` task, without the
+`Adjustment DRAFT?` and `Adjustment COMPLETED?` checks) instead of
+`skip-l2-canonical`. The added flow `SkipReviewAndPost` and the reference files
+are the same in both. Its `before.bpmn` is no longer a byte copy of the
+case-study file, so `eval_v7.py` exempts this one case (`SIMPLIFIED`) from that
+check. The server binary is unchanged; only the evaluation input changed after
+the tag. E3 v5 and the quick retrieval test above used `skip-l2-canonical`, so a
+v7 skip result is not a like-for-like comparison with them.
