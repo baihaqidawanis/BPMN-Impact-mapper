@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { applyAgentSettings, getAgentSettings, getAgentModels, type AgentSettings as Settings } from "@/lib/agents";
 import styles from "./AgentSettings.module.css";
+import { ModelMemory } from "./ModelMemory";
 
 export function AgentSettings({
   disabled,
@@ -247,6 +248,8 @@ export function AgentSettings({
                   </p>
                 </fieldset>
               )}
+
+              <ModelMemory disabled={disabled} />
 
               {disabled && <p className={styles.statusMsg}>Settings are locked while a review is running.</p>}
               {dirty && <p className={styles.warnInline}>Unapplied changes. Apply or discard before starting a review.</p>}

@@ -80,12 +80,23 @@ type Service struct {
 	// strategy only); 0 or 1 is sequential.
 	AnalystParallel int
 	DetectRevision  func(repo string) string
-	mu              sync.Mutex
-	active          bool
-	activeID        string
-	cancel          context.CancelFunc
-	wg              sync.WaitGroup
-	views           map[string]View
+	// Runtime frees model memory on the model server. With IdleUnload > 0
+	// the models are unloaded that long after the last job ends unless a new
+	// job starts. ExtraModels names models used outside jobs (the query
+	// bridge); KeepAlive is reported to the web only.
+	Runtime     ModelRuntime
+	IdleUnload  time.Duration
+	ExtraModels []string
+	KeepAlive   string
+	LogInfo     func(string)
+	mu          sync.Mutex
+	active      bool
+	activeID    string
+	generation  int
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	idle        sync.WaitGroup
+	views       map[string]View
 }
 
 // AgentLimits returns the evidence bundle limits a session of this review mode
@@ -246,6 +257,8 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 	v.runStarted = time.Now()
 	s.views[id] = v
 	s.active = true
+	s.generation++
+	generation := s.generation
 	runBase, runCancel := context.WithCancel(safeBase(s.Base))
 	s.cancel = runCancel
 	s.activeID = id
@@ -272,6 +285,7 @@ func (s *Service) Start(ctx context.Context, report domain.Report, repo string, 
 		s.activeID = ""
 		s.cancel = nil
 		s.mu.Unlock()
+		s.unloadWhenIdle(generation)
 	}()
 	return v, nil
 }

@@ -34,6 +34,15 @@ func TestOllamaSendsDeterministicSchemaRequest(t *testing.T) {
 		options["temperature"] != float64(0) || options["seed"] != float64(42) || options["num_ctx"] != float64(32768) {
 		t.Fatalf("payload = %v", got)
 	}
+	// Without an explicit keep-alive the model server's default applies, which
+	// may keep the model in GPU memory indefinitely.
+	if got["keep_alive"] != "2m" {
+		t.Fatalf("keep_alive = %v; want the agent default 2m", got["keep_alive"])
+	}
+	o.KeepAlive = "30s"
+	if _, err := o.Generate(context.Background(), "system", "user", answerSchema); err != nil || got["keep_alive"] != "30s" {
+		t.Fatalf("keep_alive = %v, err = %v; want 30s", got["keep_alive"], err)
+	}
 }
 
 func TestOllamaRejectsRemoteURLsAndCloudModels(t *testing.T) {

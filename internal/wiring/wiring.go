@@ -65,12 +65,14 @@ const (
 )
 
 // NewQueryBridge returns a bridge that asks model at baseURL with the given
-// context size (the planning agent's, so the model is not reloaded).
-func NewQueryBridge(baseURL, model string, seed, contextSize int) (*querybridge.Bridge, error) {
+// context size (the planning agent's, so the model is not reloaded) and the
+// agent's keep-alive (empty means the agent default).
+func NewQueryBridge(baseURL, model string, seed, contextSize int, keepAlive string) (*querybridge.Bridge, error) {
 	generator, err := querybridge.NewOllama(baseURL, model, seed, contextSize, 3*time.Minute)
 	if err != nil {
 		return nil, err
 	}
+	generator.KeepAlive = keepAlive
 	return &querybridge.Bridge{Generator: generator}, nil
 }
 
@@ -85,7 +87,7 @@ func QueryBridgeFromEnvironment() (*querybridge.Bridge, error) {
 	if url == "" {
 		url = DefaultQueryBridgeURL
 	}
-	return NewQueryBridge(url, model, DefaultQueryBridgeSeed, DefaultQueryBridgeContext)
+	return NewQueryBridge(url, model, DefaultQueryBridgeSeed, DefaultQueryBridgeContext, "")
 }
 
 func envOff(name string) bool {

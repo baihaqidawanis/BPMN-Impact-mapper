@@ -78,3 +78,14 @@ export async function getAgentModels():Promise<{models:string[]}> {
 export async function exportAgentDraft(id:string):Promise<ChangePlan> {
  return responseJSON(await fetch(`/backend/api/v1/agent-sessions/${encodeURIComponent(id)}/draft-plan`,{method:"POST"}));
 }
+
+/** A model the Ollama server holds in GPU memory; ours marks this backend's models. */
+export interface LoadedModel { name:string; size_bytes:number; vram_bytes:number; expires_at?:string; ours:boolean }
+export interface ModelMemory { models:LoadedModel[]; our_models:string[]; busy:boolean; keep_alive?:string; idle_unload?:string }
+export async function getModelMemory():Promise<ModelMemory> {
+ return responseJSON(await fetch("/backend/api/v1/agent-memory",{cache:"no-store"}));
+}
+/** Unloads this backend's models through the Ollama API; no process is stopped. */
+export async function freeModelMemory():Promise<{freed:string[]; memory?:ModelMemory}> {
+ return responseJSON(await fetch("/backend/api/v1/agent-memory",{method:"POST"}));
+}

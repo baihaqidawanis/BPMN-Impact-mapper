@@ -54,6 +54,8 @@ func run(arguments []string) error {
 	agentSeed := flags.Int("agent-seed", -1, "optional non-negative sampling seed override (e.g. 42, 43, 44); -1 uses profile default")
 	agentParallel := flags.Int("agent-parallel", 1, "Ultra Light file strategy: BPMN changes analysed at once (1-4); use >1 only when the Ollama server runs requests in parallel (OLLAMA_NUM_PARALLEL)")
 	agentStrategy := flags.String("agent-strategy", planning.StrategyFast, "default Ultra Light strategy when the UI does not choose one: detailed (one batch per BPMN change), standard (each source file planned once) or fast (source read before a single Analyst turn, review without correction)")
+	agentKeepAlive := flags.String("agent-keep-alive", llm.DefaultKeepAlive, "how long Ollama keeps the agent model in GPU memory after this program's last request (0s to 24h; never forever)")
+	agentIdleUnload := flags.Duration("agent-idle-unload", time.Minute, "free the agent and query-bridge models from GPU memory this long after the last review ends, unless a new review starts; 0 leaves it to --agent-keep-alive")
 	foldRetargets := flags.Bool("agent-fold-retargets", false, "fold a sequence flow whose only change is a new target that was itself added into that element (fewer agent targets; changes the context ID)")
 	patternRules := flags.String("pattern-rules", "on", "pattern-specific Skip/Redo/Switch/NFC detectors and guards: on, or off for ablation runs")
 	tauContext := flags.String("tau-context", "on", "invisible prime task (τ) labels in the BPMN change context: on, or off to reproduce analyses made without the rule book; BPMN_IMPACT_TAU_CONTEXT=0 also turns it off")
@@ -79,6 +81,13 @@ func run(arguments []string) error {
 	}
 	if *analysisTimeout <= 0 || *maxRequestBytes <= 0 || *maxBPMNBytes <= 0 {
 		return errors.New("timeouts and byte limits must be positive")
+	}
+	keepAlive, err := llm.ParseKeepAlive(*agentKeepAlive)
+	if err != nil {
+		return fmt.Errorf("--agent-keep-alive: %w", err)
+	}
+	if *agentIdleUnload < 0 {
+		return errors.New("--agent-idle-unload must be 0 or positive")
 	}
 	overrides, err := agentRoleOverrides(
 		map[planning.AgentRole]string{planning.Analyst: *analystModel, planning.Planner: *plannerModel, planning.Reviewer: *reviewerModel},
@@ -137,7 +146,7 @@ func run(arguments []string) error {
 			seedVal := *agentSeed
 			explicitSeed = &seedVal
 		}
-		config := llm.OllamaAgentConfig{BaseURL: *agentURL, Model: *agentModel, ContextSize: *agentContext, Think: *agentThink, ReviewComparisons: *agentReviewComparisons, ReviewJSONMode: *agentReviewJSON, MaxOutput: *agentOutput, Profile: *agentProfile, Seed: explicitSeed}
+		config := llm.OllamaAgentConfig{BaseURL: *agentURL, Model: *agentModel, ContextSize: *agentContext, Think: *agentThink, ReviewComparisons: *agentReviewComparisons, ReviewJSONMode: *agentReviewJSON, MaxOutput: *agentOutput, Profile: *agentProfile, Seed: explicitSeed, KeepAlive: keepAlive}
 		config.OnInference = func(m llm.InferenceMetric) {
 			log.Printf("agent inference role=%s model=%q profile=%s thinking=%t outcome=%s duration_ms=%d load_ms=%d input_tokens=%d generated_tokens=%d", m.Role, m.Model, m.Profile, m.Think, m.Outcome, m.Milliseconds, m.LoadMilliseconds, m.PromptTokens, m.GeneratedTokens)
 		}
@@ -157,7 +166,16 @@ func run(arguments []string) error {
 			return agenttools.New(ctx, repo, ingest.Options{})
 		}}
 		agents.LogError = func(err error) { log.Printf("agent session error: %v", err) }
+		agents.LogInfo = func(message string) { log.Print(message) }
 		agents.MapperBuild = mapperBuild()
+		runtime, err := llm.NewOllamaRuntime(*agentURL)
+		if err != nil {
+			return err
+		}
+		agents.Runtime = ollamaMemory{runtime}
+		agents.KeepAlive = keepAlive
+		agents.IdleUnload = *agentIdleUnload
+		log.Printf("model memory: keep-alive=%s idle-unload=%s (unloads through the Ollama API; no process is stopped)", keepAlive, *agentIdleUnload)
 		if !planning.ValidStrategy(*agentStrategy) {
 			return errors.New("--agent-strategy must be detailed, standard or fast")
 		}
@@ -215,11 +233,14 @@ func run(arguments []string) error {
 			log.Printf("query bridge off: no --agent-model")
 			break
 		}
-		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed, *agentContext)
+		bridge, err := wiring.NewQueryBridge(*agentURL, *agentModel, wiring.DefaultQueryBridgeSeed, *agentContext, keepAlive)
 		if err != nil {
 			return fmt.Errorf("query bridge: %w", err)
 		}
 		analyzer.QueryBridge = bridge
+		if agents != nil {
+			agents.ExtraModels = append(agents.ExtraModels, *agentModel)
+		}
 	case "off":
 	default:
 		return errors.New("--query-bridge must be on or off")
@@ -275,6 +296,12 @@ func run(arguments []string) error {
 		if agents != nil {
 			if err := agents.Wait(shutdownContext); err != nil {
 				log.Printf("agent shutdown: %v", err)
+			}
+			// Free this server's models so closing the program frees GPU memory.
+			if freed, err := agents.FreeModelMemory(shutdownContext); err != nil {
+				log.Printf("model memory at shutdown: %v", err)
+			} else if len(freed) > 0 {
+				log.Printf("model memory freed at shutdown: %s", strings.Join(freed, ", "))
 			}
 		}
 		close(shutdownComplete)

@@ -34,8 +34,11 @@ type OllamaAgentConfig struct {
 	ReviewJSONMode    bool
 	Profile           string
 	Seed              *int
-	OnInference       func(InferenceMetric)
-	Client            *http.Client
+	// KeepAlive is how long Ollama keeps the model loaded after a request;
+	// empty means DefaultKeepAlive. Negative (keep forever) is refused.
+	KeepAlive   string
+	OnInference func(InferenceMetric)
+	Client      *http.Client
 }
 
 const (
@@ -53,6 +56,7 @@ type OllamaAgent struct {
 	reviewJSONMode         bool
 	profile                string
 	seed                   *int
+	keepAlive              string
 	onInference            func(InferenceMetric)
 	client                 *http.Client
 	mu                     sync.RWMutex
@@ -107,7 +111,11 @@ func NewOllamaAgent(c OllamaAgentConfig) (*OllamaAgent, error) {
 		}
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &OllamaAgent{base: c.BaseURL, model: c.Model, contextSize: c.ContextSize, maxOutput: c.MaxOutput, think: c.Think, reviewComparisons: c.ReviewComparisons, reviewJSONMode: c.ReviewJSONMode, profile: c.Profile, seed: seedCopy, onInference: c.OnInference, client: &client, bytesPerToken: defaultBytesPerToken}, nil
+	keepAlive, err := ParseKeepAlive(c.KeepAlive)
+	if err != nil {
+		return nil, err
+	}
+	return &OllamaAgent{base: c.BaseURL, model: c.Model, keepAlive: keepAlive, contextSize: c.ContextSize, maxOutput: c.MaxOutput, think: c.Think, reviewComparisons: c.ReviewComparisons, reviewJSONMode: c.ReviewJSONMode, profile: c.Profile, seed: seedCopy, onInference: c.OnInference, client: &client, bytesPerToken: defaultBytesPerToken}, nil
 }
 
 func (m *OllamaAgent) request(ctx context.Context, method, path string, payload any, out any) error {
@@ -555,7 +563,7 @@ func (m *OllamaAgent) Turn(ctx context.Context, t planning.AgentTurn) (out plann
 	if estimatedTokens > maxPromptTokens {
 		return out, fmt.Errorf("%w: estimated prompt %d tokens (%d bytes at %.2f B/tok) exceeds budget %d tokens; export fewer candidates/evidence or increase configured context", planning.ErrAgentContextLimit, estimatedTokens, totalPromptBytes, bpt, maxPromptTokens)
 	}
-	payload := map[string]any{"model": m.model, "stream": false, "think": m.think, "keep_alive": "2m", "format": format, "options": m.generationOptions(), "messages": []map[string]string{{"role": "system", "content": instruction}, {"role": "user", "content": string(input)}}}
+	payload := map[string]any{"model": m.model, "stream": false, "think": m.think, "keep_alive": m.keepAlive, "format": format, "options": m.generationOptions(), "messages": []map[string]string{{"role": "system", "content": instruction}, {"role": "user", "content": string(input)}}}
 	var response struct {
 		PromptTokens    int    `json:"prompt_eval_count"`
 		GeneratedTokens int    `json:"eval_count"`

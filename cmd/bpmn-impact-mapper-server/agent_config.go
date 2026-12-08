@@ -69,3 +69,22 @@ func webAgentConfiguration(base llm.OllamaAgentConfig, overrides map[planning.Ag
 		return llm.NewOllamaRoleRouter(config, routes)
 	}}
 }
+
+// ollamaMemory adapts the Ollama runtime client to the job service.
+type ollamaMemory struct{ runtime *llm.OllamaRuntime }
+
+func (m ollamaMemory) Loaded(ctx context.Context) ([]agentjobs.LoadedModel, error) {
+	models, err := m.runtime.Loaded(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agentjobs.LoadedModel, 0, len(models))
+	for _, model := range models {
+		out = append(out, agentjobs.LoadedModel{Name: model.Name, SizeBytes: model.SizeBytes, VRAMBytes: model.VRAMBytes, ExpiresAt: model.ExpiresAt})
+	}
+	return out, nil
+}
+
+func (m ollamaMemory) UnloadMany(ctx context.Context, names []string) ([]string, error) {
+	return m.runtime.UnloadMany(ctx, names)
+}

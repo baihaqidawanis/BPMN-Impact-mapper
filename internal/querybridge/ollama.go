@@ -22,6 +22,10 @@ type Ollama struct {
 	seed        int
 	contextSize int
 	client      *http.Client
+	// KeepAlive is sent with every request so the bridge never leaves the
+	// model in GPU memory longer than the planning agent does. Empty means
+	// "2m", the agent's default.
+	KeepAlive string
 }
 
 // NewOllama accepts only a numeric loopback HTTP URL and a local model, like
@@ -54,12 +58,20 @@ func NewOllama(baseURL, model string, seed, contextSize int, timeout time.Durati
 
 func (o *Ollama) Identity() string { return o.model }
 
+func (o *Ollama) keepAlive() string {
+	if o.KeepAlive == "" {
+		return "2m"
+	}
+	return o.KeepAlive
+}
+
 func (o *Ollama) Generate(ctx context.Context, system, user string, schema map[string]any) (string, error) {
 	payload := map[string]any{
-		"model":  o.model,
-		"stream": false,
-		"think":  false,
-		"format": schema,
+		"model":      o.model,
+		"stream":     false,
+		"think":      false,
+		"format":     schema,
+		"keep_alive": o.keepAlive(),
 		"messages": []map[string]string{
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},

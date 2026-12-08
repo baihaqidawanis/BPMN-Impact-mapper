@@ -61,6 +61,8 @@ func (handler Handler) ServeHTTP(writer http.ResponseWriter, request *http.Reque
 		handler.repositories(writer, request)
 	case request.URL.Path == "/api/v1/agent-settings" || request.URL.Path == "/api/v1/agent-models":
 		handler.agentSettings(writer, request)
+	case request.URL.Path == "/api/v1/agent-memory":
+		handler.agentMemory(writer, request)
 	case request.URL.Path == "/api/v1/bpmn-library" || strings.HasPrefix(request.URL.Path, "/api/v1/bpmn-library/"):
 		handler.library(writer, request)
 	case strings.HasPrefix(request.URL.Path, "/api/v1/bpmn-versions/"):

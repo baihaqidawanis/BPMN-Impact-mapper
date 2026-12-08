@@ -115,6 +115,7 @@ def cmd_campaign(args):
             except subprocess.TimeoutExpired:
                 proc.kill()
             log.close()
+            ev.model_unload(args.agent_url, args.agent_model)
     left = sum(len(c) for _, _, c in planned_blocks()) - len(ev.read_runs())
     print(f"campaign stop: {len(ev.read_runs())} runs recorded, {max(left, 0)} left in the run list")
 

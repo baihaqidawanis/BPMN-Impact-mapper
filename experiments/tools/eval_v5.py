@@ -236,6 +236,23 @@ def model_ready(agent_url, model):
     return model in names
 
 
+def model_unload(agent_url, model):
+    """Free the model's GPU memory through the Ollama API (keep_alive 0).
+
+    Stopping the backend with terminate() skips its own shutdown unload on
+    Windows, so the campaign frees the model itself. No process is stopped,
+    and a model that is not loaded is not loaded by this request."""
+    body = json.dumps({"model": model, "keep_alive": 0, "stream": False}).encode("utf-8")
+    req = urllib.request.Request(agent_url.rstrip("/") + "/api/generate", data=body,
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+        print(f"model memory: {model} unloaded", flush=True)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"model memory: unload of {model} failed ({exc}); it frees itself after the keep-alive", flush=True)
+
+
 def cmd_campaign(args):
     binary = ROOT / "bin" / "mapper-server.exe"
     if not binary.exists():
@@ -283,6 +300,7 @@ def cmd_campaign(args):
             except subprocess.TimeoutExpired:
                 proc.kill()
             log.close()
+            model_unload(args.agent_url, args.agent_model)
     left = sum(len(c) for _, _, c in planned_blocks()) - len(read_runs())
     print(f"campaign stop: {len(read_runs())} runs recorded, {max(left, 0)} left in the run list")
 
