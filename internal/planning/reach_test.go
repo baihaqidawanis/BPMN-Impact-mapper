@@ -120,3 +120,43 @@ func TestReachedByProductionPrefersImportFacts(t *testing.T) {
 		t.Fatal("without reach facts, production caller evidence still counts")
 	}
 }
+
+// A test is judged per BPMN change: in a change it stays RELEVANT only when
+// it reaches a production file planned for that change, so a file another
+// change plans no longer keeps it alive. A change that plans no production
+// file is compared with the whole revision.
+func TestReachFactsJudgeTestsPerChange(t *testing.T) {
+	tools := fakeReachTools{
+		production: map[string]bool{"masters/store.go": true, "orders/store.go": true},
+		reach: map[string][]string{
+			"it/orders_test.go":  {"orders/store.go"},
+			"it/masters_test.go": {"masters/store.go"},
+		},
+	}
+	d := func(change domain.ChangeType, id, file string) CandidateDecision {
+		return CandidateDecision{ChangeType: change, ElementID: id, File: file, Verdict: VerdictRelevant, Rationale: "analyst"}
+	}
+	decisions := []CandidateDecision{
+		d(domain.ModifySequenceFlow, "Skip", "orders/store.go"), // planned in another change
+		d(domain.ModifySequenceFlow, "Skip", "it/orders_test.go"),
+		d(domain.ModifyGatewayCondition, "Gate", "masters/store.go"),
+		d(domain.ModifyGatewayCondition, "Gate", "it/orders_test.go"), // reaches only the other change's file
+		d(domain.AddTask, "Note", "it/masters_test.go"),               // no production file in this change
+	}
+	got := demoteUnreachedTargets(EvidenceBundle{}, decisions, tools)
+	for i, want := range []Verdict{VerdictRelevant, VerdictRelevant, VerdictRelevant, VerdictWeak, VerdictRelevant} {
+		if got[i].Verdict != want {
+			t.Errorf("%s/%s: verdict %s, want %s", got[i].ElementID, got[i].File, got[i].Verdict, want)
+		}
+	}
+	if !strings.HasPrefix(got[3].Rationale, unreachedRationale) {
+		t.Fatalf("per-change demotion must say why: %q", got[3].Rationale)
+	}
+	// In a change with no production file, a test that reaches nothing the
+	// revision plans is demoted with the revision rationale.
+	lone := []CandidateDecision{d(domain.AddTask, "Note", "it/masters_test.go"), d(domain.AddTask, "Other", "orders/store.go")}
+	tools.reach["it/masters_test.go"] = []string{"masters/other.go"}
+	if out := demoteUnreachedTargets(EvidenceBundle{}, lone, tools); out[0].Verdict != VerdictWeak || !strings.HasPrefix(out[0].Rationale, unreachedRevRationale) {
+		t.Fatalf("revision fallback: %+v", out[0])
+	}
+}

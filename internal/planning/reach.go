@@ -14,9 +14,32 @@ type ReachCatalog interface {
 	TestReach(file string) (reached map[string]bool, known bool)
 }
 
+// ReachingTest is a test whose static import reach holds a production file.
+type ReachingTest struct {
+	File   string
+	Module string
+	Layer  string
+	// Direct: the test belongs to the file's package or imports it (a
+	// script test imports the file itself).
+	Direct bool
+	// Reach is the number of production files the test reaches.
+	Reach int
+	// Calls names the functions and methods declared in the file that the
+	// test calls by name, without the wiring an entry point also calls (Go
+	// only; names are not resolved to types).
+	Calls []string
+}
+
+// TestDiscoveryCatalog lists the tests of the snapshot whose static import
+// reach holds a production file, in path order.
+type TestDiscoveryCatalog interface {
+	TestsReaching(file string) []ReachingTest
+}
+
 const (
 	unreachedCodeRationale = "Static import graph: no entry point of the program reaches this package, so editing it changes no process behaviour. "
-	unreachedRationale     = "Static import graph: this test reaches none of the production files planned in this revision. "
+	unreachedRationale     = "Static import graph: this test reaches none of the production files planned for this BPMN change. "
+	unreachedRevRationale  = "Static import graph: this test reaches none of the production files planned in this revision. "
 )
 
 // productionUnreached reports production code that no entry point of the
@@ -76,9 +99,11 @@ func productionTarget(file, module, layer string) bool {
 
 // demoteUnreachedTargets applies the import-graph reach facts to the Analyst's
 // RELEVANT targets before file planning. Production code that no entry
-// point reaches is demoted to WEAK. A test is demoted when its reach is known and
-// holds none of the production files that stay RELEVANT. Files the graph
-// does not hold are left as they are.
+// point reaches is demoted to WEAK. A test is demoted in a BPMN change when
+// its reach is known and holds none of the production files that stay
+// RELEVANT in that change; in a change with no such file, none of those of the
+// whole revision. A test another change keeps is planned for that change only.
+// Files the graph does not hold are left as they are.
 func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, tools SourceTools) []CandidateDecision {
 	if _, ok := tools.(ReachCatalog); !ok {
 		return decisions
@@ -96,8 +121,10 @@ func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, too
 		rationale := []rune(why + d.Rationale)
 		d.Rationale = string(rationale[:min(len(rationale), maxRationaleRunes)])
 	}
+	unit := func(d CandidateDecision) string { return string(d.ChangeType) + "\x00" + d.ElementID }
 	out := append([]CandidateDecision(nil), decisions...)
 	production := map[string]bool{}
+	byUnit := map[string]map[string]bool{}
 	for i := range out {
 		d := &out[i]
 		if d.Verdict != VerdictRelevant {
@@ -112,11 +139,22 @@ func demoteUnreachedTargets(b EvidenceBundle, decisions []CandidateDecision, too
 			continue
 		}
 		production[d.File] = true
+		if byUnit[unit(*d)] == nil {
+			byUnit[unit(*d)] = map[string]bool{}
+		}
+		byUnit[unit(*d)][d.File] = true
 	}
 	for i := range out {
 		d := &out[i]
-		if d.Verdict == VerdictRelevant && testReachesNone(tools, d.File, production) {
-			demote(d, unreachedRationale)
+		if d.Verdict != VerdictRelevant {
+			continue
+		}
+		if own := byUnit[unit(*d)]; len(own) > 0 {
+			if testReachesNone(tools, d.File, own) {
+				demote(d, unreachedRationale)
+			}
+		} else if testReachesNone(tools, d.File, production) {
+			demote(d, unreachedRevRationale)
 		}
 	}
 	return out
