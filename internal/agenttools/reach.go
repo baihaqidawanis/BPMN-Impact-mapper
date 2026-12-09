@@ -316,6 +316,24 @@ func (s *Snapshot) TestsReaching(file string) []planning.ReachingTest {
 // not resolved to types, so a method of another type with the same name also
 // counts.
 func (s *Snapshot) goTestCalls(test, file string) []string {
+	s.goCalls()
+	s.goDecls()
+	called := s.callNames[test]
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range s.declNames[file] {
+		if called[name] && !s.wiringNames[name] && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// goCalls parses the Go files once for the names each test file calls and the
+// names a package main calls (wiring).
+func (s *Snapshot) goCalls() {
 	s.callOnce.Do(func() {
 		s.callNames = map[string]map[string]bool{}
 		s.wiringNames = map[string]bool{}
@@ -338,18 +356,6 @@ func (s *Snapshot) goTestCalls(test, file string) []string {
 			}
 		}
 	})
-	s.goDecls()
-	called := s.callNames[test]
-	seen := map[string]bool{}
-	var out []string
-	for _, name := range s.declNames[file] {
-		if called[name] && !s.wiringNames[name] && !seen[name] {
-			seen[name] = true
-			out = append(out, name)
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 // goFuncCalls is one production declaration of a function or method name and
@@ -421,6 +427,7 @@ func (s *Snapshot) GoFuncNames(file string) []string {
 // steps, and names the test calls directly are not repeated. Names are not
 // resolved to types.
 func (s *Snapshot) goTestThrough(test, file string, reached map[string]bool, direct []string) []string {
+	s.goCalls()
 	s.goDecls()
 	declared := map[string]bool{}
 	for _, name := range s.declNames[file] {

@@ -47,6 +47,8 @@ type Snapshot struct {
 	declOnce    sync.Once
 	declNames   map[string][]string      // Go production file -> functions and methods it declares
 	funcCalls   map[string][]goFuncCalls // function or method name -> its production declarations
+	routeOnce   sync.Once
+	routeIdx    []goRoute // HTTP routes the Go production files register
 }
 
 func digest(v any) string {

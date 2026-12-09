@@ -75,9 +75,14 @@ type fileGroup struct {
 	Rank      int // fileGroupRank: implementation, schema, test, documentation
 }
 
-// testGroupRank is the first fileGroupRank planned after the production
-// files: tests, then documentation.
-const testGroupRank = 2
+const (
+	// clientGroupRank: frontend code and schema evidence, planned after the
+	// server code.
+	clientGroupRank = 1
+	// testGroupRank is the first fileGroupRank planned after the production
+	// files: tests, then documentation.
+	testGroupRank = 2
+)
 
 // precollectSource runs, before any model turn, the inspections the Analyst
 // would get after its first verdicts (every seed treated as uncertain) and
@@ -264,10 +269,11 @@ func fileGroupRank(c Candidate) int {
 		return 3
 	}
 	switch lightFileRole(c.File, c.Module, c.Layer) {
-	case "migration":
-		return 1
+	case "migration", "frontend":
+		// Client code follows the server plans it calls (ConnectFrontendTargets).
+		return clientGroupRank
 	case "test", "frontend_test":
-		return 2
+		return testGroupRank
 	}
 	return 0
 }
@@ -1016,26 +1022,30 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 	s.Bundle, s.Decisions = e.RefineTargets(ctx, s.Bundle, s.Decisions)
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)
-	split := len(groups)
-	for i, g := range groups {
-		if g.Rank >= testGroupRank {
-			split = i
-			break
-		}
+	// Later file kinds follow the plans made before them: frontend code the
+	// server plans it calls (route facts), tests what the production plans
+	// edit (plans and call facts). Each stage runs once, before the first
+	// group of its rank, and the groups it leaves are planned next.
+	stages := []struct {
+		rank  int
+		apply func()
+	}{
+		{clientGroupRank, func() { s.Decisions = e.ConnectFrontendTargets(s.Bundle, s.Decisions, s.Draft) }},
+		{testGroupRank, func() { s.Decisions = e.RetargetTests(ctx, &s.Bundle, s.Decisions, s.Draft) }},
 	}
+	next := 0
 	for gi := 0; ; gi++ {
-		if gi == split && ctx.Err() == nil {
-			// Tests and documentation follow the production plans: the plans
-			// and the call facts decide which tests check what was planned.
-			s.Decisions = e.RetargetTests(ctx, &s.Bundle, s.Decisions, s.Draft)
+		for next < len(stages) && (gi >= len(groups) || groups[gi].Rank >= stages[next].rank) && ctx.Err() == nil {
+			stages[next].apply()
 			var later []fileGroup
 			for _, g := range fileGroups(s.Bundle, s.Decisions) {
-				if g.Rank >= testGroupRank {
+				if g.Rank >= stages[next].rank {
 					later = append(later, g)
 				}
 			}
-			s.FocusedReview.BatchesTotal += len(later) - (len(groups) - split)
-			groups = append(groups[:split:split], later...)
+			s.FocusedReview.BatchesTotal += len(later) - (len(groups) - min(gi, len(groups)))
+			groups = append(groups[:gi:gi], later...)
+			next++
 		}
 		if gi >= len(groups) {
 			break
