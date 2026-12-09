@@ -340,6 +340,42 @@ func (c redoContract) validateClientPlan(plan FilePlan) error {
 	return nil
 }
 
+// serverStaleAnswerCue reads a server plan step that gives the stale branch
+// an answer of its own: a specific or distinct error, code or status, a new
+// error, an error named after staleness, or a step that tells staleness
+// apart. "New" alone pairs only with an error, so a step that writes the new
+// status of the record is not read as an answer.
+var serverStaleAnswerCue = regexp.MustCompile(`(?i)\b(?:specific|distinct|separate|dedicated|different|custom|targeted)\b[^.\n]{0,40}\b(?:error|code|status|response|exception|answer|sentinel)s?\b|\bnew\s+(?:\w+\s+){0,2}(?:errors?|exceptions?|sentinels?)\b|\bdistinguish(?:es|ing)?\b|\btell\s+(?:\w+\s+){0,3}apart\b|\bErr\w*Stale\w*|\bStale\w*(?:Err|Error|Conflict)\b|\bSTALE_\w+`)
+
+// validateRedoServerAnswer rejects a server-side plan that gives the stale
+// branch of a version redo its own answer. In a redo that re-enters a user
+// step without a new check, the repeated system steps keep their single
+// failure answer and the client tells the branch apart by reading the record
+// again (redoPlannerLine); a server edit that adds a separate stale error
+// contradicts that.
+func validateRedoServerAnswer(pc *domain.ProcessContext, plan FilePlan) error {
+	if (plan.Action != domain.ActionModify && plan.Action != domain.ActionAdd) ||
+		clientSideFile(plan.File, plan.Module, plan.Layer) || testFile(plan.File, plan.Layer) || plan.Layer == "documentation" {
+		return nil
+	}
+	for _, c := range userReentryRedos(pc) {
+		if c.NewCheck() || !c.HasVersionRetry || len(c.RepeatedSystem) == 0 {
+			continue
+		}
+		still := "unchanged"
+		if len(c.Statuses) > 0 {
+			still = "still " + strings.Join(c.Statuses, " / ")
+		}
+		for _, step := range append(append([]string{}, plan.ProposedChanges...), plan.Steps...) {
+			if redoVersionDocCue.MatchString(step) && matchUnnegated(serverStaleAnswerCue, step) {
+				return fmt.Errorf("%w: %q gives the stale branch of the redo at '%s' an answer of its own on the server (offending text: %q); the repeated system steps (%s) keep their single failure answer, and the client tells this branch apart by reading the record again (%s, with a newer version than it sent). Return NO_CHANGE (NO_ACTION) with empty edits for %q unless inspected source shows the record cannot be read again",
+					ErrAgentPlanIncomplete, plan.File, c.Decision, compactSnippet(step, 150), quoteNames(c.RepeatedSystem), still, plan.File)
+			}
+		}
+	}
+	return nil
+}
+
 // redoPolishIssues returns non-fatal completeness issues for the post-batch
 // polish of a client plan in a redo that re-enters a user step.
 func redoPolishIssues(pc *domain.ProcessContext, plan FilePlan) []string {

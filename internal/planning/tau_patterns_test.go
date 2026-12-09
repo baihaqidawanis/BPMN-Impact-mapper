@@ -461,3 +461,49 @@ func TestSwitchGuardMatchesTheLabelInAnyLanguage(t *testing.T) {
 		t.Fatalf("committed switch rejected: %v", err)
 	}
 }
+
+// In a version redo that re-enters a user step without a new check, a server
+// plan that gives the stale branch its own answer is rejected; a server plan
+// that keeps the single failure answer, a plan that says not to add one, a
+// client plan and a redo behind a new check are not judged by it.
+func TestRedoServerKeepsItsSingleFailureAnswer(t *testing.T) {
+	pc := tauProcessContext(t, "redo-pr-submit")
+	server := FilePlan{File: "backend/internal/purchasing/adapter/postgres/store.go", Layer: "adapter", Action: domain.ActionModify}
+	for _, step := range []string{
+		"If rowsAffected == 0 and the status is DRAFT, return a specific error (ErrStaleDraft) for the stale version.",
+		"Return a distinct error code 'STALE_DRAFT_CONFLICT' when the version is stale.",
+		"Add logic to distinguish a stale version failure from a permission failure.",
+		"Return ErrStaleVersion when the version no longer matches.",
+		"Add a new conflict error for the stale version.",
+	} {
+		server.ProposedChanges = []string{step}
+		if err := validateRedoServerAnswer(pc, server); err == nil || !strings.Contains(err.Error(), "single failure answer") {
+			t.Fatalf("server stale answer accepted for %q: %v", step, err)
+		}
+	}
+	for _, step := range []string{
+		"Keep the existing version check and its 409 answer; do not add a new error code for the stale version.",
+		"Expose the current version in the existing read endpoint.",
+		"Set the new status to APPROVED and increment the version in the same update.",
+	} {
+		server.ProposedChanges = []string{step}
+		if err := validateRedoServerAnswer(pc, server); err != nil {
+			t.Fatalf("server plan %q rejected: %v", step, err)
+		}
+	}
+	client := FilePlan{File: "frontend/features/purchasing/purchase-request-panel.tsx", Layer: "frontend", Action: domain.ActionModify,
+		ProposedChanges: []string{"Show a specific error message when the version is stale and reload the PR."}}
+	test := FilePlan{File: "backend/test/integration/operations_test.go", Layer: "test", Action: domain.ActionModify,
+		ProposedChanges: []string{"Assert the distinct error code for the stale version."}}
+	for _, p := range []FilePlan{client, test} {
+		if err := validateRedoServerAnswer(pc, p); err != nil {
+			t.Fatalf("%s must not be judged by the server guard: %v", p.File, err)
+		}
+	}
+	server.ProposedChanges = []string{"Return a distinct error code 'STALE_DRAFT_CONFLICT' when the version is stale."}
+	for _, dir := range []string{"switch", "skip-l2"} {
+		if err := validateRedoServerAnswer(tauProcessContext(t, dir), server); err != nil {
+			t.Fatalf("%s has no redo: %v", dir, err)
+		}
+	}
+}
