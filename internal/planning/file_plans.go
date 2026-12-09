@@ -42,8 +42,8 @@ const (
 	// and call facts before they are planned (RetargetTests).
 	// v17 (v11 evaluation): the run keeps the reach facts of its planner
 	// children for the export, a runtime edit of a domain method no production
-	// code names is rejected, and a seeded domain test brings the production
-	// file of its package.
+	// code names is rejected, a seeded domain test brings the production
+	// file of its package, and the source of that pair is read.
 	UltraLightChangeProtocol = "focused-ultra-light-v17-entry-reach"
 	UltraLightFileProtocol   = "focused-ultra-light-v17-file-plans"
 	UltraLightFastProtocol   = "focused-ultra-light-v17-fast"
