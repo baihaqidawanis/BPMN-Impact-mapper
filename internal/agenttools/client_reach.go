@@ -309,3 +309,36 @@ func (s *Snapshot) ClientReach(file string) (map[string]map[string]bool, bool) {
 	}
 	return reach, true
 }
+
+// ClientFilesReaching lists the script files (tests excluded) of the snapshot
+// whose HTTP calls reach the named function or method of a Go file.
+func (s *Snapshot) ClientFilesReaching(goFile, name string) []string {
+	if s == nil {
+		return nil
+	}
+	s.clientIndexOnce.Do(func() {
+		s.clientIndex = map[string]map[string][]string{}
+		files := make([]string, 0, len(s.files))
+		for f := range s.files {
+			if isScriptFile(f) && !isScriptTestFile(f) {
+				files = append(files, f)
+			}
+		}
+		sort.Strings(files)
+		for _, f := range files {
+			reach, ok := s.ClientReach(f)
+			if !ok {
+				continue
+			}
+			for g, names := range reach {
+				if s.clientIndex[g] == nil {
+					s.clientIndex[g] = map[string][]string{}
+				}
+				for n := range names {
+					s.clientIndex[g][n] = append(s.clientIndex[g][n], f)
+				}
+			}
+		}
+	})
+	return s.clientIndex[goFile][name]
+}

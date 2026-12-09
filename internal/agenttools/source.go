@@ -52,7 +52,9 @@ type Snapshot struct {
 	nameOnce    sync.Once
 	prodNames   map[string]bool // identifiers Go production files use outside function declarations
 	// prodNamesKnown is false when a Go production file does not parse.
-	prodNamesKnown bool
+	prodNamesKnown  bool
+	clientIndexOnce sync.Once
+	clientIndex     map[string]map[string][]string // Go file -> function -> script files reaching it
 }
 
 func digest(v any) string {

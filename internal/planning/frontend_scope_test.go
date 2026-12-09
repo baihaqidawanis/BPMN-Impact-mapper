@@ -90,3 +90,39 @@ func TestConnectFrontendKeepsVerdictsWithoutAConnectedClient(t *testing.T) {
 		t.Fatal("without route facts nothing changes")
 	}
 }
+
+// indexedClientTools also answers which script files reach a Go function.
+type indexedClientTools struct{ fakeClientTools }
+
+func (f indexedClientTools) ClientFilesReaching(goFile, name string) []string {
+	var out []string
+	for file, reach := range f.clients {
+		if reach[goFile][name] {
+			out = append(out, file)
+		}
+	}
+	return out
+}
+
+// The only kept client is unconnected, but another script file of the
+// snapshot reaches the function the server plan names: the plan meets the
+// client that runs the step, so the kept client is demoted. A plan whose
+// named function no script file reaches keeps the verdict.
+func TestConnectFrontendDemotesWhenAnotherClientReachesThePlan(t *testing.T) {
+	lone := []string{"web/request-panel.tsx"}
+	issue := []FilePlan{{ChangeType: domain.ModifyGatewayCondition, ElementID: "Valid", File: "svc/orders.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Reject the issue in `Store.IssueOrder`."}}}
+	tools := indexedClientTools{clientTools()}
+	got := FocusedEngine{Tools: tools}.ConnectFrontendTargets(clientBundle(lone...), clientDecisions(lone...), issue)
+	if got[0].Verdict != VerdictWeak || !strings.HasPrefix(got[0].Rationale, "Route facts:") {
+		t.Fatalf("request panel = %s (%q), want WEAK: the order panel reaches IssueOrder", got[0].Verdict, got[0].Rationale)
+	}
+	tools.decls = map[string][]string{"svc/orders.go": {"CancelOrder", "CreateRequest", "IssueOrder", "ArchiveOrder"}}
+	archive := []FilePlan{{ChangeType: domain.ModifyGatewayCondition, ElementID: "Valid", File: "svc/orders.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Reject the archive in `Store.ArchiveOrder`."}}}
+	if got := (FocusedEngine{Tools: tools}).ConnectFrontendTargets(clientBundle(lone...), clientDecisions(lone...), archive); got[0].Verdict != VerdictRelevant {
+		t.Fatal("no script file reaches ArchiveOrder: the facts cannot tell which side misses")
+	}
+	prose := []FilePlan{{ChangeType: domain.ModifyGatewayCondition, ElementID: "Valid", File: "svc/orders.go", Layer: "adapter", Action: domain.ActionModify, ProposedChanges: []string{"Reject an invalid request."}}}
+	if got := (FocusedEngine{Tools: tools}).ConnectFrontendTargets(clientBundle(lone...), clientDecisions(lone...), prose); got[0].Verdict != VerdictRelevant {
+		t.Fatal("a plan that names no function gives no other client to compare with")
+	}
+}

@@ -15,6 +15,12 @@ type ClientReachCatalog interface {
 	ClientReach(file string) (map[string]map[string]bool, bool)
 }
 
+// ClientReachIndex is optionally implemented by SourceTools. It lists the
+// script files of the snapshot whose HTTP calls reach a Go function.
+type ClientReachIndex interface {
+	ClientFilesReaching(goFile, name string) []string
+}
+
 const unconnectedClientRationale = "Route facts: the API routes this file calls reach none of the functions the plans edit (%s). "
 
 // ConnectFrontendTargets applies the route facts to the Analyst's frontend
@@ -25,9 +31,11 @@ const unconnectedClientRationale = "Route facts: the API routes this file calls 
 // frontend file whose calls reach none of them is demoted to WEAK: it calls
 // other server code, so the planned behaviour does not pass through it. When
 // no kept frontend file reaches them, the facts cannot tell whether the
-// frontend or the server plans miss the process, and nothing changes; nor
-// does it for a frontend file without route facts or a revision that edits
-// no Go code.
+// frontend or the server plans miss the process, and nothing changes, unless
+// another script file of the snapshot reaches a function the plans name: then
+// the server plans meet the client code that runs the step, and the kept
+// files that reach none are demoted as above. Nothing changes for a frontend
+// file without route facts or a revision that edits no Go code.
 func (e FocusedEngine) ConnectFrontendTargets(b EvidenceBundle, decisions []CandidateDecision, plans []FilePlan) []CandidateDecision {
 	clients, ok := e.Tools.(ClientReachCatalog)
 	decls, ok2 := e.Tools.(GoDeclCatalog)
@@ -49,6 +57,7 @@ func (e FocusedEngine) ConnectFrontendTargets(b EvidenceBundle, decisions []Cand
 	}
 	sort.Strings(files)
 	targets := map[string]map[string]bool{} // edited Go file -> functions that change
+	named := map[string]map[string]bool{}   // edited Go file -> functions its plans name
 	var described []string
 	for _, f := range files {
 		declared := map[string]bool{}
@@ -56,6 +65,9 @@ func (e FocusedEngine) ConnectFrontendTargets(b EvidenceBundle, decisions []Cand
 			declared[name] = true
 		}
 		names := plannedGoFunctions(plansOf[f], declared)
+		if len(names) > 0 {
+			named[f] = names
+		}
 		label := f
 		if len(names) == 0 {
 			names = declared
@@ -102,7 +114,7 @@ func (e FocusedEngine) ConnectFrontendTargets(b EvidenceBundle, decisions []Cand
 	}
 	// When no kept frontend file reaches the planned functions, the facts do
 	// not tell whether the frontend or the server plans miss the process.
-	if !anyConnected {
+	if !anyConnected && !reachedElsewhere(e.Tools, named) {
 		return decisions
 	}
 	out := append([]CandidateDecision(nil), decisions...)
@@ -116,4 +128,21 @@ func (e FocusedEngine) ConnectFrontendTargets(b EvidenceBundle, decisions []Cand
 		d.Rationale = string(rationale[:min(len(rationale), maxRationaleRunes)])
 	}
 	return out
+}
+
+// reachedElsewhere reports whether some script file of the snapshot reaches a
+// function an edit plan names.
+func reachedElsewhere(tools SourceTools, named map[string]map[string]bool) bool {
+	index, ok := tools.(ClientReachIndex)
+	if !ok {
+		return false
+	}
+	for f, names := range named {
+		for name := range names {
+			if len(index.ClientFilesReaching(f, name)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }

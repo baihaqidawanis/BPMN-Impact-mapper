@@ -42,4 +42,10 @@ func TestSnapshotClientReachFollowsRoutes(t *testing.T) {
 			t.Fatalf("%s has no client reach: %v", file, got)
 		}
 	}
+	if got := s.ClientFilesReaching("svc/internal/orders/store.go", "CancelOrder"); len(got) != 1 || got[0] != "web/features/orders/panel.tsx" {
+		t.Fatalf("only the orders panel (not its test) reaches CancelOrder: %v", got)
+	}
+	if got := s.ClientFilesReaching("svc/internal/orders/store.go", "IssueOrder"); len(got) != 0 {
+		t.Fatalf("no script file reaches IssueOrder: %v", got)
+	}
 }
