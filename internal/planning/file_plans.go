@@ -35,9 +35,13 @@ const (
 	// script tests get reach facts from their imports, and a planned Go file
 	// that no offered test reaches gets the existing test that does
 	// (discoverCoverageTests).
-	UltraLightChangeProtocol = "focused-ultra-light-v15-entry-reach"
-	UltraLightFileProtocol   = "focused-ultra-light-v15-file-plans"
-	UltraLightFastProtocol   = "focused-ultra-light-v15-fast"
+	// v16 (v10 evaluation): frontend files are planned after the server code
+	// and kept only when their routes reach the planned functions
+	// (ConnectFrontendTargets); tests are chosen from the production plans
+	// and call facts before they are planned (RetargetTests).
+	UltraLightChangeProtocol = "focused-ultra-light-v16-entry-reach"
+	UltraLightFileProtocol   = "focused-ultra-light-v16-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v16-fast"
 )
 
 // ValidStrategy reports whether s names an Ultra Light strategy.

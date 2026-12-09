@@ -77,7 +77,7 @@ func New(ctx context.Context, repo string, options ingest.Options) (*Snapshot, e
 		Registry    string
 		Artifacts   []domain.Artifact
 		Warnings    []string
-	}{"agent-source-tools-v15-test-call-scope", registry.Identity(), result.Artifacts, append(result.Warnings, inv.Warnings...)})
+	}{"agent-source-tools-v16-call-route-reach", registry.Identity(), result.Artifacts, append(result.Warnings, inv.Warnings...)})
 	files := make(map[string]string, len(inv.Files))
 	for _, file := range inv.Files {
 		files[file.RelativePath] = string(file.Content)
