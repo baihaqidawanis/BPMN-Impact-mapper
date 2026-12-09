@@ -247,3 +247,46 @@ No code, prompt or parameter change after the first `test-v10` run starts. A
 fix found from these runs belongs to v11. A reference correction is allowed
 only before any result of that case is read and is recorded here with its
 reason.
+
+## Result (10 December 2026, after midnight)
+
+All ten cases ran between 9 December 23:20 and 10 December 00:17 through
+`eval_v10.py run` (Claude, with the tunnel Haqi had opened; the lab GPU had no
+model loaded at the start), seed 42, every run valid by provenance
+(`experiments/eval-v10/test-v10/results.md`).
+
+| Case | File P | File R | File F1 |
+|---|---:|---:|---:|
+| `add-task-adj-review-note-holdout` | 1.00 | 1.00 | 1.00 |
+| `add-task-master-create-audit-holdout` | 1.00 | 1.00 | 1.00 |
+| `add-task-ap-invoice-void-confirm-holdout` | 1.00 | 0.50 | 0.67 |
+| `add-gateway-ap-payment-void-period-holdout` | 1.00 | 0.50 | 0.67 |
+| `add-gateway-master-code-format-holdout` | 0.33 | 1.00 | 0.50 |
+| `skip-delivery-reverse-holdout` | 1.00 | 1.00 | 1.00 |
+| `nfc-ap-payment-post-void-route-holdout` | 0.67 | 1.00 | 0.80 |
+| `redo-settings-timezone-holdout` | 0.00 | 0.00 | 0.00 |
+| `switch-ap-match-rounding-holdout` | 0.00 | 0.00 | 0.00 |
+| `unchanged-inv-movements-control` | no false edit (NO_CHANGE) | | |
+
+Mean over the nine cases with a reference: precision 0.667, recall 0.667,
+F1 0.626; pooled 13 true positives, 8 false positives, 6 false negatives. By
+the rule above (F1 above 0.700 and no false edit on the control) v10 is
+reported as a negative result. The five add-task and add-gateway cases reach
+a mean F1 of 0.767 (v9 ordinary cases 0.45), with no false file in four of
+them; the four pattern cases reach 0.45 (v9: 0.825).
+
+Development findings for v11, from the plans and sessions:
+
+- the redo and switch cases put the change in a domain function, a layer no
+  earlier case used. In the redo, retrieval never offered
+  `domain/settings.go` (its test was WEAK) and the plan edited the postgres
+  `settings.go`; in the switch, `domain/finance.go` was RELEVANT but got no
+  plan, and the rounding rule was planned in the store method that calls it;
+- `add-gateway-master-code-format-holdout` found the domain rule and its test
+  but also planned the HTTP handler, the store, the panel and an integration
+  test (four false files);
+- tests left out by the Planner or by retrieval: `finance_test.go` planned
+  NO_ACTION in the payment void gateway; the frontend test of the invoice void
+  confirmation never offered;
+- the NFC plan also edited the purchasing store (one false file) and took
+  15.9 minutes, against 2 to 7 for the other cases.
