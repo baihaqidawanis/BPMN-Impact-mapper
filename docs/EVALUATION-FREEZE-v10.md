@@ -278,10 +278,22 @@ them; the four pattern cases reach 0.45 (v9: 0.825).
 Development findings for v11, from the plans and sessions:
 
 - the redo and switch cases put the change in a domain function, a layer no
-  earlier case used. In the redo, retrieval never offered
-  `domain/settings.go` (its test was WEAK) and the plan edited the postgres
-  `settings.go`; in the switch, `domain/finance.go` was RELEVANT but got no
-  plan, and the rounding rule was planned in the store method that calls it;
+  earlier case used, and both lost it inside the host, not in retrieval
+  (corrected 10 December after reading the checkpoints; the first version of
+  this list said retrieval never offered the redo file). In the redo,
+  retrieval ranked `domain/settings.go` fifth (`OrganizationSettings.Validate`,
+  the timezone check line), but the Ultra Light seed selection
+  (`seedCandidatesWithContext`: three files plus one per missing role) gave
+  the Analyst the postgres `settings.go`, ranked fourth, as the one backend
+  file and kept the domain file in reserve; the reserve batch only adds roles
+  no plan covers, so the domain file was never judged, and its test was then
+  demoted as reaching no planned file. In the switch, `domain/finance.go` was
+  seeded, RELEVANT and planned (MODIFY in the session draft), but the export of
+  the NEEDS_REVIEW session (`PartialPlan`) validates each proposal again with
+  `sessionCallerCatalog`, which has no import-graph reach; the switch domain
+  rule then found no production caller for the plan's empty symbol and
+  withheld the proposal ("no production callers in the call graph"), although
+  the live validation with the snapshot had accepted it;
 - `add-gateway-master-code-format-holdout` found the domain rule and its test
   but also planned the HTTP handler, the store, the panel and an integration
   test (four false files);
