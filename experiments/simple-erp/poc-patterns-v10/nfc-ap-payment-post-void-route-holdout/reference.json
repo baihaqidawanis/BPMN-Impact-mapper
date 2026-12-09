@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "LockVoidRoute",
+      "expected": [
+        {
+          "file": "backend/internal/finance/adapter/postgres/store.go",
+          "symbol": "Store.PostSupplierPayment",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/finance_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "VoidRouteDecision",
+      "expected": [
+        {
+          "file": "backend/internal/finance/adapter/postgres/store.go",
+          "symbol": "Store.VoidSupplierPayment",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/finance_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

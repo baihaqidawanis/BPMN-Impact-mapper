@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "MODIFY_SEQUENCE_FLOW",
+      "element_id": "SkipReversedDelivery",
+      "expected": [
+        {
+          "file": "backend/internal/sales/adapter/postgres/store.go",
+          "symbol": "Store.ReverseDelivery",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/finance_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

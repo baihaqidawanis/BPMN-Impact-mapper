@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "RecordMasterSnapshot",
+      "expected": [
+        {
+          "file": "backend/internal/masterdata/adapter/postgres/store.go",
+          "symbol": "Store.Create",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/readiness_regression_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}

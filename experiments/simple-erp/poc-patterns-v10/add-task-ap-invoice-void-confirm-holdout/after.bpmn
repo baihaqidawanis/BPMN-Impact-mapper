@@ -1,0 +1,206 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_supervisor_l3_ap_invoice_void" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-ap-invoice-void" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_ap_invoice_void" name="Void invoice supplier - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Tidak membuat jurnal akuntansi baru; aplikasi tidak memiliki general ledger. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_ap_invoice_void">
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_invoice_void_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_input</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ConfirmInvoiceVoid</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_invoice_void_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_ap_invoice_void_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_ap_invoice_void_input" name="Isi alasan void invoice">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>InvoiceVoidConfirmed</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_invoice_void_check" name="Invoice POSTED; tanpa alokasi dari payment POSTED; alasan ada">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Tidak membuat jurnal akuntansi baru; aplikasi tidak memiliki general ledger.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_invoice_void_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_invoice_void_effect0" name="Tandai invoice VOID; simpan voided_by dan alasan">
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_invoice_void_effect1" name="Audit void; commit">
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_ap_invoice_void_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_0" sourceRef="role_supervisor_l3_ap_invoice_void_start" targetRef="ConfirmInvoiceVoid" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_1" sourceRef="role_supervisor_l3_ap_invoice_void_input" targetRef="role_supervisor_l3_ap_invoice_void_check" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_2" sourceRef="role_supervisor_l3_ap_invoice_void_check" targetRef="role_supervisor_l3_ap_invoice_void_valid" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_3" sourceRef="role_supervisor_l3_ap_invoice_void_valid" targetRef="role_supervisor_l3_ap_invoice_void_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_4" sourceRef="role_supervisor_l3_ap_invoice_void_effect0" targetRef="role_supervisor_l3_ap_invoice_void_effect1" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_5" sourceRef="role_supervisor_l3_ap_invoice_void_effect1" targetRef="role_supervisor_l3_ap_invoice_void_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_6" sourceRef="role_supervisor_l3_ap_invoice_void_valid" targetRef="role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_supervisor_l3_ap_invoice_void_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_result_to_end" sourceRef="role_supervisor_l3_ap_invoice_void_result_activity" targetRef="role_supervisor_l3_ap_invoice_void_done" />
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_invoice_void_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_invoice_void_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_Flow_6_prepared" sourceRef="role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result" targetRef="role_supervisor_l3_ap_invoice_void_result_merge" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_invoice_void_result_joined" sourceRef="role_supervisor_l3_ap_invoice_void_result_merge" targetRef="role_supervisor_l3_ap_invoice_void_result_activity" />
+    <bpmn:userTask id="ConfirmInvoiceVoid" name="Ketik ulang nomor invoice yang di-void">
+      <bpmn:documentation>Sebelum void invoice supplier, Supervisor mengetik ulang nomor dokumen invoice (misalnya SINV-001) di workspace finance sebagai konfirmasi. Tombol Void invoice supplier hanya aktif pada baris yang nomor dokumennya sama persis dengan nomor yang diketik dan bila alasan void terisi; selain itu request void tidak dikirim. Isi request void, alasan, dan guard backend tidak berubah. Void payment dan void invoice customer tidak berubah.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_invoice_void_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>InvoiceVoidConfirmed</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="InvoiceVoidConfirmed" sourceRef="ConfirmInvoiceVoid" targetRef="role_supervisor_l3_ap_invoice_void_input" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_ap_invoice_void">
+    <bpmn:participant id="Pool_role_supervisor_l3_ap_invoice_void" name="Simple ERP" processRef="Process_role_supervisor_l3_ap_invoice_void" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_supervisor_l3_ap_invoice_void">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_ap_invoice_void_di" bpmnElement="Pool_role_supervisor_l3_ap_invoice_void" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2030" height="520" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_invoice_void_0_di" bpmnElement="Lane_role_supervisor_l3_ap_invoice_void_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2000" height="155" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_invoice_void_1_di" bpmnElement="Lane_role_supervisor_l3_ap_invoice_void_1" isHorizontal="true">
+        <dc:Bounds x="50" y="195" width="2000" height="365" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_start_di" bpmnElement="role_supervisor_l3_ap_invoice_void_start">
+        <dc:Bounds x="90" y="99.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="148.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_input_di" bpmnElement="role_supervisor_l3_ap_invoice_void_input">
+        <dc:Bounds x="410" y="77.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_check_di" bpmnElement="role_supervisor_l3_ap_invoice_void_check">
+        <dc:Bounds x="660" y="330.5" width="185" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_valid_di" bpmnElement="role_supervisor_l3_ap_invoice_void_valid" isMarkerVisible="true">
+        <dc:Bounds x="900" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="884" y="405" width="86" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_effect0_di" bpmnElement="role_supervisor_l3_ap_invoice_void_effect0">
+        <dc:Bounds x="1030" y="330.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_effect1_di" bpmnElement="role_supervisor_l3_ap_invoice_void_effect1">
+        <dc:Bounds x="1270" y="330.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_done_di" bpmnElement="role_supervisor_l3_ap_invoice_void_done">
+        <dc:Bounds x="1960" y="352.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1916.0" y="401.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_result_activity_di" bpmnElement="role_supervisor_l3_ap_invoice_void_result_activity">
+        <dc:Bounds x="1680" y="330.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_result_merge_di" bpmnElement="role_supervisor_l3_ap_invoice_void_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1560" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1522.5" y="407.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_6_prepare_result">
+        <dc:Bounds x="1030" y="210.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ConfirmInvoiceVoid_di" bpmnElement="ConfirmInvoiceVoid">
+        <dc:Bounds x="190" y="77.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_0_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_0">
+        <di:waypoint x="132.0" y="120.0" />
+        <di:waypoint x="190" y="120.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_1_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_1">
+        <di:waypoint x="610" y="120.0" />
+        <di:waypoint x="635" y="120" />
+        <di:waypoint x="635" y="373" />
+        <di:waypoint x="660" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_2_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_2">
+        <di:waypoint x="845" y="373.0" />
+        <di:waypoint x="900" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_3_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_3">
+        <di:waypoint x="955.0" y="373.0" />
+        <di:waypoint x="1030" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="960" y="331" width="60" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_4_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_4">
+        <di:waypoint x="1220" y="373.0" />
+        <di:waypoint x="1270" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_5_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_5">
+        <di:waypoint x="1475" y="373.0" />
+        <di:waypoint x="1560" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1478" y="331" width="78" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_6_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_6">
+        <di:waypoint x="927.5" y="345.5" />
+        <di:waypoint x="927.5" y="253" />
+        <di:waypoint x="1030" y="253.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="937" y="262" width="90" height="44" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_result_to_end_di" bpmnElement="role_supervisor_l3_ap_invoice_void_result_to_end">
+        <di:waypoint x="1880" y="373.0" />
+        <di:waypoint x="1960" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_Flow_6_prepared_di" bpmnElement="role_supervisor_l3_ap_invoice_void_Flow_6_prepared">
+        <di:waypoint x="1220" y="253.0" />
+        <di:waypoint x="1587.5" y="253" />
+        <di:waypoint x="1587.5" y="345.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_invoice_void_result_joined_di" bpmnElement="role_supervisor_l3_ap_invoice_void_result_joined">
+        <di:waypoint x="1615.0" y="373.0" />
+        <di:waypoint x="1680" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="InvoiceVoidConfirmed_di" bpmnElement="InvoiceVoidConfirmed">
+        <di:waypoint x="370" y="120.0" />
+        <di:waypoint x="410" y="120.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

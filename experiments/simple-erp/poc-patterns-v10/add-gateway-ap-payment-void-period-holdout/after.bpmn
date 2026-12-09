@@ -1,0 +1,255 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_supervisor_l3_ap_payment_void" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-ap-payment-void" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_ap_payment_void" name="Void pembayaran supplier - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Alokasi historis dipertahankan; efek payment VOID dikecualikan dari hitungan pembayaran aktif. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_ap_payment_void">
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_payment_void_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_payment_void_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_effect2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_payment_void_Flow_7_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>VoidPeriodDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RejectClosedPeriodVoid</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_ap_payment_void_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_ap_payment_void_input" name="Isi alasan void payment">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_payment_void_check" name="Lock payment POSTED dan invoice terkait; alasan ada">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Alokasi historis dipertahankan; efek payment VOID dikecualikan dari hitungan pembayaran aktif.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_payment_void_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_payment_void_effect0" name="Kembalikan outstanding; hitung ulang status invoice">
+      <bpmn:incoming>VoidInPeriod</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_payment_void_effect1" name="Jika tidak lunas lagi: PO CLOSED ke RECEIVED; PR COMPLETED ke CONVERTED_TO_PO">
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_payment_void_effect2" name="Payment VOID; audit reversal alokasi; commit">
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_6</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_ap_payment_void_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_0" sourceRef="role_supervisor_l3_ap_payment_void_start" targetRef="role_supervisor_l3_ap_payment_void_input" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_1" sourceRef="role_supervisor_l3_ap_payment_void_input" targetRef="role_supervisor_l3_ap_payment_void_check" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_2" sourceRef="role_supervisor_l3_ap_payment_void_check" targetRef="role_supervisor_l3_ap_payment_void_valid" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_3" sourceRef="role_supervisor_l3_ap_payment_void_valid" targetRef="VoidPeriodDecision" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_4" sourceRef="role_supervisor_l3_ap_payment_void_effect0" targetRef="role_supervisor_l3_ap_payment_void_effect1" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_5" sourceRef="role_supervisor_l3_ap_payment_void_effect1" targetRef="role_supervisor_l3_ap_payment_void_effect2" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_6" sourceRef="role_supervisor_l3_ap_payment_void_effect2" targetRef="role_supervisor_l3_ap_payment_void_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_7" sourceRef="role_supervisor_l3_ap_payment_void_valid" targetRef="role_supervisor_l3_ap_payment_void_Flow_7_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_supervisor_l3_ap_payment_void_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_result_to_end" sourceRef="role_supervisor_l3_ap_payment_void_result_activity" targetRef="role_supervisor_l3_ap_payment_void_done" />
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_payment_void_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_6</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_7_prepared</bpmn:incoming>
+      <bpmn:incoming>ClosedPeriodVoidRejected</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_ap_payment_void_Flow_7_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_7</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_payment_void_Flow_7_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_Flow_7_prepared" sourceRef="role_supervisor_l3_ap_payment_void_Flow_7_prepare_result" targetRef="role_supervisor_l3_ap_payment_void_result_merge" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_payment_void_result_joined" sourceRef="role_supervisor_l3_ap_payment_void_result_merge" targetRef="role_supervisor_l3_ap_payment_void_result_activity" />
+    <bpmn:exclusiveGateway id="VoidPeriodDecision" name="Tanggal payment di bulan berjalan?" gatewayDirection="Diverging">
+      <bpmn:documentation>Bulan dan tahun payment_date payment dibandingkan dengan tanggal server saat request void.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_payment_void_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>VoidInPeriod</bpmn:outgoing>
+      <bpmn:outgoing>VoidOutOfPeriod</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="VoidInPeriod" sourceRef="VoidPeriodDecision" targetRef="role_supervisor_l3_ap_payment_void_effect0" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">payment_date berada pada bulan dan tahun yang sama dengan tanggal server</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:serviceTask id="RejectClosedPeriodVoid" name="Tolak void payment periode lalu">
+      <bpmn:documentation>Jika payment_date berada pada bulan sebelum bulan berjalan, tolak void tanpa mengubah outstanding atau status invoice, status PO atau PR, status atau versi payment, maupun audit. Respons berupa konflik seperti penolakan void lain.</bpmn:documentation>
+      <bpmn:incoming>VoidOutOfPeriod</bpmn:incoming>
+      <bpmn:outgoing>ClosedPeriodVoidRejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="VoidOutOfPeriod" sourceRef="VoidPeriodDecision" targetRef="RejectClosedPeriodVoid" name="Tidak">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">payment_date berada pada bulan sebelum bulan berjalan</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ClosedPeriodVoidRejected" sourceRef="RejectClosedPeriodVoid" targetRef="role_supervisor_l3_ap_payment_void_result_merge" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_ap_payment_void">
+    <bpmn:participant id="Pool_role_supervisor_l3_ap_payment_void" name="Simple ERP" processRef="Process_role_supervisor_l3_ap_payment_void" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_supervisor_l3_ap_payment_void">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_ap_payment_void_di" bpmnElement="Pool_role_supervisor_l3_ap_payment_void" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2130" height="520" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_payment_void_0_di" bpmnElement="Lane_role_supervisor_l3_ap_payment_void_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2100" height="155" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_payment_void_1_di" bpmnElement="Lane_role_supervisor_l3_ap_payment_void_1" isHorizontal="true">
+        <dc:Bounds x="50" y="195" width="2100" height="365" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_start_di" bpmnElement="role_supervisor_l3_ap_payment_void_start">
+        <dc:Bounds x="90" y="99.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="148.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_input_di" bpmnElement="role_supervisor_l3_ap_payment_void_input">
+        <dc:Bounds x="205" y="77.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_check_di" bpmnElement="role_supervisor_l3_ap_payment_void_check">
+        <dc:Bounds x="440" y="330.5" width="185" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_valid_di" bpmnElement="role_supervisor_l3_ap_payment_void_valid" isMarkerVisible="true">
+        <dc:Bounds x="700" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="636" y="405" width="86" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_effect0_di" bpmnElement="role_supervisor_l3_ap_payment_void_effect0">
+        <dc:Bounds x="940" y="330.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_effect1_di" bpmnElement="role_supervisor_l3_ap_payment_void_effect1">
+        <dc:Bounds x="1190" y="330.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_effect2_di" bpmnElement="role_supervisor_l3_ap_payment_void_effect2">
+        <dc:Bounds x="1430" y="330.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_done_di" bpmnElement="role_supervisor_l3_ap_payment_void_done">
+        <dc:Bounds x="2060" y="352.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2016.0" y="401.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_result_activity_di" bpmnElement="role_supervisor_l3_ap_payment_void_result_activity">
+        <dc:Bounds x="1790" y="330.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_result_merge_di" bpmnElement="role_supervisor_l3_ap_payment_void_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1670" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1632.5" y="407.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_payment_void_Flow_7_prepare_result_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_7_prepare_result">
+        <dc:Bounds x="940" y="210.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="VoidPeriodDecision_di" bpmnElement="VoidPeriodDecision" isMarkerVisible="true">
+        <dc:Bounds x="820" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="770" y="300" width="160" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RejectClosedPeriodVoid_di" bpmnElement="RejectClosedPeriodVoid">
+        <dc:Bounds x="940" y="437.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_0_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_0">
+        <di:waypoint x="132.0" y="120.0" />
+        <di:waypoint x="205" y="120.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_1_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_1">
+        <di:waypoint x="395" y="120.0" />
+        <di:waypoint x="415" y="120" />
+        <di:waypoint x="415" y="373" />
+        <di:waypoint x="440" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_2_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_2">
+        <di:waypoint x="625" y="373.0" />
+        <di:waypoint x="700" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_3_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_3">
+        <di:waypoint x="755.0" y="373.0" />
+        <di:waypoint x="820" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="760" y="331" width="50" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_4_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_4">
+        <di:waypoint x="1140" y="373.0" />
+        <di:waypoint x="1190" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_5_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_5">
+        <di:waypoint x="1380" y="373.0" />
+        <di:waypoint x="1430" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_6_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_6">
+        <di:waypoint x="1610" y="373.0" />
+        <di:waypoint x="1670" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1612" y="300" width="56" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_7_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_7">
+        <di:waypoint x="727.5" y="345.5" />
+        <di:waypoint x="727.5" y="253" />
+        <di:waypoint x="940" y="253.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="737" y="262" width="100" height="44" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_result_to_end_di" bpmnElement="role_supervisor_l3_ap_payment_void_result_to_end">
+        <di:waypoint x="1990" y="373.0" />
+        <di:waypoint x="2060" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_Flow_7_prepared_di" bpmnElement="role_supervisor_l3_ap_payment_void_Flow_7_prepared">
+        <di:waypoint x="1140" y="253.0" />
+        <di:waypoint x="1697.5" y="253" />
+        <di:waypoint x="1697.5" y="345.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_payment_void_result_joined_di" bpmnElement="role_supervisor_l3_ap_payment_void_result_joined">
+        <di:waypoint x="1725.0" y="373.0" />
+        <di:waypoint x="1790" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="VoidInPeriod_di" bpmnElement="VoidInPeriod">
+        <di:waypoint x="875.0" y="373.0" />
+        <di:waypoint x="940" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="880" y="331" width="55" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="VoidOutOfPeriod_di" bpmnElement="VoidOutOfPeriod">
+        <di:waypoint x="847.5" y="400.5" />
+        <di:waypoint x="847.5" y="480" />
+        <di:waypoint x="940" y="480.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="855" y="440" width="80" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ClosedPeriodVoidRejected_di" bpmnElement="ClosedPeriodVoidRejected">
+        <di:waypoint x="1140" y="480.0" />
+        <di:waypoint x="1697.5" y="480" />
+        <di:waypoint x="1697.5" y="400.5" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tns="https://simple-erp.local/bpm-haqi/role-supervisor-l3-ap-match" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" id="Definitions_role_supervisor_l3_ap_match" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-ap-match" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_ap_match" name="Match invoice supplier - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Kode membandingkan line PO dengan invoice. Bukan query three-way match GR terpisah pada saat match; PO RECEIVED sudah disyaratkan saat create. Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_ap_match">
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_match_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_ap_match_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_positive</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_negative</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_ap_match_Flow_4_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_ap_match_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_ap_match_input" name="Pilih Match">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_match_check" name="Lock invoice MATCH_PENDING; Supervisor bukan creator; Super Admin boleh self-match; baca line PO dan invoice">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Kode membandingkan line PO dengan invoice. Bukan query three-way match GR terpisah pada saat match; PO RECEIVED sudah disyaratkan saat create.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_match_valid" name="Hasil ExactMatch?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_4</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_5</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_match_positive" name="Set invoice POSTED">
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_7</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_match_negative" name="Set invoice MATCH_EXCEPTION">
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_ap_match_effect1" name="Simpan mismatch_reason dan versi; audit PUR-INV-002; commit">
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_7</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_8</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_ap_match_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_ap_match_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_0" sourceRef="role_supervisor_l3_ap_match_start" targetRef="role_supervisor_l3_ap_match_input"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_1" sourceRef="role_supervisor_l3_ap_match_input" targetRef="role_supervisor_l3_ap_match_check"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_2" sourceRef="role_supervisor_l3_ap_match_check" targetRef="role_supervisor_l3_ap_match_valid"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_3" sourceRef="role_supervisor_l3_ap_match_effect1" targetRef="role_supervisor_l3_ap_match_result_merge" name="Aksi selesai; hasil diterima"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_4" sourceRef="role_supervisor_l3_ap_match_valid" targetRef="role_supervisor_l3_ap_match_Flow_4_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_5" sourceRef="role_supervisor_l3_ap_match_valid" targetRef="role_supervisor_l3_ap_match_positive" name="Cocok">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Cocok</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_6" sourceRef="role_supervisor_l3_ap_match_valid" targetRef="role_supervisor_l3_ap_match_negative" name="Mismatch">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Mismatch</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_7" sourceRef="role_supervisor_l3_ap_match_positive" targetRef="role_supervisor_l3_ap_match_effect1"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_8" sourceRef="role_supervisor_l3_ap_match_negative" targetRef="role_supervisor_l3_ap_match_effect1"/>
+    <bpmn:sendTask id="role_supervisor_l3_ap_match_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_match_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_result_to_end" sourceRef="role_supervisor_l3_ap_match_result_activity" targetRef="role_supervisor_l3_ap_match_done"/>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_ap_match_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_3</bpmn:incoming>
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_4_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_ap_match_Flow_4_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_ap_match_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_ap_match_Flow_4_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_Flow_4_prepared" sourceRef="role_supervisor_l3_ap_match_Flow_4_prepare_result" targetRef="role_supervisor_l3_ap_match_result_merge"/>
+    <bpmn:sequenceFlow id="role_supervisor_l3_ap_match_result_joined" sourceRef="role_supervisor_l3_ap_match_result_merge" targetRef="role_supervisor_l3_ap_match_result_activity"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_ap_match">
+    <bpmn:participant id="Pool_role_supervisor_l3_ap_match" name="Simple ERP" processRef="Process_role_supervisor_l3_ap_match"/>
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram_role_supervisor_l3_ap_match">
+    <bpmndi:BPMNPlane id="Plane_role_supervisor_l3_ap_match" bpmnElement="Collab_role_supervisor_l3_ap_match">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_ap_match_di" bpmnElement="Pool_role_supervisor_l3_ap_match" isHorizontal="true">
+        <dc:Bounds x="20.0" y="100.0" width="3151.0" height="700.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_match_0_di" bpmnElement="Lane_role_supervisor_l3_ap_match_0" isHorizontal="true">
+        <dc:Bounds x="50.0" y="100.0" width="3121.0" height="350.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_ap_match_1_di" bpmnElement="Lane_role_supervisor_l3_ap_match_1" isHorizontal="true">
+        <dc:Bounds x="50.0" y="450.0" width="3121.0" height="350.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_start_di" bpmnElement="role_supervisor_l3_ap_match_start">
+        <dc:Bounds x="200" y="171.0" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="145" y="214.0" width="148" height="45"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_input_di" bpmnElement="role_supervisor_l3_ap_match_input">
+        <dc:Bounds x="425" y="145.0" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_check_di" bpmnElement="role_supervisor_l3_ap_match_check">
+        <dc:Bounds x="650" y="536.0" width="178" height="128"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_valid_di" bpmnElement="role_supervisor_l3_ap_match_valid">
+        <dc:Bounds x="875" y="573.0" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="820" y="632.0" width="164" height="45"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_positive_di" bpmnElement="role_supervisor_l3_ap_match_positive">
+        <dc:Bounds x="1125" y="465.0" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_negative_di" bpmnElement="role_supervisor_l3_ap_match_negative">
+        <dc:Bounds x="1125" y="645.0" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_effect1_di" bpmnElement="role_supervisor_l3_ap_match_effect1">
+        <dc:Bounds x="1375" y="555.0" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_0_di" bpmnElement="role_supervisor_l3_ap_match_Flow_0">
+        <di:waypoint x="238.0" y="190.0"/>
+        <di:waypoint x="425.0" y="190.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_1_di" bpmnElement="role_supervisor_l3_ap_match_Flow_1">
+        <di:waypoint x="603" y="190.0"/>
+        <di:waypoint x="626.5" y="190.0"/>
+        <di:waypoint x="626.5" y="600.0"/>
+        <di:waypoint x="650" y="600.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_2_di" bpmnElement="role_supervisor_l3_ap_match_Flow_2">
+        <di:waypoint x="828.0" y="600.0"/>
+        <di:waypoint x="875.0" y="600.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_3_di" bpmnElement="role_supervisor_l3_ap_match_Flow_3">
+        <di:waypoint x="1553.0" y="600.0"/>
+        <di:waypoint x="2008.0" y="600.0"/>
+        <di:waypoint x="2008.0" y="625.0"/>
+        <di:waypoint x="2205.0" y="625.0"/>
+        <di:waypoint x="2205.0" y="457.0"/>
+        <di:waypoint x="2651.0" y="457.0"/>
+        <di:waypoint x="2651.0" y="625.0"/>
+        <di:waypoint x="2663.0" y="625.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1465.0" y="612.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_4_di" bpmnElement="role_supervisor_l3_ap_match_Flow_4">
+        <di:waypoint x="929.0" y="600.0"/>
+        <di:waypoint x="947.0" y="600.0"/>
+        <di:waypoint x="947.0" y="775.0"/>
+        <di:waypoint x="1857.0" y="775.0"/>
+        <di:waypoint x="1857.0" y="600.0"/>
+        <di:waypoint x="1996.0" y="600.0"/>
+        <di:waypoint x="1996.0" y="625.0"/>
+        <di:waypoint x="2308.0" y="625.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1715.0" y="612.0" width="195" height="60"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_5_di" bpmnElement="role_supervisor_l3_ap_match_Flow_5">
+        <di:waypoint x="929" y="600.0"/>
+        <di:waypoint x="1027.0" y="600.0"/>
+        <di:waypoint x="1027.0" y="510.0"/>
+        <di:waypoint x="1125" y="510.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="955" y="455.0" width="150" height="45"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_6_di" bpmnElement="role_supervisor_l3_ap_match_Flow_6">
+        <di:waypoint x="929" y="600.0"/>
+        <di:waypoint x="1027.0" y="600.0"/>
+        <di:waypoint x="1027.0" y="690.0"/>
+        <di:waypoint x="1125" y="690.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="955" y="635.0" width="150" height="45"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_7_di" bpmnElement="role_supervisor_l3_ap_match_Flow_7">
+        <di:waypoint x="1303" y="510.0"/>
+        <di:waypoint x="1339.0" y="510.0"/>
+        <di:waypoint x="1339.0" y="600.0"/>
+        <di:waypoint x="1375" y="600.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_8_di" bpmnElement="role_supervisor_l3_ap_match_Flow_8">
+        <di:waypoint x="1303" y="690.0"/>
+        <di:waypoint x="1339.0" y="690.0"/>
+        <di:waypoint x="1339.0" y="600.0"/>
+        <di:waypoint x="1375" y="600.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_result_activity_di" bpmnElement="role_supervisor_l3_ap_match_result_activity" bioc:stroke="#ff9800" bioc:fill="#fff3e0">
+        <dc:Bounds x="2778.0" y="580.0" width="200.0" height="90.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_done_di" bpmnElement="role_supervisor_l3_ap_match_done" bioc:stroke="#e53935" bioc:fill="#ffcdd2">
+        <dc:Bounds x="3068.0" y="606.0" width="38.0" height="38.0"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3023.0" y="654.0" width="150.0" height="45.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_result_to_end_di" bpmnElement="role_supervisor_l3_ap_match_result_to_end">
+        <di:waypoint x="2978.0" y="625.0"/>
+        <di:waypoint x="3068.0" y="625.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_result_merge_di" bpmnElement="role_supervisor_l3_ap_match_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2663.0" y="600.0" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_ap_match_Flow_4_prepare_result_di" bpmnElement="role_supervisor_l3_ap_match_Flow_4_prepare_result">
+        <dc:Bounds x="2308.0" y="602.0" width="156" height="46"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_Flow_4_prepared_di" bpmnElement="role_supervisor_l3_ap_match_Flow_4_prepared">
+        <di:waypoint x="2464.0" y="625.0"/>
+        <di:waypoint x="2663.0" y="625.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_ap_match_result_joined_di" bpmnElement="role_supervisor_l3_ap_match_result_joined">
+        <di:waypoint x="2713.0" y="625.0"/>
+        <di:waypoint x="2778.0" y="625.0"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

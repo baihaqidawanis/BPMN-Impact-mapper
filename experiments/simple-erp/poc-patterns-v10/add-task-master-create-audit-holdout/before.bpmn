@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tns="https://simple-erp.local/bpm-haqi/role-super-admin-l3-master-create" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" id="Definitions_role_super_admin_l3_master_create" targetNamespace="https://simple-erp.local/bpm-haqi/role-super-admin-l3-master-create" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_super_admin_l3_master_create" name="Buat master data - Super Admin" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Untuk product, INSERT SELECT unit code='PCS' aktif dan RowsAffected wajib 1. Tidak ada endpoint edit nama atau hapus. Pelaksana request: Super Admin; guard backend tetap berlaku.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_super_admin_l3_master_create">
+      <bpmn:lane id="Lane_role_super_admin_l3_master_create_0" name="Super Admin">
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_super_admin_l3_master_create_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_super_admin_l3_master_create_Flow_6_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_super_admin_l3_master_create_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_super_admin_l3_master_create_input" name="Pilih jenis; isi kode dan nama">
+      <bpmn:documentation>Aktor alternatif pada lane, bukan dua persetujuan.</bpmn:documentation>
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_super_admin_l3_master_create_check" name="Kind di whitelist; input valid; product perlu unit PCS aktif; constraint database">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Untuk product, INSERT SELECT unit code='PCS' aktif dan RowsAffected wajib 1. Tidak ada endpoint edit nama atau hapus.</bpmn:documentation>
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_super_admin_l3_master_create_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_super_admin_l3_master_create_effect0" name="Insert unit, product, supplier, customer atau warehouse">
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_super_admin_l3_master_create_effect1" name="Audit CREATE_MASTER_DATA; commit">
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_super_admin_l3_master_create_done" name="Respons dikirim">
+      <bpmn:incoming>role_super_admin_l3_master_create_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_0" sourceRef="role_super_admin_l3_master_create_start" targetRef="role_super_admin_l3_master_create_input"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_1" sourceRef="role_super_admin_l3_master_create_input" targetRef="role_super_admin_l3_master_create_check"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_2" sourceRef="role_super_admin_l3_master_create_check" targetRef="role_super_admin_l3_master_create_valid"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_3" sourceRef="role_super_admin_l3_master_create_valid" targetRef="role_super_admin_l3_master_create_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_4" sourceRef="role_super_admin_l3_master_create_effect0" targetRef="role_super_admin_l3_master_create_effect1"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_5" sourceRef="role_super_admin_l3_master_create_effect1" targetRef="role_super_admin_l3_master_create_result_merge" name="Aksi selesai; hasil diterima"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_6" sourceRef="role_super_admin_l3_master_create_valid" targetRef="role_super_admin_l3_master_create_Flow_6_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_super_admin_l3_master_create_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_super_admin_l3_master_create_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_result_to_end" sourceRef="role_super_admin_l3_master_create_result_activity" targetRef="role_super_admin_l3_master_create_done"/>
+    <bpmn:exclusiveGateway id="role_super_admin_l3_master_create_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_super_admin_l3_master_create_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_super_admin_l3_master_create_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_super_admin_l3_master_create_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_Flow_6_prepared" sourceRef="role_super_admin_l3_master_create_Flow_6_prepare_result" targetRef="role_super_admin_l3_master_create_result_merge"/>
+    <bpmn:sequenceFlow id="role_super_admin_l3_master_create_result_joined" sourceRef="role_super_admin_l3_master_create_result_merge" targetRef="role_super_admin_l3_master_create_result_activity"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_super_admin_l3_master_create">
+    <bpmn:participant id="Pool_role_super_admin_l3_master_create" name="Simple ERP" processRef="Process_role_super_admin_l3_master_create"/>
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram_role_super_admin_l3_master_create">
+    <bpmndi:BPMNPlane id="Plane_role_super_admin_l3_master_create" bpmnElement="Collab_role_super_admin_l3_master_create">
+      <bpmndi:BPMNShape id="Pool_role_super_admin_l3_master_create_di" bpmnElement="Pool_role_super_admin_l3_master_create" isHorizontal="true">
+        <dc:Bounds x="20" y="30" width="1905" height="445"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_super_admin_l3_master_create_0_di" bpmnElement="Lane_role_super_admin_l3_master_create_0" isHorizontal="true">
+        <dc:Bounds x="50" y="30" width="1875" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_super_admin_l3_master_create_1_di" bpmnElement="Lane_role_super_admin_l3_master_create_1" isHorizontal="true">
+        <dc:Bounds x="50" y="160" width="1875" height="315"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_start_di" bpmnElement="role_super_admin_l3_master_create_start">
+        <dc:Bounds x="105" y="84" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="44.0" y="129" width="160" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_input_di" bpmnElement="role_super_admin_l3_master_create_input">
+        <dc:Bounds x="195" y="62" width="178" height="82"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_check_di" bpmnElement="role_super_admin_l3_master_create_check">
+        <dc:Bounds x="435" y="255" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_valid_di" bpmnElement="role_super_admin_l3_master_create_valid">
+        <dc:Bounds x="690" y="273" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="605" y="240" width="100" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_effect0_di" bpmnElement="role_super_admin_l3_master_create_effect0">
+        <dc:Bounds x="820" y="168" width="205" height="74"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_effect1_di" bpmnElement="role_super_admin_l3_master_create_effect1">
+        <dc:Bounds x="1090" y="168" width="205" height="74"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_0_di" bpmnElement="role_super_admin_l3_master_create_Flow_0">
+        <di:waypoint x="143" y="103"/>
+        <di:waypoint x="195" y="103"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_1_di" bpmnElement="role_super_admin_l3_master_create_Flow_1">
+        <di:waypoint x="373" y="103"/>
+        <di:waypoint x="403" y="103"/>
+        <di:waypoint x="403" y="300"/>
+        <di:waypoint x="435" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_2_di" bpmnElement="role_super_admin_l3_master_create_Flow_2">
+        <di:waypoint x="613" y="300"/>
+        <di:waypoint x="690" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_3_di" bpmnElement="role_super_admin_l3_master_create_Flow_3">
+        <di:waypoint x="717" y="273"/>
+        <di:waypoint x="717" y="205"/>
+        <di:waypoint x="820" y="205"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="703.5" y="174" width="130" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_4_di" bpmnElement="role_super_admin_l3_master_create_Flow_4">
+        <di:waypoint x="1025" y="205"/>
+        <di:waypoint x="1090" y="205"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_5_di" bpmnElement="role_super_admin_l3_master_create_Flow_5">
+        <di:waypoint x="1295" y="205"/>
+        <di:waypoint x="1415" y="205"/>
+        <di:waypoint x="1415" y="273"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1290.0" y="174" width="130" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_6_di" bpmnElement="role_super_admin_l3_master_create_Flow_6">
+        <di:waypoint x="717" y="327"/>
+        <di:waypoint x="717" y="395"/>
+        <di:waypoint x="1090" y="395"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="838.5" y="364" width="130" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_result_activity_di" bpmnElement="role_super_admin_l3_master_create_result_activity" bioc:stroke="#ff9800" bioc:fill="#fff3e0">
+        <dc:Bounds x="1518" y="255" width="200" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_done_di" bpmnElement="role_super_admin_l3_master_create_done" bioc:stroke="#e53935" bioc:fill="#ffcdd2">
+        <dc:Bounds x="1813" y="281" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1752.0" y="326" width="160" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_result_to_end_di" bpmnElement="role_super_admin_l3_master_create_result_to_end">
+        <di:waypoint x="1718" y="300"/>
+        <di:waypoint x="1813" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_result_merge_di" bpmnElement="role_super_admin_l3_master_create_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1388" y="273" width="54" height="54"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_super_admin_l3_master_create_Flow_6_prepare_result_di" bpmnElement="role_super_admin_l3_master_create_Flow_6_prepare_result">
+        <dc:Bounds x="1090" y="358" width="205" height="74"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_Flow_6_prepared_di" bpmnElement="role_super_admin_l3_master_create_Flow_6_prepared">
+        <di:waypoint x="1295" y="395"/>
+        <di:waypoint x="1415" y="395"/>
+        <di:waypoint x="1415" y="327"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_super_admin_l3_master_create_result_joined_di" bpmnElement="role_super_admin_l3_master_create_result_joined">
+        <di:waypoint x="1442" y="300"/>
+        <di:waypoint x="1518" y="300"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
