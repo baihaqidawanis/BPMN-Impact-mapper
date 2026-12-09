@@ -39,9 +39,13 @@ const (
 	// and kept only when their routes reach the planned functions
 	// (ConnectFrontendTargets); tests are chosen from the production plans
 	// and call facts before they are planned (RetargetTests).
-	UltraLightChangeProtocol = "focused-ultra-light-v16-entry-reach"
-	UltraLightFileProtocol   = "focused-ultra-light-v16-file-plans"
-	UltraLightFastProtocol   = "focused-ultra-light-v16-fast"
+	// v17 (v11 evaluation): the run keeps the reach facts of its planner
+	// children for the export, a runtime edit of a domain method no production
+	// code names is rejected, and a seeded domain test brings the production
+	// file of its package.
+	UltraLightChangeProtocol = "focused-ultra-light-v17-entry-reach"
+	UltraLightFileProtocol   = "focused-ultra-light-v17-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v17-fast"
 )
 
 // ValidStrategy reports whether s names an Ultra Light strategy.
