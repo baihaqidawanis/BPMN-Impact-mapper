@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -106,7 +107,9 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 		uncertain = append(uncertain, CandidateDecision{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Verdict: VerdictWeak})
 	}
 	var read []ToolObservation
-	for _, q := range weakSourceRequests(input, uncertain, limit) {
+	requests := weakSourceRequests(input, uncertain, limit)
+	requests = append(requests, pairedDomainReads(change, requests)...)
+	for _, q := range requests {
 		if ctx.Err() != nil {
 			break
 		}
@@ -140,6 +143,46 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 	input.Changes[0].Candidates = seeds
 	input.ContextID, _ = ComputeContextID(input)
 	return input, read
+}
+
+// pairedDomainReads inspects, beyond the per-role reads, each seeded
+// production file of a domain package whose unit test is also seeded (the
+// pair pairDomainTests seeds). The other backend seed of the change takes the
+// backend read, so without this the domain rule reaches the Analyst and the
+// Planner as retrieval excerpts only, and a plan cannot edit a file whose
+// source no tool has read.
+func pairedDomainReads(change ChangeInput, requests []ToolRequest) []ToolRequest {
+	read := map[string]bool{}
+	for _, q := range requests {
+		if q.Name == "inspect_source" || q.Name == "read_source" || q.Name == "read_function" {
+			read[q.File] = true
+		}
+	}
+	testDirs := map[string]bool{}
+	for _, c := range change.Candidates {
+		if lightFileRole(c.File, c.Module, c.Layer) == "test" && isDomainSourcePath(c.File, c.Layer) {
+			testDirs[path.Dir(filepathSlash(c.File))] = true
+		}
+	}
+	var out []ToolRequest
+	for _, c := range change.Candidates {
+		if read[c.File] || lightFileRole(c.File, c.Module, c.Layer) != "backend" || !isDomainSourcePath(c.File, c.Layer) ||
+			!testDirs[path.Dir(filepathSlash(c.File))] {
+			continue
+		}
+		query := ""
+		for _, word := range strings.Fields(strings.Join([]string{c.Symbol, change.ElementName, change.ElementID}, " ")) {
+			if len(query)+len(word)+1 <= 200 {
+				query = strings.TrimSpace(query + " " + word)
+			}
+		}
+		if query == "" {
+			continue
+		}
+		out = append(out, ToolRequest{Name: "inspect_source", File: c.File, Query: query})
+		read[c.File] = true
+	}
+	return out
 }
 
 // matchingSeed mirrors how a source tool result is attached during analysis:

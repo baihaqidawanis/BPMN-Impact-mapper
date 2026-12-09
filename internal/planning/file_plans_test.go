@@ -436,3 +436,33 @@ func TestFileGroupedPlanKeepsChildReachFactsForExport(t *testing.T) {
 		t.Fatalf("export withheld the domain plan the run accepted: %v", partial.ReviewIssues)
 	}
 }
+
+// A domain rule seeded with its unit test is inspected beyond the per-role
+// reads; a domain file without a seeded package test, and one already read,
+// get no extra read.
+func TestPairedDomainRuleIsReadBeyondTheRoleReads(t *testing.T) {
+	backend := func(file, symbol, layer string) Candidate {
+		return Candidate{File: file, Symbol: symbol, Module: "backend", Layer: layer}
+	}
+	change := ChangeInput{ChangeType: domain.ModifySequenceFlow, ElementID: "RetryUnknownTimezone", ElementName: "Timezone tidak dikenal",
+		Candidates: []Candidate{
+			{File: "frontend/features/settings/settings-form.tsx", Module: "frontend", Layer: "frontend"},
+			backend("backend/internal/masterdata/domain/settings_test.go", "TestOrganizationSettingsDefaultsAndValidation", "domain"),
+			backend("backend/internal/masterdata/adapter/postgres/settings.go", "SettingsStore.Update", "adapter"),
+			backend("backend/internal/masterdata/domain/settings.go", "OrganizationSettings.Validate", "domain"),
+			backend("backend/internal/finance/domain/finance.go", "ExactMatch", "domain"),
+		}}
+	role := []ToolRequest{{Name: "inspect_source", File: "backend/internal/masterdata/adapter/postgres/settings.go"}}
+	got := pairedDomainReads(change, role)
+	if len(got) != 1 || got[0].File != "backend/internal/masterdata/domain/settings.go" || got[0].Name != "inspect_source" ||
+		!strings.Contains(got[0].Query, "OrganizationSettings.Validate") {
+		t.Fatalf("paired domain rule must get one read: %+v", got)
+	}
+	if again := pairedDomainReads(change, append(role, got...)); len(again) != 0 {
+		t.Fatalf("a file already read is read again: %+v", again)
+	}
+	change.Candidates = append(change.Candidates[:1], change.Candidates[2:]...)
+	if none := pairedDomainReads(change, role); len(none) != 0 {
+		t.Fatalf("a domain file without a seeded package test got a read: %+v", none)
+	}
+}
