@@ -1,0 +1,316 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_po_convert" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-po-convert" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_po_convert" name="Konversi PR menjadi Purchase Order - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Tidak ada endpoint edit PO. Konversi tidak memeriksa creator PR sama dengan actor. Perspektif Staff; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_po_convert">
+      <bpmn:lane id="Lane_role_staff_l3_po_convert_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_po_convert_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_po_convert_Flow_6_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LockIssueRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReturnOrderDraft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LoadIssueRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>IssueRouteDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ApplyOrderIssue</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RejectIssueRequest</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="PurchaseOrderIssuer" name="Penerbit PO">
+        <bpmn:flowNodeRef>RequestOrderIssue</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_po_convert_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_po_convert_input" name="Pilih PR, supplier dan warehouse">
+      <bpmn:documentation>Request ini dijalankan oleh Staff; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_po_convert_check" name="Lock PR APPROVED; supplier dan warehouse aktif">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Tidak ada endpoint edit PO. Konversi tidak memeriksa creator PR sama dengan actor.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_po_convert_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_po_convert_effect0" name="Salin PR lines ke PO DRAFT baru">
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_po_convert_effect1" name="PR menjadi CONVERTED_TO_PO; audit; commit">
+      <bpmn:incoming>IssueRouteLocked</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_staff_l3_po_convert_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_po_convert_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_0" sourceRef="role_staff_l3_po_convert_start" targetRef="role_staff_l3_po_convert_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_1" sourceRef="role_staff_l3_po_convert_input" targetRef="role_staff_l3_po_convert_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_2" sourceRef="role_staff_l3_po_convert_check" targetRef="role_staff_l3_po_convert_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_3" sourceRef="role_staff_l3_po_convert_valid" targetRef="role_staff_l3_po_convert_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_4" sourceRef="role_staff_l3_po_convert_effect0" targetRef="LockIssueRoute" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_5" sourceRef="role_staff_l3_po_convert_effect1" targetRef="ReturnOrderDraft" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_6" sourceRef="role_staff_l3_po_convert_valid" targetRef="role_staff_l3_po_convert_Flow_6_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_staff_l3_po_convert_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_po_convert_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_result_to_end" sourceRef="role_staff_l3_po_convert_result_activity" targetRef="role_staff_l3_po_convert_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_po_convert_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_6_prepared</bpmn:incoming>
+      <bpmn:incoming>ApplyOrderIssueDone</bpmn:incoming>
+      <bpmn:incoming>RejectIssueRequestDone</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_po_convert_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_po_convert_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_Flow_6_prepared" sourceRef="role_staff_l3_po_convert_Flow_6_prepare_result" targetRef="role_staff_l3_po_convert_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_po_convert_result_joined" sourceRef="role_staff_l3_po_convert_result_merge" targetRef="role_staff_l3_po_convert_result_activity" />
+    <bpmn:serviceTask id="LockIssueRoute" name="Tetapkan jalur issue PO">
+      <bpmn:documentation>Setelah line PR disalin ke PO, hitung total PO dari quantity dikali harga satuan semua line. Total di bawah ambang issue mendapat jalur STANDARD; total yang mencapai ambang mendapat SENIOR. Simpan jalur untuk ID PO yang sama dalam transaksi konversi. Perubahan ambang berikutnya hanya berlaku pada PO yang dikonversi sesudahnya.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>IssueRouteLocked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="ReturnOrderDraft" name="Konfirmasi PO DRAFT">
+      <bpmn:incoming>role_staff_l3_po_convert_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>ContinueToIssue</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:userTask id="RequestOrderIssue" name="Kirim request issue PO">
+      <bpmn:documentation>Ini request issue untuk PO yang sama setelah dikonversi, dan dapat datang setelah transaksi konversi selesai.</bpmn:documentation>
+      <bpmn:incoming>ContinueToIssue</bpmn:incoming>
+      <bpmn:outgoing>ReadIssueRoute</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="LoadIssueRoute" name="Cek hak dari jalur issue PO">
+      <bpmn:documentation>Pada request issue, baca jalur PO yang sama sebelum mutasi. Jalur STANDARD boleh di-issue Supervisor atau Super Admin; SENIOR hanya oleh Super Admin. Ambang yang berubah tidak mengubah jalur yang sudah tersimpan. Pertahankan pemeriksaan status DRAFT, versi, dan larangan pembuat PO meng-issue PO sendiri kecuali Super Admin aktif.</bpmn:documentation>
+      <bpmn:incoming>ReadIssueRoute</bpmn:incoming>
+      <bpmn:outgoing>IssueRouteLoaded</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="IssueRouteDecision" name="Issue diizinkan?" gatewayDirection="Diverging" default="IssueRouteDenied">
+      <bpmn:incoming>IssueRouteLoaded</bpmn:incoming>
+      <bpmn:outgoing>IssueRouteAllowed</bpmn:outgoing>
+      <bpmn:outgoing>IssueRouteDenied</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="ApplyOrderIssue" name="Proses issue PO">
+      <bpmn:incoming>IssueRouteAllowed</bpmn:incoming>
+      <bpmn:outgoing>ApplyOrderIssueDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="RejectIssueRequest" name="Tolak request issue">
+      <bpmn:documentation>Jika jalur kosong, tidak valid, atau role peminta tidak cocok dengan jalur, tolak request issue tanpa mengubah status atau versi PO maupun audit PUR-PO-002.</bpmn:documentation>
+      <bpmn:incoming>IssueRouteDenied</bpmn:incoming>
+      <bpmn:outgoing>RejectIssueRequestDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="ApplyOrderIssueDone" sourceRef="ApplyOrderIssue" targetRef="role_staff_l3_po_convert_result_merge" />
+    <bpmn:sequenceFlow id="RejectIssueRequestDone" sourceRef="RejectIssueRequest" targetRef="role_staff_l3_po_convert_result_merge" />
+    <bpmn:sequenceFlow id="IssueRouteLocked" sourceRef="LockIssueRoute" targetRef="role_staff_l3_po_convert_effect1" />
+    <bpmn:sequenceFlow id="ContinueToIssue" sourceRef="ReturnOrderDraft" targetRef="RequestOrderIssue" name="Issue berikutnya" />
+    <bpmn:sequenceFlow id="ReadIssueRoute" sourceRef="RequestOrderIssue" targetRef="LoadIssueRoute" />
+    <bpmn:sequenceFlow id="IssueRouteLoaded" sourceRef="LoadIssueRoute" targetRef="IssueRouteDecision" />
+    <bpmn:sequenceFlow id="IssueRouteAllowed" sourceRef="IssueRouteDecision" targetRef="ApplyOrderIssue" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">(jalur tersimpan = STANDARD dan role Supervisor atau Super Admin) atau (jalur tersimpan = SENIOR dan role Super Admin); syarat issue lain lolos</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="IssueRouteDenied" sourceRef="IssueRouteDecision" targetRef="RejectIssueRequest" name="Tidak" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_po_convert">
+    <bpmn:participant id="Pool_role_staff_l3_po_convert" name="Simple ERP" processRef="Process_role_staff_l3_po_convert" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_po_convert">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_po_convert_di" bpmnElement="Pool_role_staff_l3_po_convert" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2795" height="670" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_po_convert_0_di" bpmnElement="Lane_role_staff_l3_po_convert_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_po_convert_1_di" bpmnElement="Lane_role_staff_l3_po_convert_1" isHorizontal="true">
+        <dc:Bounds x="50" y="190" width="2765" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PurchaseOrderIssuer_di" bpmnElement="PurchaseOrderIssuer" isHorizontal="true">
+        <dc:Bounds x="50" y="560" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_start_di" bpmnElement="role_staff_l3_po_convert_start">
+        <dc:Bounds x="90" y="95.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="144.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_input_di" bpmnElement="role_staff_l3_po_convert_input">
+        <dc:Bounds x="205" y="73.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_check_di" bpmnElement="role_staff_l3_po_convert_check">
+        <dc:Bounds x="430" y="317.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_valid_di" bpmnElement="role_staff_l3_po_convert_valid" isMarkerVisible="true">
+        <dc:Bounds x="690" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="657" y="403" width="124" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_effect0_di" bpmnElement="role_staff_l3_po_convert_effect0">
+        <dc:Bounds x="800" y="317.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_effect1_di" bpmnElement="role_staff_l3_po_convert_effect1">
+        <dc:Bounds x="1205" y="317.5" width="150" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_done_di" bpmnElement="role_staff_l3_po_convert_done">
+        <dc:Bounds x="2710" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2666.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_result_activity_di" bpmnElement="role_staff_l3_po_convert_result_activity">
+        <dc:Bounds x="2460" y="317.5" width="178" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_result_merge_di" bpmnElement="role_staff_l3_po_convert_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2355" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2317.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_po_convert_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_po_convert_Flow_6_prepare_result">
+        <dc:Bounds x="990" y="207.5" width="176" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LockIssueRoute_di" bpmnElement="LockIssueRoute">
+        <dc:Bounds x="1010" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReturnOrderDraft_di" bpmnElement="ReturnOrderDraft">
+        <dc:Bounds x="1390" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RequestOrderIssue_di" bpmnElement="RequestOrderIssue">
+        <dc:Bounds x="1585" y="592.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LoadIssueRoute_di" bpmnElement="LoadIssueRoute">
+        <dc:Bounds x="1780" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="IssueRouteDecision_di" bpmnElement="IssueRouteDecision" isMarkerVisible="true">
+        <dc:Bounds x="1990" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1950" y="278" width="135" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApplyOrderIssue_di" bpmnElement="ApplyOrderIssue">
+        <dc:Bounds x="2100" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RejectIssueRequest_di" bpmnElement="RejectIssueRequest">
+        <dc:Bounds x="2100" y="440.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_0_di" bpmnElement="role_staff_l3_po_convert_Flow_0">
+        <di:waypoint x="132.0" y="116.0" />
+        <di:waypoint x="205" y="116.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_1_di" bpmnElement="role_staff_l3_po_convert_Flow_1">
+        <di:waypoint x="385" y="116.0" />
+        <di:waypoint x="412" y="116" />
+        <di:waypoint x="412" y="360" />
+        <di:waypoint x="430" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_2_di" bpmnElement="role_staff_l3_po_convert_Flow_2">
+        <di:waypoint x="635" y="360.0" />
+        <di:waypoint x="690" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_3_di" bpmnElement="role_staff_l3_po_convert_Flow_3">
+        <di:waypoint x="745.0" y="360.0" />
+        <di:waypoint x="800" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="750" y="320" width="45" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_4_di" bpmnElement="role_staff_l3_po_convert_Flow_4">
+        <di:waypoint x="975" y="360.0" />
+        <di:waypoint x="1010" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_5_di" bpmnElement="role_staff_l3_po_convert_Flow_5">
+        <di:waypoint x="1355" y="360.0" />
+        <di:waypoint x="1390" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_6_di" bpmnElement="role_staff_l3_po_convert_Flow_6">
+        <di:waypoint x="717.5" y="332.5" />
+        <di:waypoint x="717.5" y="250" />
+        <di:waypoint x="990" y="250.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="735" y="210" width="245" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_result_to_end_di" bpmnElement="role_staff_l3_po_convert_result_to_end">
+        <di:waypoint x="2638" y="360.0" />
+        <di:waypoint x="2710" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_Flow_6_prepared_di" bpmnElement="role_staff_l3_po_convert_Flow_6_prepared">
+        <di:waypoint x="1166" y="250.0" />
+        <di:waypoint x="2382.5" y="250" />
+        <di:waypoint x="2382.5" y="332.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_po_convert_result_joined_di" bpmnElement="role_staff_l3_po_convert_result_joined">
+        <di:waypoint x="2410.0" y="360.0" />
+        <di:waypoint x="2460" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ApplyOrderIssueDone_di" bpmnElement="ApplyOrderIssueDone">
+        <di:waypoint x="2260" y="360.0" />
+        <di:waypoint x="2355" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RejectIssueRequestDone_di" bpmnElement="RejectIssueRequestDone">
+        <di:waypoint x="2260" y="483.0" />
+        <di:waypoint x="2382.5" y="483" />
+        <di:waypoint x="2382.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IssueRouteLocked_di" bpmnElement="IssueRouteLocked">
+        <di:waypoint x="1170" y="360.0" />
+        <di:waypoint x="1205" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ContinueToIssue_di" bpmnElement="ContinueToIssue">
+        <di:waypoint x="1550" y="360.0" />
+        <di:waypoint x="1567" y="360" />
+        <di:waypoint x="1567" y="635" />
+        <di:waypoint x="1585" y="635.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1395" y="465" width="165" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadIssueRoute_di" bpmnElement="ReadIssueRoute">
+        <di:waypoint x="1745" y="635.0" />
+        <di:waypoint x="1762" y="635" />
+        <di:waypoint x="1762" y="360" />
+        <di:waypoint x="1780" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IssueRouteLoaded_di" bpmnElement="IssueRouteLoaded">
+        <di:waypoint x="1940" y="360.0" />
+        <di:waypoint x="1990" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IssueRouteAllowed_di" bpmnElement="IssueRouteAllowed">
+        <di:waypoint x="2045.0" y="360.0" />
+        <di:waypoint x="2100" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2048" y="317" width="50" height="35" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="IssueRouteDenied_di" bpmnElement="IssueRouteDenied">
+        <di:waypoint x="2017.5" y="387.5" />
+        <di:waypoint x="2017.5" y="483" />
+        <di:waypoint x="2100" y="483.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2023" y="445" width="78" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

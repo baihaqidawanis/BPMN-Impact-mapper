@@ -1,0 +1,329 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_supervisor_l3_gr_post" targetNamespace="https://simple-erp.local/bpm-haqi/role-supervisor-l3-gr-post" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_supervisor_l3_gr_post" name="Posting penerimaan dan stok masuk - Supervisor" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+ Perspektif Supervisor; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_supervisor_l3_gr_post">
+      <bpmn:lane id="Lane_role_supervisor_l3_gr_post_0" name="Supervisor">
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_supervisor_l3_gr_post_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_effect2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_supervisor_l3_gr_post_Flow_7_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LockReverseRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReturnReceiptPosted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LoadReverseRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReverseRouteDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ApplyReceiptReversal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RejectReversalRequest</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="ReceiptReversalRequester" name="Peminta reversal GR">
+        <bpmn:flowNodeRef>RequestReceiptReversal</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_supervisor_l3_gr_post_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_supervisor_l3_gr_post_input" name="Review dan post Goods Receipt">
+      <bpmn:documentation>Request ini dijalankan oleh Supervisor; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_supervisor_l3_gr_post_check" name="Lock GR/PO/lines; draft dan versi cocok; Supervisor bukan creator; Super Admin boleh self-post; qty tidak melebihi sisa">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. </bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_supervisor_l3_gr_post_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_supervisor_l3_gr_post_effect0" name="Tambahkan saldo dan immutable stock movements">
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_gr_post_effect1" name="Update GR POSTED; PO PARTIALLY_RECEIVED atau RECEIVED">
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_supervisor_l3_gr_post_effect2" name="Audit PUR-GR-002; commit atomik">
+      <bpmn:incoming>ReverseRouteLocked</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_6</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_supervisor_l3_gr_post_done" name="Respons dikirim">
+      <bpmn:incoming>role_supervisor_l3_gr_post_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_0" sourceRef="role_supervisor_l3_gr_post_start" targetRef="role_supervisor_l3_gr_post_input" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_1" sourceRef="role_supervisor_l3_gr_post_input" targetRef="role_supervisor_l3_gr_post_check" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_2" sourceRef="role_supervisor_l3_gr_post_check" targetRef="role_supervisor_l3_gr_post_valid" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_3" sourceRef="role_supervisor_l3_gr_post_valid" targetRef="role_supervisor_l3_gr_post_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_4" sourceRef="role_supervisor_l3_gr_post_effect0" targetRef="role_supervisor_l3_gr_post_effect1" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_5" sourceRef="role_supervisor_l3_gr_post_effect1" targetRef="LockReverseRoute" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_6" sourceRef="role_supervisor_l3_gr_post_effect2" targetRef="ReturnReceiptPosted" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_7" sourceRef="role_supervisor_l3_gr_post_valid" targetRef="role_supervisor_l3_gr_post_Flow_7_prepare_result" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_supervisor_l3_gr_post_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_gr_post_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_result_to_end" sourceRef="role_supervisor_l3_gr_post_result_activity" targetRef="role_supervisor_l3_gr_post_done" />
+    <bpmn:exclusiveGateway id="role_supervisor_l3_gr_post_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_7_prepared</bpmn:incoming>
+      <bpmn:incoming>ApplyReceiptReversalDone</bpmn:incoming>
+      <bpmn:incoming>RejectReversalRequestDone</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_supervisor_l3_gr_post_Flow_7_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_7</bpmn:incoming>
+      <bpmn:outgoing>role_supervisor_l3_gr_post_Flow_7_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_Flow_7_prepared" sourceRef="role_supervisor_l3_gr_post_Flow_7_prepare_result" targetRef="role_supervisor_l3_gr_post_result_merge" />
+    <bpmn:sequenceFlow id="role_supervisor_l3_gr_post_result_joined" sourceRef="role_supervisor_l3_gr_post_result_merge" targetRef="role_supervisor_l3_gr_post_result_activity" />
+    <bpmn:serviceTask id="LockReverseRoute" name="Tetapkan jalur reversal GR">
+      <bpmn:documentation>Saat GR diposting, hitung nilai GR dari quantity tiap line GR dikali harga satuan line PO-nya. Nilai di bawah ambang reversal mendapat jalur STANDARD; nilai yang mencapai ambang mendapat SENIOR. Simpan jalur untuk ID GR yang sama dalam transaksi posting. Perubahan ambang berikutnya hanya berlaku pada GR yang diposting sesudahnya.</bpmn:documentation>
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>ReverseRouteLocked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="ReturnReceiptPosted" name="Konfirmasi GR POSTED">
+      <bpmn:incoming>role_supervisor_l3_gr_post_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>ContinueToReversal</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:userTask id="RequestReceiptReversal" name="Kirim request reversal GR">
+      <bpmn:documentation>Ini request reversal untuk GR yang sama setelah diposting, dan dapat datang setelah transaksi posting selesai.</bpmn:documentation>
+      <bpmn:incoming>ContinueToReversal</bpmn:incoming>
+      <bpmn:outgoing>ReadReverseRoute</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="LoadReverseRoute" name="Cek hak dari jalur reversal GR">
+      <bpmn:documentation>Pada request reversal, baca jalur GR yang sama sebelum mutasi. Jalur STANDARD boleh di-reverse Supervisor atau Super Admin; SENIOR hanya oleh Super Admin. Ambang yang berubah tidak mengubah jalur yang sudah tersimpan. Pertahankan pemeriksaan status POSTED, alasan, invoice supplier aktif, dan saldo stok saat reversal.</bpmn:documentation>
+      <bpmn:incoming>ReadReverseRoute</bpmn:incoming>
+      <bpmn:outgoing>ReverseRouteLoaded</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ReverseRouteDecision" name="Reversal diizinkan?" gatewayDirection="Diverging" default="ReverseRouteDenied">
+      <bpmn:incoming>ReverseRouteLoaded</bpmn:incoming>
+      <bpmn:outgoing>ReverseRouteAllowed</bpmn:outgoing>
+      <bpmn:outgoing>ReverseRouteDenied</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="ApplyReceiptReversal" name="Proses reversal GR">
+      <bpmn:incoming>ReverseRouteAllowed</bpmn:incoming>
+      <bpmn:outgoing>ApplyReceiptReversalDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="RejectReversalRequest" name="Tolak request reversal">
+      <bpmn:documentation>Jika jalur kosong, tidak valid, atau role peminta tidak cocok dengan jalur, tolak request reversal tanpa mengubah saldo stok, stock movement, received quantity, status atau versi GR dan PO, maupun audit ACT-PUR-GR-REVERSE.</bpmn:documentation>
+      <bpmn:incoming>ReverseRouteDenied</bpmn:incoming>
+      <bpmn:outgoing>RejectReversalRequestDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="ApplyReceiptReversalDone" sourceRef="ApplyReceiptReversal" targetRef="role_supervisor_l3_gr_post_result_merge" />
+    <bpmn:sequenceFlow id="RejectReversalRequestDone" sourceRef="RejectReversalRequest" targetRef="role_supervisor_l3_gr_post_result_merge" />
+    <bpmn:sequenceFlow id="ReverseRouteLocked" sourceRef="LockReverseRoute" targetRef="role_supervisor_l3_gr_post_effect2" />
+    <bpmn:sequenceFlow id="ContinueToReversal" sourceRef="ReturnReceiptPosted" targetRef="RequestReceiptReversal" name="Reversal berikutnya" />
+    <bpmn:sequenceFlow id="ReadReverseRoute" sourceRef="RequestReceiptReversal" targetRef="LoadReverseRoute" />
+    <bpmn:sequenceFlow id="ReverseRouteLoaded" sourceRef="LoadReverseRoute" targetRef="ReverseRouteDecision" />
+    <bpmn:sequenceFlow id="ReverseRouteAllowed" sourceRef="ReverseRouteDecision" targetRef="ApplyReceiptReversal" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">(jalur tersimpan = STANDARD dan role Supervisor atau Super Admin) atau (jalur tersimpan = SENIOR dan role Super Admin); syarat reversal lain lolos</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ReverseRouteDenied" sourceRef="ReverseRouteDecision" targetRef="RejectReversalRequest" name="Tidak" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_supervisor_l3_gr_post">
+    <bpmn:participant id="Pool_role_supervisor_l3_gr_post" name="Simple ERP" processRef="Process_role_supervisor_l3_gr_post" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_supervisor_l3_gr_post">
+      <bpmndi:BPMNShape id="Pool_role_supervisor_l3_gr_post_di" bpmnElement="Pool_role_supervisor_l3_gr_post" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="3025" height="670" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_gr_post_0_di" bpmnElement="Lane_role_supervisor_l3_gr_post_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2995" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_supervisor_l3_gr_post_1_di" bpmnElement="Lane_role_supervisor_l3_gr_post_1" isHorizontal="true">
+        <dc:Bounds x="50" y="190" width="2995" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReceiptReversalRequester_di" bpmnElement="ReceiptReversalRequester" isHorizontal="true">
+        <dc:Bounds x="50" y="560" width="2995" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_start_di" bpmnElement="role_supervisor_l3_gr_post_start">
+        <dc:Bounds x="90" y="95.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="144.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_input_di" bpmnElement="role_supervisor_l3_gr_post_input">
+        <dc:Bounds x="205" y="73.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_check_di" bpmnElement="role_supervisor_l3_gr_post_check">
+        <dc:Bounds x="430" y="317.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_valid_di" bpmnElement="role_supervisor_l3_gr_post_valid" isMarkerVisible="true">
+        <dc:Bounds x="690" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="657" y="403" width="124" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_effect0_di" bpmnElement="role_supervisor_l3_gr_post_effect0">
+        <dc:Bounds x="800" y="317.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_effect1_di" bpmnElement="role_supervisor_l3_gr_post_effect1">
+        <dc:Bounds x="1010" y="317.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_effect2_di" bpmnElement="role_supervisor_l3_gr_post_effect2">
+        <dc:Bounds x="1415" y="317.5" width="170" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_done_di" bpmnElement="role_supervisor_l3_gr_post_done">
+        <dc:Bounds x="2940" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2896.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_result_activity_di" bpmnElement="role_supervisor_l3_gr_post_result_activity">
+        <dc:Bounds x="2690" y="317.5" width="178" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_result_merge_di" bpmnElement="role_supervisor_l3_gr_post_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2585" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2547.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_supervisor_l3_gr_post_Flow_7_prepare_result_di" bpmnElement="role_supervisor_l3_gr_post_Flow_7_prepare_result">
+        <dc:Bounds x="1000" y="207.5" width="176" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LockReverseRoute_di" bpmnElement="LockReverseRoute">
+        <dc:Bounds x="1220" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReturnReceiptPosted_di" bpmnElement="ReturnReceiptPosted">
+        <dc:Bounds x="1620" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RequestReceiptReversal_di" bpmnElement="RequestReceiptReversal">
+        <dc:Bounds x="1815" y="592.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LoadReverseRoute_di" bpmnElement="LoadReverseRoute">
+        <dc:Bounds x="2010" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReverseRouteDecision_di" bpmnElement="ReverseRouteDecision" isMarkerVisible="true">
+        <dc:Bounds x="2220" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2180" y="278" width="135" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApplyReceiptReversal_di" bpmnElement="ApplyReceiptReversal">
+        <dc:Bounds x="2330" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RejectReversalRequest_di" bpmnElement="RejectReversalRequest">
+        <dc:Bounds x="2330" y="440.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_0_di" bpmnElement="role_supervisor_l3_gr_post_Flow_0">
+        <di:waypoint x="132.0" y="116.0" />
+        <di:waypoint x="205" y="116.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_1_di" bpmnElement="role_supervisor_l3_gr_post_Flow_1">
+        <di:waypoint x="385" y="116.0" />
+        <di:waypoint x="412" y="116" />
+        <di:waypoint x="412" y="360" />
+        <di:waypoint x="430" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_2_di" bpmnElement="role_supervisor_l3_gr_post_Flow_2">
+        <di:waypoint x="635" y="360.0" />
+        <di:waypoint x="690" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_3_di" bpmnElement="role_supervisor_l3_gr_post_Flow_3">
+        <di:waypoint x="745.0" y="360.0" />
+        <di:waypoint x="800" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="750" y="320" width="45" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_4_di" bpmnElement="role_supervisor_l3_gr_post_Flow_4">
+        <di:waypoint x="975" y="360.0" />
+        <di:waypoint x="1010" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_5_di" bpmnElement="role_supervisor_l3_gr_post_Flow_5">
+        <di:waypoint x="1185" y="360.0" />
+        <di:waypoint x="1220" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_6_di" bpmnElement="role_supervisor_l3_gr_post_Flow_6">
+        <di:waypoint x="1585" y="360.0" />
+        <di:waypoint x="1620" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_7_di" bpmnElement="role_supervisor_l3_gr_post_Flow_7">
+        <di:waypoint x="717.5" y="332.5" />
+        <di:waypoint x="717.5" y="250" />
+        <di:waypoint x="1000" y="250.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="735" y="210" width="245" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_result_to_end_di" bpmnElement="role_supervisor_l3_gr_post_result_to_end">
+        <di:waypoint x="2868" y="360.0" />
+        <di:waypoint x="2940" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_Flow_7_prepared_di" bpmnElement="role_supervisor_l3_gr_post_Flow_7_prepared">
+        <di:waypoint x="1176" y="250.0" />
+        <di:waypoint x="2612.5" y="250" />
+        <di:waypoint x="2612.5" y="332.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_supervisor_l3_gr_post_result_joined_di" bpmnElement="role_supervisor_l3_gr_post_result_joined">
+        <di:waypoint x="2640.0" y="360.0" />
+        <di:waypoint x="2690" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ApplyReceiptReversalDone_di" bpmnElement="ApplyReceiptReversalDone">
+        <di:waypoint x="2490" y="360.0" />
+        <di:waypoint x="2585" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RejectReversalRequestDone_di" bpmnElement="RejectReversalRequestDone">
+        <di:waypoint x="2490" y="483.0" />
+        <di:waypoint x="2612.5" y="483" />
+        <di:waypoint x="2612.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReverseRouteLocked_di" bpmnElement="ReverseRouteLocked">
+        <di:waypoint x="1380" y="360.0" />
+        <di:waypoint x="1415" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ContinueToReversal_di" bpmnElement="ContinueToReversal">
+        <di:waypoint x="1780" y="360.0" />
+        <di:waypoint x="1797" y="360" />
+        <di:waypoint x="1797" y="635" />
+        <di:waypoint x="1815" y="635.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1625" y="465" width="165" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadReverseRoute_di" bpmnElement="ReadReverseRoute">
+        <di:waypoint x="1975" y="635.0" />
+        <di:waypoint x="1992" y="635" />
+        <di:waypoint x="1992" y="360" />
+        <di:waypoint x="2010" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReverseRouteLoaded_di" bpmnElement="ReverseRouteLoaded">
+        <di:waypoint x="2170" y="360.0" />
+        <di:waypoint x="2220" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReverseRouteAllowed_di" bpmnElement="ReverseRouteAllowed">
+        <di:waypoint x="2275.0" y="360.0" />
+        <di:waypoint x="2330" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2278" y="317" width="50" height="35" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReverseRouteDenied_di" bpmnElement="ReverseRouteDenied">
+        <di:waypoint x="2247.5" y="387.5" />
+        <di:waypoint x="2247.5" y="483" />
+        <di:waypoint x="2330" y="483.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2253" y="445" width="78" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

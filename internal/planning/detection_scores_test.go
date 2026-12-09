@@ -46,11 +46,20 @@ var expectedPatterns = map[string]string{
 	"simple-erp/poc-patterns-v10/redo-settings-timezone-holdout":         "redo",
 	"simple-erp/poc-patterns-v10/switch-ap-match-rounding-holdout":       "switch",
 	"simple-erp/poc-patterns-v10/nfc-ap-payment-post-void-route-holdout": "nfc",
-	"pln-project-tracker/tau-skip":                                       "skip",
-	"pln-project-tracker/tau-skip-drawn":                                 "skip",
-	"pln-project-tracker/tau-redo":                                       "redo",
-	"pln-project-tracker/tau-switch":                                     "switch",
-	"pln-project-tracker/nfc-stored":                                     "nfc",
+	// Held-out pairs of the v11 evaluation, annotated when they were built.
+	// The control pair holds no pattern.
+	"simple-erp/poc-patterns-v11/skip-adj-cancel-repeat-holdout":           "skip",
+	"simple-erp/poc-patterns-v11/redo-pr-create-duplicate-product-holdout": "redo",
+	"simple-erp/poc-patterns-v11/redo-gr-cancel-reason-length-holdout":     "redo",
+	"simple-erp/poc-patterns-v11/switch-pr-copy-active-lines-holdout":      "switch",
+	"simple-erp/poc-patterns-v11/switch-adj-reverse-approver-holdout":      "switch",
+	"simple-erp/poc-patterns-v11/nfc-po-convert-issue-route-holdout":       "nfc",
+	"simple-erp/poc-patterns-v11/nfc-gr-post-reverse-route-holdout":        "nfc",
+	"pln-project-tracker/tau-skip":                                         "skip",
+	"pln-project-tracker/tau-skip-drawn":                                   "skip",
+	"pln-project-tracker/tau-redo":                                         "redo",
+	"pln-project-tracker/tau-switch":                                       "switch",
+	"pln-project-tracker/nfc-stored":                                       "nfc",
 }
 
 // supersededPairs were rebuilt so that before.bpmn is the canonical

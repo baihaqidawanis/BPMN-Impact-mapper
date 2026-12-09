@@ -1,0 +1,242 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_pr_copy" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-pr-copy" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_pr_copy" name="Salin PR ditolak menjadi draft baru - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+ Perspektif Staff; definisi operasi bersumber dari L3 P2P bersama.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_pr_copy">
+      <bpmn:lane id="Lane_role_staff_l3_pr_copy_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_pr_copy_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_pr_copy_Flow_6_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CheckActiveCopyLines</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ActiveLinesDecision</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_pr_copy_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_pr_copy_input" name="Pilih Copy to Draft">
+      <bpmn:documentation>Request ini dijalankan oleh Staff; guard backend tetap berlaku.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_pr_copy_check" name="PR sumber REJECTED; semua produk masih aktif">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. </bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_pr_copy_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_pr_copy_effect0" name="Salin purpose/lines ke PR baru; isi copied_from_id">
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_3</bpmn:incoming>
+      <bpmn:incoming>SwitchToPartialCopy</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_pr_copy_effect1" name="PR sumber tetap REJECTED; audit; commit">
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="role_staff_l3_pr_copy_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_pr_copy_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_0" sourceRef="role_staff_l3_pr_copy_start" targetRef="role_staff_l3_pr_copy_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_1" sourceRef="role_staff_l3_pr_copy_input" targetRef="role_staff_l3_pr_copy_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_2" sourceRef="role_staff_l3_pr_copy_check" targetRef="role_staff_l3_pr_copy_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_3" sourceRef="role_staff_l3_pr_copy_valid" targetRef="role_staff_l3_pr_copy_effect0" name="Ya">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_4" sourceRef="role_staff_l3_pr_copy_effect0" targetRef="role_staff_l3_pr_copy_effect1" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_5" sourceRef="role_staff_l3_pr_copy_effect1" targetRef="role_staff_l3_pr_copy_result_merge" name="Aksi selesai; hasil diterima" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_6" sourceRef="role_staff_l3_pr_copy_valid" targetRef="CheckActiveCopyLines" name="Tidak; Ditolak / gagal; tidak commit">
+      <bpmn:conditionExpression language="text/plain" xsi:type="bpmn:tFormalExpression">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sendTask id="role_staff_l3_pr_copy_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_copy_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_result_to_end" sourceRef="role_staff_l3_pr_copy_result_activity" targetRef="role_staff_l3_pr_copy_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_pr_copy_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_5</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_6_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_pr_copy_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>KeepCopyRejected</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_pr_copy_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_Flow_6_prepared" sourceRef="role_staff_l3_pr_copy_Flow_6_prepare_result" targetRef="role_staff_l3_pr_copy_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_pr_copy_result_joined" sourceRef="role_staff_l3_pr_copy_result_merge" targetRef="role_staff_l3_pr_copy_result_activity" />
+    <bpmn:serviceTask id="CheckActiveCopyLines" name="Periksa line produk aktif">
+      <bpmn:documentation>Pada hasil penolakan, periksa lagi PR sumber dalam transaksi yang sama: status harus REJECTED dan sedikitnya satu line memakai produk yang masih aktif.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_pr_copy_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>ActiveLinesChecked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ActiveLinesDecision" name="Ada line produk aktif?" gatewayDirection="Diverging">
+      <bpmn:incoming>ActiveLinesChecked</bpmn:incoming>
+      <bpmn:outgoing>KeepCopyRejected</bpmn:outgoing>
+      <bpmn:outgoing>SwitchToPartialCopy</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="ActiveLinesChecked" sourceRef="CheckActiveCopyLines" targetRef="ActiveLinesDecision" />
+    <bpmn:sequenceFlow id="KeepCopyRejected" sourceRef="ActiveLinesDecision" targetRef="role_staff_l3_pr_copy_Flow_6_prepare_result" name="Tidak">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">PR sumber bukan REJECTED, atau semua line memakai produk nonaktif</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="SwitchToPartialCopy" sourceRef="ActiveLinesDecision" targetRef="role_staff_l3_pr_copy_effect0" name="Ya">
+      <bpmn:documentation>PR sumber REJECTED yang sebagian line-nya memakai produk nonaktif pindah dari cabang penolakan ke cabang salin yang sudah ada: PR DRAFT baru dibuat dengan purpose dan copied_from_id seperti salinan biasa, tetapi hanya line dengan produk aktif yang disalin, dan audit COPY_REJECTED_PR tetap ditulis. PR sumber tetap REJECTED. Bila semua line memakai produk nonaktif atau PR sumber bukan REJECTED, salinan tetap ditolak.</bpmn:documentation>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">PR sumber REJECTED dan sedikitnya satu line memakai produk aktif</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_pr_copy">
+    <bpmn:participant id="Pool_role_staff_l3_pr_copy" name="Simple ERP" processRef="Process_role_staff_l3_pr_copy" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_pr_copy">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_pr_copy_di" bpmnElement="Pool_role_staff_l3_pr_copy" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2170" height="580" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_pr_copy_0_di" bpmnElement="Lane_role_staff_l3_pr_copy_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2140" height="155" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_pr_copy_1_di" bpmnElement="Lane_role_staff_l3_pr_copy_1" isHorizontal="true">
+        <dc:Bounds x="50" y="195" width="2140" height="425" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_start_di" bpmnElement="role_staff_l3_pr_copy_start">
+        <dc:Bounds x="90" y="99.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="148.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_input_di" bpmnElement="role_staff_l3_pr_copy_input">
+        <dc:Bounds x="205" y="77.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_check_di" bpmnElement="role_staff_l3_pr_copy_check">
+        <dc:Bounds x="440" y="330.5" width="185" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_valid_di" bpmnElement="role_staff_l3_pr_copy_valid" isMarkerVisible="true">
+        <dc:Bounds x="700" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="640" y="290" width="85" height="45" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_effect0_di" bpmnElement="role_staff_l3_pr_copy_effect0">
+        <dc:Bounds x="1180" y="330.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_effect1_di" bpmnElement="role_staff_l3_pr_copy_effect1">
+        <dc:Bounds x="1420" y="330.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_done_di" bpmnElement="role_staff_l3_pr_copy_done">
+        <dc:Bounds x="2100" y="352.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2056.0" y="401.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_result_activity_di" bpmnElement="role_staff_l3_pr_copy_result_activity">
+        <dc:Bounds x="1820" y="330.5" width="200" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_result_merge_di" bpmnElement="role_staff_l3_pr_copy_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1700" y="345.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1662.5" y="407.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_pr_copy_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_pr_copy_Flow_6_prepare_result">
+        <dc:Bounds x="1180" y="497.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CheckActiveCopyLines_di" bpmnElement="CheckActiveCopyLines">
+        <dc:Bounds x="820" y="497.5" width="190" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ActiveLinesDecision_di" bpmnElement="ActiveLinesDecision" isMarkerVisible="true">
+        <dc:Bounds x="1060" y="512.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1020" y="580" width="135" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_0_di" bpmnElement="role_staff_l3_pr_copy_Flow_0">
+        <di:waypoint x="132.0" y="120.0" />
+        <di:waypoint x="205" y="120.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_1_di" bpmnElement="role_staff_l3_pr_copy_Flow_1">
+        <di:waypoint x="395" y="120.0" />
+        <di:waypoint x="415" y="120" />
+        <di:waypoint x="415" y="373" />
+        <di:waypoint x="440" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_2_di" bpmnElement="role_staff_l3_pr_copy_Flow_2">
+        <di:waypoint x="625" y="373.0" />
+        <di:waypoint x="700" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_3_di" bpmnElement="role_staff_l3_pr_copy_Flow_3">
+        <di:waypoint x="755.0" y="373.0" />
+        <di:waypoint x="1180" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="770" y="331" width="60" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_4_di" bpmnElement="role_staff_l3_pr_copy_Flow_4">
+        <di:waypoint x="1370" y="373.0" />
+        <di:waypoint x="1420" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_5_di" bpmnElement="role_staff_l3_pr_copy_Flow_5">
+        <di:waypoint x="1625" y="373.0" />
+        <di:waypoint x="1700" y="373.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1627" y="300" width="70" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_6_di" bpmnElement="role_staff_l3_pr_copy_Flow_6">
+        <di:waypoint x="727.5" y="400.5" />
+        <di:waypoint x="727.5" y="540" />
+        <di:waypoint x="820" y="540.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="735" y="440" width="80" height="60" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_result_to_end_di" bpmnElement="role_staff_l3_pr_copy_result_to_end">
+        <di:waypoint x="2020" y="373.0" />
+        <di:waypoint x="2100" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_Flow_6_prepared_di" bpmnElement="role_staff_l3_pr_copy_Flow_6_prepared">
+        <di:waypoint x="1370" y="540.0" />
+        <di:waypoint x="1727.5" y="540" />
+        <di:waypoint x="1727.5" y="400.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_pr_copy_result_joined_di" bpmnElement="role_staff_l3_pr_copy_result_joined">
+        <di:waypoint x="1755.0" y="373.0" />
+        <di:waypoint x="1820" y="373.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ActiveLinesChecked_di" bpmnElement="ActiveLinesChecked">
+        <di:waypoint x="1010" y="540.0" />
+        <di:waypoint x="1060" y="540.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="KeepCopyRejected_di" bpmnElement="KeepCopyRejected">
+        <di:waypoint x="1115.0" y="540.0" />
+        <di:waypoint x="1180" y="540.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1118" y="505" width="55" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SwitchToPartialCopy_di" bpmnElement="SwitchToPartialCopy">
+        <di:waypoint x="1087.5" y="512.5" />
+        <di:waypoint x="1087.5" y="460" />
+        <di:waypoint x="1275" y="460" />
+        <di:waypoint x="1275.0" y="415.5" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1092" y="466" width="30" height="25" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

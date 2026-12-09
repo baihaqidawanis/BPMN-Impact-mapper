@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "change_type": "ADD_TASK",
+      "element_id": "LockIssueRoute",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.ConvertToOrder",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    },
+    {
+      "change_type": "ADD_GATEWAY",
+      "element_id": "IssueRouteDecision",
+      "expected": [
+        {
+          "file": "backend/internal/purchasing/adapter/postgres/store.go",
+          "symbol": "Store.IssueOrder",
+          "required_action": "MODIFY"
+        },
+        {
+          "file": "backend/test/integration/operations_test.go",
+          "required_action": "MODIFY"
+        }
+      ]
+    }
+  ]
+}
