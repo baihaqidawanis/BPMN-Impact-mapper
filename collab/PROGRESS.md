@@ -4,6 +4,12 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 9 Desember 2026 (sore) · Claude · hasil v8, keputusan lanjut ke v9
+
+- **Kampanye v8 selesai (16 run).** test-v8 (4 held-out × seed 42–44): rata-rata F1 berkas 0,573; gabungan recall 16/21 = 0,76, presisi 16/35 = 0,46. Per kasus: switch 0,889, skip 0,556 (selalu kurang satu berkas acuan), nfc 0,548 dan redo 0,300 (acuan ketemu, 2–4 berkas salah per run). dev-v8 (skip, redo, switch, nfc; seed 42) lawan E3 v5: 0,768 vs 0,833, **guard gagal** (batas 0,783). Recall dev 1,00 di keempat kasus; penurunan dari FP (nfc 3 FP, v5 0; redo 2 FP, v5 1). Dugaan: berkas pasangan ke planner (`515e511`) dan tes untuk berkas produksi (`7349291`) menambah FP. test-v7 dibatalkan Haqi setelah test-v8 dibaca; acuan held-out v8 terkunci ([EVALUATION-FREEZE-v8.md](../docs/EVALUATION-FREEZE-v8.md)).
+- **Keputusan Haqi untuk seterusnya:** perbaikan per versi (v9, v10, …) sampai hasilnya baik. Setiap versi: tulis held-out Simple-ERP baru dulu dan commit sebelum ada perubahan kode. Held-out versi sebelumnya menjadi dev dan boleh dibedah. Semua perbaikan generik. Pakai **1 seed (42)**, karena pengguna juga hanya menjalankan sekali. Prioritas: presisi, recall, dan mutu reasoning plan.
+- **Lanjut dari sini (v9):** tunggu aba-aba Haqi. Belum ada berkas v9. Rencana: 7 held-out v9 (skip, redo, switch, nfc, add-task, add-gateway, kontrol) dari proses Level 3 yang belum pernah dipakai di role mana pun (misalnya pr-cancel, gr-cancel, po-convert, adj-post, ap-payment-post, master-create, settings-update; varian super-admin dari proses yang sudah dipakai dihindari). Lalu bedah FP/FN v8 di dev, perbaiki secara generik, freeze v9, jalankan 1 seed.
+
 ### 8 Desember 2026 (larut malam) · Claude · v8 dibekukan, dua held-out baru, kampanye dipangkas jadi 28 run
 
 Instruksi Haqi: kerjakan semua yang bisa, fokus Simple-ERP (Simple-Cuti boleh), dan VRAM dilepas bila model tidak dipakai.
