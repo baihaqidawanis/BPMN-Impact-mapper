@@ -88,7 +88,40 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateCrossRequestNFCScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
-	return nil
+	return validateTestOnlyDomainMethodEdit(tools, p)
+}
+
+// validateTestOnlyDomainMethodEdit rejects a runtime edit of a Go function or
+// method declared in a domain file when no production code names it. The
+// import graph decides reach per package; a package production imports can
+// still hold a method only tests call, and editing it changes no process
+// behaviour. A symbol the file does not declare, or a snapshot that cannot
+// rule a use out, gets no verdict.
+func validateTestOnlyDomainMethodEdit(tools SourceTools, p FilePlan) error {
+	if (p.Action != domain.ActionModify && p.Action != domain.ActionAdd) || !isDomainSourcePath(p.File, p.Layer) ||
+		isTestSourcePath(p.File) || !strings.HasSuffix(strings.ToLower(p.File), ".go") {
+		return nil
+	}
+	decls, ok := tools.(GoDeclCatalog)
+	uses, ok2 := tools.(GoNameUseCatalog)
+	name := strings.TrimSpace(p.Symbol)
+	if i := strings.LastIndex(name, "."); i >= 0 {
+		name = name[i+1:]
+	}
+	if !ok || !ok2 || name == "" {
+		return nil
+	}
+	declared := false
+	for _, n := range decls.GoFuncNames(p.File) {
+		declared = declared || n == name
+	}
+	if !declared {
+		return nil
+	}
+	if used, known := uses.GoProductionNameUse(name); used || !known {
+		return nil
+	}
+	return fmt.Errorf("%w: %q declares %s, which no production code names (only tests call it), so editing it changes no process behaviour; return NO_CHANGE (NO_ACTION) with empty edits for it and keep the change in the production code that runs the step", ErrAgentPlanIncomplete, p.File, p.Symbol)
 }
 
 func isTestSourcePath(file string) bool {

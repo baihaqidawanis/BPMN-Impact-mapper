@@ -49,6 +49,10 @@ type Snapshot struct {
 	funcCalls   map[string][]goFuncCalls // function or method name -> its production declarations
 	routeOnce   sync.Once
 	routeIdx    []goRoute // HTTP routes the Go production files register
+	nameOnce    sync.Once
+	prodNames   map[string]bool // identifiers Go production files use outside function declarations
+	// prodNamesKnown is false when a Go production file does not parse.
+	prodNamesKnown bool
 }
 
 func digest(v any) string {
@@ -77,7 +81,7 @@ func New(ctx context.Context, repo string, options ingest.Options) (*Snapshot, e
 		Registry    string
 		Artifacts   []domain.Artifact
 		Warnings    []string
-	}{"agent-source-tools-v16-call-route-reach", registry.Identity(), result.Artifacts, append(result.Warnings, inv.Warnings...)})
+	}{"agent-source-tools-v17-name-use", registry.Identity(), result.Artifacts, append(result.Warnings, inv.Warnings...)})
 	files := make(map[string]string, len(inv.Files))
 	for _, file := range inv.Files {
 		files[file.RelativePath] = string(file.Content)

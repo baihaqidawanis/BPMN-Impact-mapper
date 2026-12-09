@@ -47,6 +47,13 @@ type GoDeclCatalog interface {
 	GoFuncNames(file string) []string
 }
 
+// GoNameUseCatalog reports whether Go production code of the snapshot names
+// an identifier outside the declarations of functions and methods. Known is
+// false when the snapshot cannot rule a use out.
+type GoNameUseCatalog interface {
+	GoProductionNameUse(name string) (used, known bool)
+}
+
 const (
 	unreachedCodeRationale = "Static import graph: no entry point of the program reaches this package, so editing it changes no process behaviour. "
 	unreachedRationale     = "Static import graph: this test reaches none of the production files planned for this BPMN change. "

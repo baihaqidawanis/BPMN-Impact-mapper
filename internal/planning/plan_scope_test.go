@@ -403,3 +403,60 @@ func TestPlanScopeRejectsDiagramRecipesAndQuotedCrossFileTestEdits(t *testing.T)
 		}
 	}
 }
+
+// nameUseTools answers the Go declaration and name-use facts of a snapshot.
+type nameUseTools struct {
+	decls map[string][]string
+	used  map[string]bool
+	known bool
+}
+
+func (nameUseTools) Identity() string { return "name-use" }
+func (nameUseTools) Execute(context.Context, ToolRequest) (ToolResult, error) {
+	return ToolResult{}, nil
+}
+func (t nameUseTools) GoFuncNames(file string) []string { return t.decls[file] }
+func (t nameUseTools) GoProductionNameUse(name string) (bool, bool) {
+	return t.used[name], t.known
+}
+
+// A domain package production imports can still hold a method only tests
+// call. A runtime edit of that method is rejected; a method production names,
+// a function the plan adds, other layers, tests and a snapshot that cannot rule
+// a use out get no verdict.
+func TestTestOnlyDomainMethodEditIsRejected(t *testing.T) {
+	domainFile := "backend/internal/finance/domain/finance.go"
+	store := "backend/internal/finance/adapter/postgres/store.go"
+	tools := nameUseTools{known: true,
+		decls: map[string][]string{domainFile: {"ApplyPayment", "ExactMatch"}, store: {"PostPayment"}},
+		used:  map[string]bool{"ExactMatch": true}}
+	plan := FilePlan{File: domainFile, Layer: "domain", Symbol: "Invoice.ApplyPayment", Action: domain.ActionModify,
+		ProposedChanges: []string{"Store the void route when the payment is applied."}}
+	err := validatePlanScopeWithTools(nil, Candidate{}, plan, tools)
+	if !errors.Is(err, ErrAgentPlanIncomplete) || !strings.Contains(err.Error(), "no production code names") {
+		t.Fatalf("edit of a test-only domain method accepted: %v", err)
+	}
+	for name, p := range map[string]FilePlan{
+		"production names it": {File: domainFile, Layer: "domain", Symbol: "ExactMatch", Action: domain.ActionModify},
+		"new function":        {File: domainFile, Layer: "domain", Symbol: "Invoice.VoidRoute", Action: domain.ActionModify},
+		"no edit":             {File: domainFile, Layer: "domain", Symbol: "Invoice.ApplyPayment", Action: domain.ActionNoAction},
+		"verify only":         {File: domainFile, Layer: "domain", Symbol: "Invoice.ApplyPayment", Action: domain.ActionVerify},
+		"adapter file":        {File: store, Layer: "adapter", Symbol: "Store.PostPayment", Action: domain.ActionModify},
+		"domain test":         {File: "backend/internal/finance/domain/finance_test.go", Layer: "domain", Symbol: "TestApplyPayment", Action: domain.ActionModify},
+		"no symbol":           {File: domainFile, Layer: "domain", Action: domain.ActionModify},
+	} {
+		if err := validateTestOnlyDomainMethodEdit(tools, p); err != nil {
+			t.Errorf("%s: rejected: %v", name, err)
+		}
+	}
+	unknown := tools
+	unknown.known = false
+	if err := validateTestOnlyDomainMethodEdit(unknown, plan); err != nil {
+		t.Fatalf("a snapshot that cannot rule a use out gave a verdict: %v", err)
+	}
+	// A reloaded session holds no source facts, so the export keeps what the
+	// live validation accepted.
+	if err := validateTestOnlyDomainMethodEdit(sessionCallerCatalog{}, plan); err != nil {
+		t.Fatalf("session catalog gave a verdict: %v", err)
+	}
+}
