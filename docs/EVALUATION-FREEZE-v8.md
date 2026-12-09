@@ -177,3 +177,14 @@ before reviewing the references of `skip-master-status-holdout` and
 `nfc-ap-invoice-holdout`. The `test-v8` scores were read at 17:10; the
 references of all four held-out cases are therefore locked as committed in
 `c854919`, and no correction is allowed from here on.
+
+## Third cut: test-v7 dropped (9 December 2026, 17:20)
+
+After reading `test-v8` (mean file F1 0.573 over 12 runs; pooled recall
+16/21, precision 16/35), Haqi dropped `test-v7` before it started. Rule 1
+(v8 against v7) is therefore not decided, and the book may not claim that v8
+beats v7. v8 is reported descriptively on its held-out cases and, through
+`dev-v8`, against the stored E3 v5 runs. From here the work goes version by
+version: v9 is judged on new held-out cases written and committed before any
+v9 code change, the four v8 held-out cases become development cases, and
+runs use one seed (42) because a user runs the tool once.

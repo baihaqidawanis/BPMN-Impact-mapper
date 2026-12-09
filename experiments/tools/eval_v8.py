@@ -72,7 +72,9 @@ SIMPLIFIED = set()
 # (28 runs). The development guard compares dev-v8 with the stored E3 v5 runs
 # (seed 42, rules on) instead of a dev-v7 block. A dropped block keeps its
 # definition but ends at once.
-DROPPED = {"cuti-v8", "dev-v7"}
+# test-v7 was dropped by Haqi on 9 December 2026 after test-v8 was read: the
+# next version is judged on new held-out cases, not against v7.
+DROPPED = {"cuti-v8", "dev-v7", "test-v7"}
 DEV_RUN = ["skip", "redo", "switch", "nfc"]
 DEV_BASELINE = ROOT / "experiments" / "eval-v5" / "results.json"  # E3, freeze-eval-v5
 CUTI_CASES = ["skip", "redo", "switch", "add-task"]
