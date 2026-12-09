@@ -51,3 +51,22 @@ func TestApply(t *testing.T) { _ = Invoice{}.ApplyPayment(1) }
 		t.Fatal("a production file that does not parse cannot rule a use out")
 	}
 }
+
+func TestSnapshotSQLTableUse(t *testing.T) {
+	s := &Snapshot{files: map[string]string{
+		"migrations/0001_init.up.sql": "CREATE TABLE goods_receipts (id text);\nCREATE TABLE stock_movements (id text);",
+		"store/inventory.go":          "package store\nconst q = `INSERT INTO stock_movements (id) VALUES ($1)` // goods_receipts_view is not a table\n",
+		"store/purchasing.go":         "package store\nconst q = `UPDATE Goods_Receipts SET id = $1`\n",
+	}}
+	inventory, known := s.SQLTableUse("store/inventory.go")
+	if !known || !inventory["stock_movements"] || inventory["goods_receipts"] {
+		t.Fatalf("inventory tables = %v (known %t)", inventory, known)
+	}
+	purchasing, _ := s.SQLTableUse("store/purchasing.go")
+	if !purchasing["goods_receipts"] {
+		t.Fatalf("a table spelled in another case is a use: %v", purchasing)
+	}
+	if _, known := s.SQLTableUse("store/missing.go"); known {
+		t.Fatal("a file the snapshot does not hold is known")
+	}
+}

@@ -460,3 +460,57 @@ func TestTestOnlyDomainMethodEditIsRejected(t *testing.T) {
 		t.Fatalf("session catalog gave a verdict: %v", err)
 	}
 }
+
+// tableUseTools reports the schema and the tables each file names.
+type tableUseTools struct {
+	tables []string
+	named  map[string]map[string]bool
+}
+
+func (tableUseTools) Identity() string { return "table-use" }
+func (tableUseTools) Execute(context.Context, ToolRequest) (ToolResult, error) {
+	return ToolResult{}, nil
+}
+func (t tableUseTools) SchemaTables() []SchemaTable {
+	var out []SchemaTable
+	for _, name := range t.tables {
+		out = append(out, SchemaTable{Name: name})
+	}
+	return out
+}
+func (t tableUseTools) SQLTableUse(file string) (map[string]bool, bool) {
+	named, ok := t.named[file]
+	return named, ok
+}
+
+func TestForeignTableEditIsRejected(t *testing.T) {
+	inventory := "backend/internal/inventory/adapter/postgres/store.go"
+	purchasing := "backend/internal/purchasing/adapter/postgres/store.go"
+	service := "backend/internal/purchasing/application/service.go"
+	tools := tableUseTools{tables: []string{"goods_receipts", "stock_movements", "inventory_adjustments"},
+		named: map[string]map[string]bool{
+			inventory:  {"stock_movements": true, "inventory_adjustments": true},
+			purchasing: {"goods_receipts": true, "stock_movements": true},
+			service:    {},
+		}}
+	plan := FilePlan{File: inventory, Layer: "adapter", Action: domain.ActionModify,
+		Summary:         "Store the reversal route of a goods receipt.",
+		ProposedChanges: []string{"Add a `reversal_route` column to `goods_receipts` and check it in `Store.ReverseAdjustment` before inserting `stock_movements`."}}
+	err := validatePlanScopeWithTools(nil, Candidate{}, plan, tools)
+	if !errors.Is(err, ErrAgentPlanIncomplete) || !strings.Contains(err.Error(), "goods_receipts") || strings.Contains(err.Error(), "stock_movements") {
+		t.Fatalf("an edit of a store that never queries goods_receipts was accepted: %v", err)
+	}
+	for name, p := range map[string]FilePlan{
+		"own table":       {File: purchasing, Action: domain.ActionModify, ProposedChanges: []string{"Add `reversal_route` to `goods_receipts`."}},
+		"new table":       {File: inventory, Action: domain.ActionModify, ProposedChanges: []string{"Create `adjustment_routes` and read it."}},
+		"prose only":      {File: inventory, Action: domain.ActionModify, ProposedChanges: []string{"Unlike goods_receipts, adjustments keep their route."}},
+		"no table at all": {File: service, Action: domain.ActionModify, ProposedChanges: []string{"Pass `goods_receipts` route to the store."}},
+		"no edit":         {File: inventory, Action: domain.ActionNoAction, ProposedChanges: []string{"`goods_receipts` is not queried here."}},
+		"test file":       {File: "backend/test/integration/operations_test.go", Action: domain.ActionModify, ProposedChanges: []string{"Seed `goods_receipts`."}},
+		"unknown file":    {File: "backend/internal/new/store.go", Action: domain.ActionAdd, ProposedChanges: []string{"Query `goods_receipts`."}},
+	} {
+		if err := validateForeignTableEdit(tools, p); err != nil {
+			t.Errorf("%s: rejected: %v", name, err)
+		}
+	}
+}

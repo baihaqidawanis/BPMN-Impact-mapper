@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -88,7 +89,65 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateCrossRequestNFCScopeWithCaller(pc, p, domainCalled); err != nil {
 		return err
 	}
+	if err := validateForeignTableEdit(tools, p); err != nil {
+		return err
+	}
 	return validateTestOnlyDomainMethodEdit(tools, p)
+}
+
+// SQLTableUseCatalog is optionally implemented by SourceTools. It lists the
+// tables of the migration schema a source file names; known is false for a
+// file the snapshot does not hold.
+type SQLTableUseCatalog interface {
+	SQLTableUse(file string) (named map[string]bool, known bool)
+}
+
+// validateForeignTableEdit rejects an edit of Go production code that
+// queries the database when its plan works on a schema table this file's
+// code never names: the queries of that table live in another file, which is
+// where the change goes. Tables count only in code spans of the plan; a new
+// table is not in the schema, and a file that names no table gets no verdict.
+func validateForeignTableEdit(tools SourceTools, p FilePlan) error {
+	if (p.Action != domain.ActionModify && p.Action != domain.ActionAdd) || isTestSourcePath(p.File) ||
+		!strings.HasSuffix(strings.ToLower(p.File), ".go") {
+		return nil
+	}
+	uses, ok := tools.(SQLTableUseCatalog)
+	schema, ok2 := tools.(SchemaTableCatalog)
+	if !ok || !ok2 {
+		return nil
+	}
+	named, known := uses.SQLTableUse(p.File)
+	if !known || len(named) == 0 {
+		return nil
+	}
+	tables := map[string]bool{}
+	for _, t := range schema.SchemaTables() {
+		tables[t.Name] = true
+	}
+	foreign := map[string]bool{}
+	texts := append([]string{p.Summary, p.CurrentBehavior, p.TargetBehavior}, p.ProposedChanges...)
+	for _, text := range append(texts, p.Steps...) {
+		for _, span := range planCodeSpan.FindAllStringSubmatch(text, -1) {
+			if strings.ContainsAny(span[1], `/\`) {
+				continue
+			}
+			for _, word := range planIdentifier.FindAllString(span[1], -1) {
+				if w := strings.ToLower(word); tables[w] && !named[w] {
+					foreign[w] = true
+				}
+			}
+		}
+	}
+	if len(foreign) == 0 {
+		return nil
+	}
+	list := make([]string, 0, len(foreign))
+	for t := range foreign {
+		list = append(list, t)
+	}
+	sort.Strings(list)
+	return fmt.Errorf("%w: the plan for %q works on table %s, which no query of this file names (another file queries it), so the change does not go here; return NO_CHANGE (NO_ACTION) with empty edits for this file and keep the change in the code that queries that table", ErrAgentPlanIncomplete, p.File, strings.Join(list, ", "))
 }
 
 // validateTestOnlyDomainMethodEdit rejects a runtime edit of a Go function or
