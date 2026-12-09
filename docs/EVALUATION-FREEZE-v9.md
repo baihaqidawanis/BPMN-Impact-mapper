@@ -201,3 +201,35 @@ No code, prompt or parameter change after the first `test-v9` run starts. A
 fix found from these runs belongs to v10. A reference correction is allowed
 only before any result of that case is read and is recorded here with its
 reason.
+
+## Result (9 December 2026, night)
+
+All seven cases ran on 9 December between 21:00 and 22:30 (four pattern
+cases, then the other three after Haqi's go-ahead), seed 42, every run valid
+by provenance (`experiments/eval-v9/test-v9/results.md`).
+
+| Case | File P | File R | File F1 |
+|---|---:|---:|---:|
+| `skip-po-cancel-holdout` | 1.00 | 1.00 | 1.00 |
+| `switch-adj-post-holdout` | 1.00 | 1.00 | 1.00 |
+| `nfc-adj-create-holdout` | 0.67 | 1.00 | 0.80 |
+| `redo-ap-resolve-holdout` | 0.50 | 0.50 | 0.50 |
+| `add-gateway-gr-reverse-holdout` | 0.50 | 0.50 | 0.50 |
+| `add-task-pr-cancel-holdout` | 0.33 | 0.50 | 0.40 |
+| `unchanged-inv-balances-control` | no false edit (NO_CHANGE) | | |
+
+Mean over the six cases with a reference: precision 0.667, recall 0.750,
+F1 0.700; pooled 9 true positives, 5 false positives, 3 false negatives.
+By the rule above (F1 above 0.573 and no false edit on the control) v9 is
+reported as an improvement over v8, on different cases than `test-v8`.
+
+The pattern cases reach a mean F1 of 0.825, the two ordinary cases 0.45.
+Misses seen in the plans, carried to v10 as development findings:
+`sales-order-panel.tsx` planned for a purchasing and a finance change; a test
+that reaches the planned store but never calls the planned function
+(`operations_test.go`) kept while the test that calls it (`finance_test.go`)
+was never offered; a frontend test not offered; a test plan marked VERIFY
+whose steps add tests; and plans the Reviewer contests shown as one line in
+`change-plan.md`, so their steps are missing from the Markdown. Claude's
+non-blind rubric reading of the four pattern plans: skip 95, switch 90, redo
+65, NFC 60.

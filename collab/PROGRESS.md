@@ -4,6 +4,12 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 9 Desember 2026 (malam, 2) · Claude · hasil v9: F1 0,700, lanjut ke v10
+
+- **Tujuh run v9 selesai** (seed 42, semua valid; empat kasus pola lalu tiga sisanya atas aba-aba Haqi, lewat API yang sama dengan web): skip 1,00, switch 1,00, nfc 0,80, redo 0,50, add-gateway 0,50, add-task 0,40, kontrol tanpa false edit. Rata-rata enam kasus P 0,667, R 0,750, F1 **0,700** (gabungan 9 TP, 5 FP, 3 FN). Aturan v9 terpenuhi (F1 > 0,573, kontrol bersih), dengan catatan kasusnya berbeda dari test-v8. Rincian: [EVALUATION-FREEZE-v9.md](../docs/EVALUATION-FREEZE-v9.md) bagian Result dan [results.md](../experiments/eval-v9/test-v9/results.md).
+- **Temuan untuk v10** (tujuh kasus v9 sekarang dev): panel `sales-order-panel.tsx` salah entitas (redo, add-task); tes yang menjangkau store tetapi tidak memanggil fungsi yang direncanakan (`operations_test.go`) dipakai, sedangkan `finance_test.go` yang memanggil `ReverseReceipt` tidak pernah ditawarkan; tes frontend tidak ditawarkan; plan tes VERIFY padahal langkahnya menambah tes; plan yang dipersoalkan reviewer hanya tampil satu baris di `change-plan.md`. Bacaan rubrik Claude (tidak buta) empat plan pola: skip 95, switch 90, redo 65, NFC 60.
+- **Lanjut dari sini (v10):** Haqi minta add-task dan add-gateway bagus. Urutan: held-out v10 baru di-commit dulu, baru perubahan kode generik, freeze, run satu seed.
+
 ### 9 Desember 2026 (malam) · Claude · v9 dibekukan, tujuh held-out siap dijalankan Haqi dari web
 
 - **Held-out v9** (`735fb10`, di-commit sebelum ada perubahan kode): tujuh kasus Simple-ERP dari proses Level 3 yang belum pernah dipakai, yaitu `skip-po-cancel`, `redo-ap-resolve`, `switch-adj-post`, `nfc-adj-create`, `add-task-pr-cancel`, `add-gateway-gr-reverse`, dan kontrol `unchanged-inv-balances`. Belum ada analisis Mapper yang cocok dengan input kasus ini (dicek 9 Desember).

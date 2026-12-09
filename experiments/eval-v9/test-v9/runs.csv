@@ -1,0 +1,8 @@
+run,case,mode,seed,analysis_id,session_id,plan_id,status,active_ms,started_at,note
+1,skip-po-cancel-holdout,on,42,3b5caa2196aa8a0eb8b9f8156f9f9fc6,eb84faaad3ad82461f75e3fdd06c5a04,942324beef087d75a6cc640c27811305,NEEDS_REVIEW,142338,2026-12-09T20:53:08,Review finished. Model approval is not independent validation.
+2,redo-ap-resolve-holdout,on,42,afd29840f966c4802087cea3863c727a,866d5bb7c09a81bf47302c84b9e768a3,de3cd07786383836afcf844a2c0961c0,NEEDS_REVIEW,183982,2026-12-09T20:59:14,Review finished. Model approval is not independent validation.
+3,switch-adj-post-holdout,on,42,d10970e1e970d0bbac6c7c130538df36,b3074a591eee79720324280eed083730,8772a1fbae8a25f02b1ec32bfbc7a678,NEEDS_REVIEW,142426,2026-12-09T21:04:45,Review finished. Model approval is not independent validation.
+4,nfc-adj-create-holdout,on,42,c2225bb3e0255c8f28809362a846fc58,a6d252fa41323084de896d7afec88b08,0d8ba55a7ff70b080e991a6dbf8e500d,NEEDS_REVIEW,434148,2026-12-09T21:09:18,Review finished. Model approval is not independent validation.
+5,add-task-pr-cancel-holdout,on,42,0fe891ea2f7e67500271e1b7a84fcc39,e30bc0782d999ee6eccbdf99e9ef03a9,e2143c1410c2857dd5cb6ef21029762f,NEEDS_REVIEW,195940,2026-12-09T21:41:49,Review finished. Model approval is not independent validation.
+6,add-gateway-gr-reverse-holdout,on,42,df46065e5054d472037383cb79bc5b62,c5a893928b22b6d1c965a1dad4ab9774,f748c325afd8ea8d565c4d7871655cf7,NEEDS_REVIEW,214526,2026-12-09T21:48:21,Review finished. Model approval is not independent validation.
+7,unchanged-inv-balances-control,on,42,5ba6cc13d381ca62d16f3918f70fcd15,,,NO_CHANGE,,2026-12-09T21:54:08,Diff reported no BPMN change; planning was not started.
