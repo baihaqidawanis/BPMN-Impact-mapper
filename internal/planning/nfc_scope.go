@@ -173,6 +173,7 @@ func nfcPlannerLine(pc *domain.ProcessContext) string {
 	if len(c.Branches) > 0 {
 		fmt.Fprintf(&b, " The branches of '%s' (%s) keep the existing checks of the later request.", c.Decision, quoteNames(c.Branches))
 	}
+	fmt.Fprintf(&b, " Read the stored choice and take '%s' in the code that loads and changes the record in the later request, inside the same transaction as its write, so the choice cannot change between the check and the write. Code in front of it that never reads the record (an HTTP handler, a pass-through service) keeps its existing checks; change it only when inspected source shows it does not hand over something the decision needs, such as the actor's role. The tests to extend are those that run that record-changing code.", c.Decision)
 	return b.String()
 }
 
@@ -186,7 +187,7 @@ func nfcAssessmentGuidance(pc *domain.ProcessContext) string {
 	if c.Read != "" {
 		readOwner = stepOwner(c.Read, c.ReadTyp)
 	}
-	return fmt.Sprintf(" Because this BPMN change adds a non-free choice (the decision '%s' in a later request must follow the choice that '%s' records), mark RELEVANT %s and %s, together with their tests, when inspected source shows them; mark the storage definition of the record (schema or migration) RELEVANT only when source shows it has no place for the choice; mark client files RELEVANT only when source shows the user step '%s' must send something new, otherwise WEAK.",
+	return fmt.Sprintf(" Because this BPMN change adds a non-free choice (the decision '%s' in a later request must follow the choice that '%s' records), mark RELEVANT %s and %s, together with their tests, when inspected source shows them; the stored choice is read where the later request loads and changes the record, in the same transaction, so mark code in front of it that never reads the record (an HTTP handler, a pass-through service) RELEVANT only when source shows it does not hand over something the decision needs, such as the actor's role, otherwise WEAK; mark the storage definition of the record (schema or migration) RELEVANT only when source shows it has no place for the choice; mark client files RELEVANT only when source shows the user step '%s' must send something new, otherwise WEAK.",
 		c.Decision, c.Record, stepOwner(c.Record, c.RecordTyp), readOwner, c.Later)
 }
 
