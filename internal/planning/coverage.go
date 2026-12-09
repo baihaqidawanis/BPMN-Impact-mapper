@@ -1,6 +1,13 @@
 package planning
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/domain"
+)
 
 const coverageRationale = "Test coverage: %s is planned for this change and no RELEVANT test reaches it; this test reaches it through the static import graph and was judged with it, so it needs a case for the changed behaviour. "
 
@@ -98,6 +105,165 @@ func promoteCoverageTests(b EvidenceBundle, decisions []CandidateDecision, tools
 		}
 		isRelevantTest[pick] = true
 		tests = append(tests, pick)
+	}
+	return out
+}
+
+const (
+	discoveryRationale = "Test coverage: %s is planned for this change and no test offered to the Analyst reaches it; the static import graph shows that this existing test reaches it%s, so it needs a case for the changed behaviour. "
+	// maxDiscoveredTests bounds the extra file plans one revision can get.
+	maxDiscoveredTests = 2
+	// DiscoveredTestOrigin marks a test candidate the host added from the
+	// import graph after analysis.
+	DiscoveredTestOrigin = "reach-discovered-test"
+)
+
+// discoverCoverageTests gives a planned Go production file the existing test
+// that exercises it when retrieval offered the Analyst no test that reaches
+// it at all (promoteCoverageTests covers a reaching test the Analyst kept
+// WEAK). Only a test whose static import reach holds the file and that calls
+// a function or method of the file (beyond the wiring an entry point also
+// calls) qualifies: one that calls the planned symbol first, then one that
+// belongs to the file's package or imports it directly, then the narrowest
+// reach. It joins the bundle with the source the host reads for it and is
+// RELEVANT in the changes that plan the file; the Planner decides the edit.
+// A test the Analyst judged in any change is never overridden, and script
+// tests are not discovered.
+func (e FocusedEngine) discoverCoverageTests(ctx context.Context, b *EvidenceBundle, decisions []CandidateDecision) []CandidateDecision {
+	rc, ok := e.Tools.(ReachCatalog)
+	catalog, ok2 := e.Tools.(TestDiscoveryCatalog)
+	if !ok || !ok2 {
+		return decisions
+	}
+	layers := map[string][2]string{}
+	offered := map[string]bool{} // test files that are candidates of any change
+	for _, ch := range b.Changes {
+		for _, c := range ch.Candidates {
+			if _, seen := layers[c.File]; !seen {
+				layers[c.File] = [2]string{c.Module, c.Layer}
+			}
+			if isTestSourcePath(c.File) || testPlanTarget(c) {
+				offered[c.File] = true
+			}
+		}
+	}
+	unit := func(d CandidateDecision) string { return string(d.ChangeType) + "\x00" + d.ElementID }
+	var production []string
+	units := map[string][]CandidateDecision{} // production file -> its RELEVANT decisions
+	for _, d := range decisions {
+		ml := layers[d.File]
+		if d.Verdict != VerdictRelevant || !isGoSourcePath(d.File) || !productionTarget(d.File, ml[0], ml[1]) {
+			continue
+		}
+		if units[d.File] == nil {
+			production = append(production, d.File)
+		}
+		units[d.File] = append(units[d.File], d)
+	}
+	out := append([]CandidateDecision(nil), decisions...)
+	discovered := map[string]Candidate{}
+	for _, file := range production {
+		if ctx.Err() != nil || len(discovered) >= maxDiscoveredTests {
+			break
+		}
+		covered := false
+		for t := range offered {
+			if reached, known := rc.TestReach(t); known && reached[file] {
+				covered = true
+				break
+			}
+		}
+		if covered {
+			continue
+		}
+		symbols := map[string]bool{}
+		for _, d := range units[file] {
+			if d.Symbol != "" {
+				name := d.Symbol
+				if i := strings.LastIndex(name, "."); i >= 0 {
+					name = name[i+1:]
+				}
+				symbols[name] = true
+			}
+		}
+		var facts []ReachingTest
+		for _, f := range catalog.TestsReaching(file) {
+			if isGoTestSourcePath(f.File) && len(f.Calls) > 0 {
+				facts = append(facts, f)
+			}
+		}
+		if len(facts) == 0 {
+			continue
+		}
+		callsSymbol := func(f ReachingTest) bool {
+			for _, name := range f.Calls {
+				if symbols[name] {
+					return true
+				}
+			}
+			return false
+		}
+		sort.SliceStable(facts, func(i, j int) bool {
+			a, b := facts[i], facts[j]
+			if x, y := callsSymbol(a), callsSymbol(b); x != y {
+				return x
+			}
+			if a.Direct != b.Direct {
+				return a.Direct
+			}
+			if a.Reach != b.Reach {
+				return a.Reach < b.Reach
+			}
+			return a.File < b.File
+		})
+		pick := facts[0]
+		cand, seen := discovered[pick.File]
+		if !seen {
+			terms := append([]string(nil), pick.Calls...)
+			query := ""
+			for _, word := range terms {
+				if len(query)+len(word)+1 <= 200 {
+					query = strings.TrimSpace(query + " " + word)
+				}
+			}
+			result, err := e.Tools.Execute(ctx, ToolRequest{Name: "inspect_source", File: pick.File, Query: query})
+			if err != nil || result.Error != "" {
+				continue
+			}
+			var evidence []EvidenceItem
+			for _, found := range result.Candidates {
+				if found.File == pick.File {
+					evidence = MergeAgentEvidence(evidence, found.Evidence, true)
+				}
+			}
+			if len(evidence) == 0 {
+				continue
+			}
+			module, layer := pick.Module, pick.Layer
+			if layer == "" {
+				layer = "test"
+			}
+			cand = Candidate{File: pick.File, Module: module, Layer: layer, SuggestedAction: domain.ActionVerify, Origin: DiscoveredTestOrigin, PairedWith: file, Evidence: evidence}
+			discovered[pick.File] = cand
+		}
+		how := " and calls " + strings.Join(pick.Calls, ", ")
+		done := map[string]bool{}
+		for _, d := range units[file] {
+			if done[unit(d)] {
+				continue
+			}
+			done[unit(d)] = true
+			for i := range b.Changes {
+				if b.Changes[i].ChangeType == d.ChangeType && b.Changes[i].ElementID == d.ElementID {
+					mergeFocusedCandidate(&b.Changes[i], cand)
+				}
+			}
+			nd := CandidateDecision{ChangeType: d.ChangeType, ElementID: d.ElementID, File: cand.File, Verdict: VerdictRelevant,
+				Rationale: fmt.Sprintf(discoveryRationale, file, how), EvidenceIDs: []string{cand.Evidence[0].ID}}
+			if !hasFocusedDecision(out, nd) {
+				out = append(out, nd)
+			}
+		}
 	}
 	return out
 }

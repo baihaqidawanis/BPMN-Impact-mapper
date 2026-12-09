@@ -31,9 +31,13 @@ const (
 	// supplement, file planning gives a planned production file a test
 	// (promoteCoverageTests), and an inspection that matches no label word
 	// reads from the retrieval line instead of the file head.
-	UltraLightChangeProtocol = "focused-ultra-light-v14-entry-reach"
-	UltraLightFileProtocol   = "focused-ultra-light-v14-file-plans"
-	UltraLightFastProtocol   = "focused-ultra-light-v14-fast"
+	// v15 (v9 evaluation): tests are kept per BPMN change by their reach,
+	// script tests get reach facts from their imports, and a planned Go file
+	// that no offered test reaches gets the existing test that does
+	// (discoverCoverageTests).
+	UltraLightChangeProtocol = "focused-ultra-light-v15-entry-reach"
+	UltraLightFileProtocol   = "focused-ultra-light-v15-file-plans"
+	UltraLightFastProtocol   = "focused-ultra-light-v15-fast"
 )
 
 // ValidStrategy reports whether s names an Ultra Light strategy.
@@ -902,6 +906,23 @@ func (e FocusedEngine) analyzeChange(ctx context.Context, id string, i int, orig
 	return r
 }
 
+// RefineTargets applies the host's exact-fact rules to the Analyst's verdicts
+// before file planning: join-only targets, import-graph reach per BPMN change,
+// coverage promotion of a WEAK test and discovery of the test that exercises
+// a planned file no offered test reaches. Discovered tests join the returned
+// bundle; the input bundle and decisions are not modified.
+func (e FocusedEngine) RefineTargets(ctx context.Context, b EvidenceBundle, decisions []CandidateDecision) (EvidenceBundle, []CandidateDecision) {
+	b.Changes = append([]ChangeInput(nil), b.Changes...)
+	for i := range b.Changes {
+		b.Changes[i].Candidates = append([]Candidate(nil), b.Changes[i].Candidates...)
+	}
+	decisions = demoteJoinOnlyTargets(b, decisions)
+	decisions = demoteUnreachedTargets(b, decisions, e.Tools)
+	decisions = promoteCoverageTests(b, decisions, e.Tools)
+	decisions = e.discoverCoverageTests(ctx, &b, decisions)
+	return b, decisions
+}
+
 // runFilePlans is the "file" strategy: Analyst sessions per change (seeded
 // with source read for earlier changes), then one Planner session per file.
 // With AnalystParallel > 1, changes are analysed in waves of that size; a
@@ -987,9 +1008,7 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 	}
 	batchIndex := s.FocusedReview.BatchesReviewed
 
-	s.Decisions = demoteJoinOnlyTargets(s.Bundle, s.Decisions)
-	s.Decisions = demoteUnreachedTargets(s.Bundle, s.Decisions, e.Tools)
-	s.Decisions = promoteCoverageTests(s.Bundle, s.Decisions, e.Tools)
+	s.Bundle, s.Decisions = e.RefineTargets(ctx, s.Bundle, s.Decisions)
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)
 	for gi, g := range groups {
