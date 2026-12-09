@@ -379,6 +379,7 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 			roles[role] = true
 		}
 	}
+	pairDomainTests(e.Tools, candidates, selected, files)
 	for i, c := range candidates {
 		if selected[i] {
 			initial = append(initial, c)
@@ -387,6 +388,35 @@ func (e FocusedEngine) seedCandidatesWithContext(pc *domain.ProcessContext, cand
 		}
 	}
 	return initial, reserve
+}
+
+// pairDomainTests seeds, for each seeded unit test of a domain package, the
+// top-ranked production file of that package directory the candidates hold
+// when none is seeded yet. The test checks a domain rule, and the Analyst
+// cannot judge the rule from its test alone. Production must reach the file.
+func pairDomainTests(tools SourceTools, candidates []Candidate, selected []bool, files map[string]bool) {
+	for i, c := range candidates {
+		if !selected[i] || lightFileRole(c.File, c.Module, c.Layer) != "test" || !isDomainSourcePath(c.File, c.Layer) {
+			continue
+		}
+		dir := path.Dir(filepathSlash(c.File))
+		paired := false
+		for j, d := range candidates {
+			paired = paired || (selected[j] && !isTestSourcePath(d.File) && path.Dir(filepathSlash(d.File)) == dir)
+		}
+		if paired {
+			continue
+		}
+		for j, d := range candidates {
+			if files[d.File] || lightFileRole(d.File, d.Module, d.Layer) != "backend" || !isDomainSourcePath(d.File, d.Layer) ||
+				path.Dir(filepathSlash(d.File)) != dir || !reachedByProduction(tools, d) {
+				continue
+			}
+			selected[j] = true
+			files[d.File] = true
+			break
+		}
+	}
 }
 
 func lightEditRoles(plans []FilePlan) (roles map[string]bool, proposed bool) {

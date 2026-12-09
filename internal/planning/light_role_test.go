@@ -270,3 +270,40 @@ func TestCallGraphEvidenceStrictnessReloadParityAndReversedSwitchRanking(t *test
 		}
 	}
 }
+
+// A seeded unit test of a domain package brings the top-ranked production
+// file of its package. A domain file whose package test is not seeded stays
+// in reserve, and a file production does not reach is never seeded.
+func TestLightSeedsPairDomainTestWithItsPackage(t *testing.T) {
+	backend := func(file, layer string) Candidate { return Candidate{File: file, Module: "backend", Layer: layer} }
+	form := Candidate{File: "frontend/features/settings/settings-form.tsx", Module: "frontend", Layer: "frontend"}
+	test := backend("backend/internal/masterdata/domain/settings_test.go", "domain")
+	readme := Candidate{File: "README.md", Layer: "documentation"}
+	store := backend("backend/internal/masterdata/adapter/postgres/settings.go", "adapter")
+	rule := backend("backend/internal/masterdata/domain/settings.go", "domain")
+	other := backend("backend/internal/finance/domain/finance.go", "domain")
+	mig := backend("backend/migrations/000003_settings.up.sql", "persistence")
+	files := func(cs []Candidate) map[string]bool {
+		out := map[string]bool{}
+		for _, c := range cs {
+			out[c.File] = true
+		}
+		return out
+	}
+	reached := fakeReachTools{production: map[string]bool{store.File: true, rule.File: true, other.File: true}}
+	e := FocusedEngine{UltraLight: true, Tools: reached}
+	initial, reserve := e.seedCandidatesWithContext(nil, []Candidate{form, test, readme, store, other, rule, mig})
+	got := files(initial)
+	if !got[test.File] || !got[rule.File] || got[other.File] || !files(reserve)[other.File] {
+		t.Fatalf("domain test must bring its own package file only: initial=%v reserve=%v", got, files(reserve))
+	}
+	initial, _ = e.seedCandidatesWithContext(nil, []Candidate{form, readme, store, mig, rule})
+	if files(initial)[rule.File] {
+		t.Fatalf("a domain file without a seeded package test is not seeded: %v", files(initial))
+	}
+	unreached := FocusedEngine{UltraLight: true, Tools: fakeReachTools{production: map[string]bool{store.File: true, rule.File: false}}}
+	initial, _ = unreached.seedCandidatesWithContext(nil, []Candidate{form, test, readme, store, rule, mig})
+	if files(initial)[rule.File] {
+		t.Fatalf("an unreached domain file was seeded: %v", files(initial))
+	}
+}
