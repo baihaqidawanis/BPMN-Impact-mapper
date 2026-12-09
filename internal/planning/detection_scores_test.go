@@ -40,11 +40,17 @@ var expectedPatterns = map[string]string{
 	"simple-erp/poc-patterns-v9/redo-ap-resolve-holdout": "redo",
 	"simple-erp/poc-patterns-v9/switch-adj-post-holdout": "switch",
 	"simple-erp/poc-patterns-v9/nfc-adj-create-holdout":  "nfc",
-	"pln-project-tracker/tau-skip":                       "skip",
-	"pln-project-tracker/tau-skip-drawn":                 "skip",
-	"pln-project-tracker/tau-redo":                       "redo",
-	"pln-project-tracker/tau-switch":                     "switch",
-	"pln-project-tracker/nfc-stored":                     "nfc",
+	// Held-out pairs of the v10 evaluation, as designed in 5a4cd21. The
+	// add-task, add-gateway and control pairs hold no pattern.
+	"simple-erp/poc-patterns-v10/skip-delivery-reverse-holdout":          "skip",
+	"simple-erp/poc-patterns-v10/redo-settings-timezone-holdout":         "redo",
+	"simple-erp/poc-patterns-v10/switch-ap-match-rounding-holdout":       "switch",
+	"simple-erp/poc-patterns-v10/nfc-ap-payment-post-void-route-holdout": "nfc",
+	"pln-project-tracker/tau-skip":                                       "skip",
+	"pln-project-tracker/tau-skip-drawn":                                 "skip",
+	"pln-project-tracker/tau-redo":                                       "redo",
+	"pln-project-tracker/tau-switch":                                     "switch",
+	"pln-project-tracker/nfc-stored":                                     "nfc",
 }
 
 // supersededPairs were rebuilt so that before.bpmn is the canonical

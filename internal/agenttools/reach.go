@@ -296,6 +296,7 @@ func (s *Snapshot) TestsReaching(file string) []planning.ReachingTest {
 			dir := r.dir[file]
 			fact.Direct = r.dir[t] == dir || r.imports[t][dir]
 			fact.Calls = s.goTestCalls(t, file)
+			fact.Through = s.goTestThrough(t, file, reached, fact.Calls)
 		} else {
 			for _, target := range s.scripts().imports[t] {
 				if target == file {
@@ -337,24 +338,7 @@ func (s *Snapshot) goTestCalls(test, file string) []string {
 			}
 		}
 	})
-	s.declOnce.Do(func() {
-		s.declNames = map[string][]string{}
-		fset := token.NewFileSet()
-		for f, content := range s.files {
-			if !strings.HasSuffix(f, ".go") || isGoTestFile(f) {
-				continue
-			}
-			tree, err := parser.ParseFile(fset, f, content, parser.SkipObjectResolution)
-			if err != nil {
-				continue
-			}
-			for _, d := range tree.Decls {
-				if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name != "_" && fn.Name.Name != "init" {
-					s.declNames[f] = append(s.declNames[f], fn.Name.Name)
-				}
-			}
-		}
-	})
+	s.goDecls()
 	called := s.callNames[test]
 	seen := map[string]bool{}
 	var out []string
@@ -368,9 +352,111 @@ func (s *Snapshot) goTestCalls(test, file string) []string {
 	return out
 }
 
-// goCallNames lists the names a Go file calls: plain functions, selected
-// functions and methods, and generic instantiations.
-func goCallNames(tree *ast.File) map[string]bool {
+// goFuncCalls is one production declaration of a function or method name and
+// the names its body calls.
+type goFuncCalls struct {
+	file  string
+	calls map[string]bool
+}
+
+// goDecls parses the Go production files once: the functions and methods each
+// declares, and the names each declaration's body calls.
+func (s *Snapshot) goDecls() {
+	s.declOnce.Do(func() {
+		s.declNames = map[string][]string{}
+		s.funcCalls = map[string][]goFuncCalls{}
+		files := make([]string, 0, len(s.files))
+		for f := range s.files {
+			if strings.HasSuffix(f, ".go") && !isGoTestFile(f) {
+				files = append(files, f)
+			}
+		}
+		sort.Strings(files)
+		fset := token.NewFileSet()
+		for _, f := range files {
+			tree, err := parser.ParseFile(fset, f, s.files[f], parser.SkipObjectResolution)
+			if err != nil {
+				continue
+			}
+			for _, d := range tree.Decls {
+				fn, ok := d.(*ast.FuncDecl)
+				if !ok || fn.Name.Name == "_" || fn.Name.Name == "init" {
+					continue
+				}
+				s.declNames[f] = append(s.declNames[f], fn.Name.Name)
+				calls := map[string]bool{}
+				if fn.Body != nil {
+					calls = goCallNames(fn.Body)
+				}
+				s.funcCalls[fn.Name.Name] = append(s.funcCalls[fn.Name.Name], goFuncCalls{file: f, calls: calls})
+			}
+		}
+	})
+}
+
+// GoFuncNames lists, sorted, the functions and methods declared in a Go
+// production file of the snapshot.
+func (s *Snapshot) GoFuncNames(file string) []string {
+	if s == nil || !strings.HasSuffix(file, ".go") || isGoTestFile(file) {
+		return nil
+	}
+	s.goDecls()
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range s.declNames[file] {
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// goTestThrough lists the functions and methods declared in a Go production
+// file that a Go test reaches through one production function it calls by
+// name: an integration test that calls a service method which calls the
+// store method of another name. Only declarations inside the test's static
+// reach count, the wiring an entry point also calls is left out on both
+// steps, and names the test calls directly are not repeated. Names are not
+// resolved to types.
+func (s *Snapshot) goTestThrough(test, file string, reached map[string]bool, direct []string) []string {
+	s.goDecls()
+	declared := map[string]bool{}
+	for _, name := range s.declNames[file] {
+		declared[name] = true
+	}
+	skip := map[string]bool{}
+	for _, name := range direct {
+		skip[name] = true
+	}
+	found := map[string]bool{}
+	for name := range s.callNames[test] {
+		if s.wiringNames[name] {
+			continue
+		}
+		for _, decl := range s.funcCalls[name] {
+			if !reached[decl.file] {
+				continue
+			}
+			for callee := range decl.calls {
+				if declared[callee] && !skip[callee] && !s.wiringNames[callee] {
+					found[callee] = true
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(found))
+	for name := range found {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// goCallNames lists the names a Go syntax tree calls: plain functions,
+// selected functions and methods, and generic instantiations.
+func goCallNames(tree ast.Node) map[string]bool {
 	names := map[string]bool{}
 	ast.Inspect(tree, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok {

@@ -45,7 +45,8 @@ type Snapshot struct {
 	callNames   map[string]map[string]bool // Go test file -> names it calls
 	wiringNames map[string]bool            // names a package main calls
 	declOnce    sync.Once
-	declNames   map[string][]string // Go production file -> functions and methods it declares
+	declNames   map[string][]string      // Go production file -> functions and methods it declares
+	funcCalls   map[string][]goFuncCalls // function or method name -> its production declarations
 }
 
 func digest(v any) string {

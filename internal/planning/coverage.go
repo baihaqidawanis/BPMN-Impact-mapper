@@ -219,31 +219,10 @@ func (e FocusedEngine) discoverCoverageTests(ctx context.Context, b *EvidenceBun
 		pick := facts[0]
 		cand, seen := discovered[pick.File]
 		if !seen {
-			terms := append([]string(nil), pick.Calls...)
-			query := ""
-			for _, word := range terms {
-				if len(query)+len(word)+1 <= 200 {
-					query = strings.TrimSpace(query + " " + word)
-				}
-			}
-			result, err := e.Tools.Execute(ctx, ToolRequest{Name: "inspect_source", File: pick.File, Query: query})
-			if err != nil || result.Error != "" {
+			var ok bool
+			if cand, ok = e.discoveredTestCandidate(ctx, pick, file, pick.Calls); !ok {
 				continue
 			}
-			var evidence []EvidenceItem
-			for _, found := range result.Candidates {
-				if found.File == pick.File {
-					evidence = MergeAgentEvidence(evidence, found.Evidence, true)
-				}
-			}
-			if len(evidence) == 0 {
-				continue
-			}
-			module, layer := pick.Module, pick.Layer
-			if layer == "" {
-				layer = "test"
-			}
-			cand = Candidate{File: pick.File, Module: module, Layer: layer, SuggestedAction: domain.ActionVerify, Origin: DiscoveredTestOrigin, PairedWith: file, Evidence: evidence}
 			discovered[pick.File] = cand
 		}
 		how := " and calls " + strings.Join(pick.Calls, ", ")
@@ -266,6 +245,37 @@ func (e FocusedEngine) discoverCoverageTests(ctx context.Context, b *EvidenceBun
 		}
 	}
 	return out
+}
+
+// discoveredTestCandidate reads an existing test the host adds from the
+// reach facts, with terms (names the test calls) as the inspection query, and
+// returns it as a VERIFY candidate paired with the planned file. A test whose
+// source cannot be read is not added.
+func (e FocusedEngine) discoveredTestCandidate(ctx context.Context, pick ReachingTest, file string, terms []string) (Candidate, bool) {
+	query := ""
+	for _, word := range terms {
+		if len(query)+len(word)+1 <= 200 {
+			query = strings.TrimSpace(query + " " + word)
+		}
+	}
+	result, err := e.Tools.Execute(ctx, ToolRequest{Name: "inspect_source", File: pick.File, Query: query})
+	if err != nil || result.Error != "" {
+		return Candidate{}, false
+	}
+	var evidence []EvidenceItem
+	for _, found := range result.Candidates {
+		if found.File == pick.File {
+			evidence = MergeAgentEvidence(evidence, found.Evidence, true)
+		}
+	}
+	if len(evidence) == 0 {
+		return Candidate{}, false
+	}
+	layer := pick.Layer
+	if layer == "" {
+		layer = "test"
+	}
+	return Candidate{File: pick.File, Module: pick.Module, Layer: layer, SuggestedAction: domain.ActionVerify, Origin: DiscoveredTestOrigin, PairedWith: file, Evidence: evidence}, true
 }
 
 func isGoTestSourcePath(file string) bool {

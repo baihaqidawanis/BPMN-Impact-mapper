@@ -28,12 +28,23 @@ type ReachingTest struct {
 	// test calls by name, without the wiring an entry point also calls (Go
 	// only; names are not resolved to types).
 	Calls []string
+	// Through names the functions and methods declared in the file that the
+	// test reaches through one production function it calls by name, such
+	// as a store method behind a service method of another name; names in
+	// Calls are not repeated (Go only).
+	Through []string
 }
 
 // TestDiscoveryCatalog lists the tests of the snapshot whose static import
 // reach holds a production file, in path order.
 type TestDiscoveryCatalog interface {
 	TestsReaching(file string) []ReachingTest
+}
+
+// GoDeclCatalog lists the functions and methods declared in a Go production
+// file of the snapshot.
+type GoDeclCatalog interface {
+	GoFuncNames(file string) []string
 }
 
 const (

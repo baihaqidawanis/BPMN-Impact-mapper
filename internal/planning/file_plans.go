@@ -72,7 +72,12 @@ type focusedPause func(message string, cause error, details ...string) (AgentSes
 type fileGroup struct {
 	File      string
 	Decisions []CandidateDecision
+	Rank      int // fileGroupRank: implementation, schema, test, documentation
 }
+
+// testGroupRank is the first fileGroupRank planned after the production
+// files: tests, then documentation.
+const testGroupRank = 2
 
 // precollectSource runs, before any model turn, the inspections the Analyst
 // would get after its first verdicts (every seed treated as uncertain) and
@@ -287,8 +292,8 @@ func fileGroups(b EvidenceBundle, decisions []CandidateDecision) []fileGroup {
 			if !ok {
 				i = len(groups)
 				index[d.File] = i
-				groups = append(groups, fileGroup{File: d.File})
 				rank[d.File] = fileGroupRank(c)
+				groups = append(groups, fileGroup{File: d.File, Rank: rank[d.File]})
 			}
 			groups[i].Decisions = append(groups[i].Decisions, d)
 		}
@@ -1011,7 +1016,31 @@ func (e FocusedEngine) runFilePlans(ctx context.Context, id string, original Evi
 	s.Bundle, s.Decisions = e.RefineTargets(ctx, s.Bundle, s.Decisions)
 	groups := fileGroups(s.Bundle, s.Decisions)
 	s.FocusedReview.BatchesTotal += len(groups)
-	for gi, g := range groups {
+	split := len(groups)
+	for i, g := range groups {
+		if g.Rank >= testGroupRank {
+			split = i
+			break
+		}
+	}
+	for gi := 0; ; gi++ {
+		if gi == split && ctx.Err() == nil {
+			// Tests and documentation follow the production plans: the plans
+			// and the call facts decide which tests check what was planned.
+			s.Decisions = e.RetargetTests(ctx, &s.Bundle, s.Decisions, s.Draft)
+			var later []fileGroup
+			for _, g := range fileGroups(s.Bundle, s.Decisions) {
+				if g.Rank >= testGroupRank {
+					later = append(later, g)
+				}
+			}
+			s.FocusedReview.BatchesTotal += len(later) - (len(groups) - split)
+			groups = append(groups[:split:split], later...)
+		}
+		if gi >= len(groups) {
+			break
+		}
+		g := groups[gi]
 		if cause := ctx.Err(); cause != nil {
 			out, err = pause("Focused file planning interrupted; completed analyses and file plans are preserved.", cause)
 			return nil, true, out, err
