@@ -454,9 +454,10 @@ func TestPairedDomainRuleIsReadBeyondTheRoleReads(t *testing.T) {
 		}}
 	role := []ToolRequest{{Name: "inspect_source", File: "backend/internal/masterdata/adapter/postgres/settings.go"}}
 	got := pairedDomainReads(change, role)
-	if len(got) != 1 || got[0].File != "backend/internal/masterdata/domain/settings.go" || got[0].Name != "inspect_source" ||
-		!strings.Contains(got[0].Query, "OrganizationSettings.Validate") {
-		t.Fatalf("paired domain rule must get one read: %+v", got)
+	if len(got) != 2 || got[0].File != "backend/internal/masterdata/domain/settings_test.go" || got[0].Name != "inspect_source" ||
+		!strings.Contains(got[0].Query, "TestOrganizationSettingsDefaultsAndValidation") ||
+		got[1].File != "backend/internal/masterdata/domain/settings.go" || !strings.Contains(got[1].Query, "OrganizationSettings.Validate") {
+		t.Fatalf("the paired domain rule and its test must get one read each: %+v", got)
 	}
 	if again := pairedDomainReads(change, append(role, got...)); len(again) != 0 {
 		t.Fatalf("a file already read is read again: %+v", again)

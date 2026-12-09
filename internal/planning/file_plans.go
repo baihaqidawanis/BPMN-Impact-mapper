@@ -146,11 +146,11 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 }
 
 // pairedDomainReads inspects, beyond the per-role reads, each seeded
-// production file of a domain package whose unit test is also seeded (the
-// pair pairDomainTests seeds). The other backend seed of the change takes the
-// backend read, so without this the domain rule reaches the Analyst and the
-// Planner as retrieval excerpts only, and a plan cannot edit a file whose
-// source no tool has read.
+// production file of a domain package whose unit test is also seeded, and
+// that test (the pair pairDomainTests seeds). The other seeds of the change
+// take the per-role reads, so without this the domain rule and its test reach
+// the Analyst and the Planner as retrieval excerpts only, and a plan cannot
+// edit a file whose source no tool has read.
 func pairedDomainReads(change ChangeInput, requests []ToolRequest) []ToolRequest {
 	read := map[string]bool{}
 	for _, q := range requests {
@@ -158,16 +158,21 @@ func pairedDomainReads(change ChangeInput, requests []ToolRequest) []ToolRequest
 			read[q.File] = true
 		}
 	}
-	testDirs := map[string]bool{}
-	for _, c := range change.Candidates {
-		if lightFileRole(c.File, c.Module, c.Layer) == "test" && isDomainSourcePath(c.File, c.Layer) {
-			testDirs[path.Dir(filepathSlash(c.File))] = true
+	paired := func(role string) map[string]bool {
+		dirs := map[string]bool{}
+		for _, c := range change.Candidates {
+			if lightFileRole(c.File, c.Module, c.Layer) == role && isDomainSourcePath(c.File, c.Layer) {
+				dirs[path.Dir(filepathSlash(c.File))] = true
+			}
 		}
+		return dirs
 	}
+	testDirs, ruleDirs := paired("test"), paired("backend")
 	var out []ToolRequest
 	for _, c := range change.Candidates {
-		if read[c.File] || lightFileRole(c.File, c.Module, c.Layer) != "backend" || !isDomainSourcePath(c.File, c.Layer) ||
-			!testDirs[path.Dir(filepathSlash(c.File))] {
+		role, dir := lightFileRole(c.File, c.Module, c.Layer), path.Dir(filepathSlash(c.File))
+		if read[c.File] || !isDomainSourcePath(c.File, c.Layer) || !testDirs[dir] || !ruleDirs[dir] ||
+			(role != "backend" && role != "test") {
 			continue
 		}
 		query := ""
