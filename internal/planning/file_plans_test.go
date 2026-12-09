@@ -467,3 +467,67 @@ func TestPairedDomainRuleIsReadBeyondTheRoleReads(t *testing.T) {
 		t.Fatalf("a domain file without a seeded package test got a read: %+v", none)
 	}
 }
+
+// spanningSourceTools answers an inspection with a file window whose lines
+// two functions own, and a function read with that function.
+type spanningSourceTools struct{ calls *[]string }
+
+func (spanningSourceTools) Identity() string { return "spanning-source" }
+func (t spanningSourceTools) Execute(_ context.Context, q ToolRequest) (ToolResult, error) {
+	*t.calls = append(*t.calls, q.Name+" "+q.File+" "+q.Symbol)
+	switch q.Name {
+	case "inspect_source":
+		return ToolResult{Candidates: []Candidate{{File: q.File, Module: "backend", Layer: "adapter", Evidence: []EvidenceItem{
+			{ID: "win-1", Type: "SOURCE_TOOL", Location: q.File + ":29", Excerpt: "func (s Store) ListRequests() {"},
+			{ID: "win-2", Type: "AST_SOURCE_SCOPE", Location: q.File, Excerpt: "Go AST owners of inspected source spans: Store.ListRequests lines 29-40; Store.CreateRequest lines 104-150. Not a dependency proof."},
+		}}}}, nil
+	case "read_function":
+		return ToolResult{Candidates: []Candidate{{File: q.File, Symbol: q.Symbol, Module: "backend", Layer: "adapter", Evidence: []EvidenceItem{
+			{ID: "fn-1", Type: "SOURCE_TOOL", Location: q.File + ":104", Excerpt: "func (s Store) CreateRequest(ctx context.Context, in RequestInput) error {"},
+		}}}}, nil
+	}
+	return ToolResult{}, nil
+}
+
+func TestRedoPrecollectReadsTheSeededFunctionWhenAWindowSpansSeveral(t *testing.T) {
+	store := "backend/internal/purchasing/adapter/postgres/store.go"
+	bundle := EvidenceBundle{Changes: []ChangeInput{{ChangeType: domain.ModifySequenceFlow, ElementID: "RetryDuplicateProduct", ElementName: "Produk muncul di dua line",
+		Candidates: []Candidate{{File: store, Symbol: "Store.CreateRequest", Module: "backend", Layer: "adapter", SuggestedAction: domain.ActionVerify,
+			Evidence: []EvidenceItem{{ID: "bm25", Type: "BM25", Location: store + ":104", Excerpt: "CreateRequest"}}}}}}}
+	// A redo whose failed check sends the user back (no stale version).
+	bundle.ProcessContext = experimentPair(t, "simple-erp", "poc-patterns-v10", "redo-settings-timezone-holdout")
+	if !hasClientRouteRedo(bundle.ProcessContext) {
+		t.Fatal("fixture must be a client-route redo")
+	}
+	var calls []string
+	got, read := FocusedEngine{Tools: spanningSourceTools{&calls}}.precollectSource(context.Background(), bundle, 4)
+	ids := map[string]bool{}
+	for _, ev := range got.Changes[0].Candidates[0].Evidence {
+		ids[ev.ID] = true
+	}
+	if !ids["fn-1"] || ids["win-1"] || len(read) != 2 || len(calls) != 2 || calls[1] != "read_function "+store+" Store.CreateRequest" {
+		t.Fatalf("a window that attaches to no seed must be followed by a read of the seeded function: calls=%v evidence=%v", calls, ids)
+	}
+	plan := FilePlan{CurrentBehavior: "accepts duplicate lines", TargetBehavior: "rejects them", DesignRationale: "redo", ProposedChanges: []string{"check"},
+		AcceptanceChecks: []string{"rejected"}, EvidenceIDs: []string{"fn-1"}}
+	if !SupportsVerifiedEdit(got.Changes[0].Candidates[0], plan) {
+		t.Fatal("the function read must give the seed source evidence for an edit")
+	}
+
+	// A stale-version redo is answered by the existing version check.
+	version := bundle
+	version.ProcessContext = experimentPair(t, "simple-erp", "poc-patterns-v6", "redo-po-issue-holdout")
+	calls = nil
+	FocusedEngine{Tools: spanningSourceTools{&calls}}.precollectSource(context.Background(), version, 4)
+	if len(calls) != 1 {
+		t.Fatalf("a version-retry redo must not get a function read: %v", calls)
+	}
+
+	// A file seeded at file level takes the window; no function read follows.
+	bundle.Changes[0].Candidates[0].Symbol = ""
+	calls = nil
+	FocusedEngine{Tools: spanningSourceTools{&calls}}.precollectSource(context.Background(), bundle, 4)
+	if len(calls) != 1 {
+		t.Fatalf("a file-level seed must not get a function read: %v", calls)
+	}
+}

@@ -107,6 +107,13 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 		uncertain = append(uncertain, CandidateDecision{ChangeType: change.ChangeType, ElementID: change.ElementID, File: c.File, Symbol: c.Symbol, Verdict: VerdictWeak})
 	}
 	var read []ToolObservation
+	// A redo whose condition names no stale version routes a failed check of
+	// the request back to the user, so the function that runs those checks
+	// has to change; a version retry is answered by the existing version
+	// check. The condition is read, not the documentation, which may mention
+	// the version only as data the failure leaves alone.
+	readSeededFunction := hasClientRouteRedo(input.ProcessContext) &&
+		!redoVersionDocCue.MatchString(extractRedoContract(input.ProcessContext).Condition)
 	requests := weakSourceRequests(input, uncertain, limit)
 	requests = append(requests, pairedDomainReads(change, requests)...)
 	for _, q := range requests {
@@ -131,13 +138,21 @@ func (e FocusedEngine) precollectSource(ctx context.Context, input EvidenceBundl
 				}
 			}
 		}
-		sourceRead := q.Name == "read_source" || q.Name == "inspect_source" || q.Name == "read_function"
-		for _, found := range result.Candidates {
-			if k := matchingSeed(seeds, found, q.Name); k >= 0 {
-				seeds[k].Evidence = MergeAgentEvidence(append([]EvidenceItem(nil), seeds[k].Evidence...), found.Evidence, sourceRead)
+		attached := attachSourceResult(seeds, q, result)
+		read = append(read, ToolObservation{Request: q, Result: result})
+		if attached || !readSeededFunction || q.Name != "inspect_source" || ctx.Err() != nil {
+			continue
+		}
+		// The inspected lines span several functions, so the file window
+		// attaches to no seed when the file is seeded as one function only.
+		// Read that function instead, or its plan has no source to edit.
+		if symbol := soleSeedFunction(seeds, q.File); symbol != "" {
+			fn := ToolRequest{Name: "read_function", File: q.File, Symbol: symbol}
+			if found, err := e.Tools.Execute(ctx, fn); err == nil {
+				attachSourceResult(seeds, fn, found)
+				read = append(read, ToolObservation{Request: fn, Result: found})
 			}
 		}
-		read = append(read, ToolObservation{Request: q, Result: result})
 	}
 	input.Changes = []ChangeInput{change}
 	input.Changes[0].Candidates = seeds
@@ -188,6 +203,35 @@ func pairedDomainReads(change ChangeInput, requests []ToolRequest) []ToolRequest
 		read[c.File] = true
 	}
 	return out
+}
+
+// attachSourceResult merges each candidate of a source tool result into the
+// seed it matches and reports whether any matched.
+func attachSourceResult(seeds []Candidate, q ToolRequest, result ToolResult) bool {
+	sourceRead := q.Name == "read_source" || q.Name == "inspect_source" || q.Name == "read_function"
+	attached := false
+	for _, found := range result.Candidates {
+		if k := matchingSeed(seeds, found, q.Name); k >= 0 {
+			seeds[k].Evidence = MergeAgentEvidence(append([]EvidenceItem(nil), seeds[k].Evidence...), found.Evidence, sourceRead)
+			attached = true
+		}
+	}
+	return attached
+}
+
+// soleSeedFunction is the symbol of file's only seed when that seed names a
+// function, or "" (no seed, a file-level seed, or several seeds of file).
+func soleSeedFunction(seeds []Candidate, file string) string {
+	symbol, n := "", 0
+	for _, c := range seeds {
+		if c.File == file {
+			symbol, n = c.Symbol, n+1
+		}
+	}
+	if n != 1 {
+		return ""
+	}
+	return symbol
 }
 
 // matchingSeed mirrors how a source tool result is attached during analysis:
