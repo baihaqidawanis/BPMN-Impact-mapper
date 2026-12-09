@@ -419,6 +419,25 @@ func (s *Snapshot) GoFuncNames(file string) []string {
 	return out
 }
 
+// GoFuncFiles lists the Go production files that declare a function or
+// method of this name (receivers are not told apart).
+func (s *Snapshot) GoFuncFiles(name string) []string {
+	if s == nil || name == "" {
+		return nil
+	}
+	s.goDecls()
+	seen := map[string]bool{}
+	var out []string
+	for _, d := range s.funcCalls[name] {
+		if !seen[d.file] {
+			seen[d.file] = true
+			out = append(out, d.file)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // goTestThrough lists the functions and methods declared in a Go production
 // file that a Go test reaches through one production function it calls by
 // name: an integration test that calls a service method which calls the

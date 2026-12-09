@@ -92,7 +92,68 @@ func validatePlanScopeWithTools(pc *domain.ProcessContext, candidate Candidate, 
 	if err := validateForeignTableEdit(tools, p); err != nil {
 		return err
 	}
+	if err := validateForeignFunctionEdit(tools, p); err != nil {
+		return err
+	}
 	return validateTestOnlyDomainMethodEdit(tools, p)
+}
+
+// GoFuncFileCatalog is optionally implemented by SourceTools. It lists the Go
+// production files that declare a function or method of a name.
+type GoFuncFileCatalog interface {
+	GoFuncFiles(name string) []string
+}
+
+// validateForeignFunctionEdit rejects an edit of a Go production file whose
+// plan names, in code spans or as its symbol, functions that only other files
+// declare and none this file declares: the plan describes a change of those
+// files. A plan that names one function of its own file gets no verdict.
+func validateForeignFunctionEdit(tools SourceTools, p FilePlan) error {
+	if (p.Action != domain.ActionModify && p.Action != domain.ActionAdd) || isTestSourcePath(p.File) ||
+		!strings.HasSuffix(strings.ToLower(p.File), ".go") {
+		return nil
+	}
+	decls, ok := tools.(GoDeclCatalog)
+	index, ok2 := tools.(GoFuncFileCatalog)
+	if !ok || !ok2 {
+		return nil
+	}
+	own := map[string]bool{}
+	for _, name := range decls.GoFuncNames(p.File) {
+		own[name] = true
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	words := []string{}
+	if symbol := strings.TrimSpace(p.Symbol); symbol != "" {
+		words = append(words, planIdentifier.FindAllString(symbol, -1)...)
+	}
+	for _, text := range append(append([]string{p.Summary}, p.ProposedChanges...), p.Steps...) {
+		for _, span := range planCodeSpan.FindAllStringSubmatch(text, -1) {
+			if !strings.ContainsAny(span[1], `/\`) {
+				words = append(words, planIdentifier.FindAllString(span[1], -1)...)
+			}
+		}
+	}
+	foreign := map[string]bool{}
+	for _, word := range words {
+		if own[word] {
+			return nil
+		}
+		if len(index.GoFuncFiles(word)) > 0 {
+			foreign[word] = true
+		}
+	}
+	if len(foreign) == 0 {
+		return nil
+	}
+	list := make([]string, 0, len(foreign))
+	for name := range foreign {
+		list = append(list, name)
+	}
+	sort.Strings(list)
+	return fmt.Errorf("%w: the plan for %q changes %s, which other files declare, and names no function of this file, so the change does not go here; return NO_CHANGE (NO_ACTION) with empty edits for this file and keep the change in the file that declares it", ErrAgentPlanIncomplete, p.File, strings.Join(list, ", "))
 }
 
 // SQLTableUseCatalog is optionally implemented by SourceTools. It lists the

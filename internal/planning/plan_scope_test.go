@@ -514,3 +514,52 @@ func TestForeignTableEditIsRejected(t *testing.T) {
 		}
 	}
 }
+
+// funcFileTools reports the functions each Go file declares.
+type funcFileTools struct{ decls map[string][]string }
+
+func (funcFileTools) Identity() string { return "func-files" }
+func (funcFileTools) Execute(context.Context, ToolRequest) (ToolResult, error) {
+	return ToolResult{}, nil
+}
+func (t funcFileTools) GoFuncNames(file string) []string { return t.decls[file] }
+func (t funcFileTools) GoFuncFiles(name string) []string {
+	var out []string
+	for file, names := range t.decls {
+		for _, n := range names {
+			if n == name {
+				out = append(out, file)
+			}
+		}
+	}
+	return out
+}
+
+func TestForeignFunctionEditIsRejected(t *testing.T) {
+	handler := "backend/internal/purchasing/adapter/http/handler.go"
+	service := "backend/internal/purchasing/application/service.go"
+	tools := funcFileTools{decls: map[string][]string{
+		handler: {"prAction", "decode"},
+		service: {"IssueOrder", "ConvertToOrder"},
+		"backend/internal/purchasing/adapter/postgres/store.go": {"GetOrder", "IssueOrder"},
+	}}
+	plan := FilePlan{File: handler, Action: domain.ActionModify,
+		ProposedChanges: []string{"Modify `Service.IssueOrder` to read the stored route with `Store.GetOrder` before issuing."}}
+	err := validatePlanScopeWithTools(nil, Candidate{}, plan, tools)
+	if !errors.Is(err, ErrAgentPlanIncomplete) || !strings.Contains(err.Error(), "GetOrder, IssueOrder") {
+		t.Fatalf("a handler plan that changes service and store functions was accepted: %v", err)
+	}
+	for name, p := range map[string]FilePlan{
+		"names its own":   {File: handler, Action: domain.ActionModify, ProposedChanges: []string{"In `Handler.prAction`, map the error of `Service.IssueOrder` to 403."}},
+		"own symbol":      {File: handler, Symbol: "Handler.prAction", Action: domain.ActionModify, ProposedChanges: []string{"Pass the role to `IssueOrder`."}},
+		"names nothing":   {File: handler, Action: domain.ActionModify, ProposedChanges: []string{"Return 403 when the route forbids the role."}},
+		"new function":    {File: handler, Action: domain.ActionModify, ProposedChanges: []string{"Add `issueRoute` and call it."}},
+		"no edit":         {File: handler, Action: domain.ActionNoAction, ProposedChanges: []string{"`Service.IssueOrder` holds the check."}},
+		"test file":       {File: "backend/internal/purchasing/adapter/http/handler_test.go", Action: domain.ActionModify, ProposedChanges: []string{"Call `IssueOrder`."}},
+		"file of no func": {File: "backend/internal/purchasing/domain/types.go", Action: domain.ActionModify, ProposedChanges: []string{"Add a field used by `IssueOrder`."}},
+	} {
+		if err := validateForeignFunctionEdit(tools, p); err != nil {
+			t.Errorf("%s: rejected: %v", name, err)
+		}
+	}
+}
