@@ -183,6 +183,18 @@ result. Either way the seven cases then become development cases, and a v10
 is judged on new held-out cases written and committed before its code
 changes.
 
+## Run list change (9 December 2026, evening)
+
+Before any v9 run, Haqi asked Claude to run the four pattern cases first
+(`skip-po-cancel-holdout`, `redo-ap-resolve-holdout`,
+`switch-adj-post-holdout`, `nfc-adj-create-holdout`) and to check them
+against their references. They run through the same API the web uses (Mapping
+hybrid, Top 10; Planning Ultra Light, Fast, all changes), with a copy of
+`bin/mapper-server-v9.exe` and the flags above, recorded by `eval_v5.cmd_run`
+in `experiments/eval-v9/test-v9/runs.csv`. The three other cases stay in the
+run list and may be run later the same way or from the web; the outcome rule
+then reads over the cases that were run, and the book states which.
+
 ## Change control
 
 No code, prompt or parameter change after the first `test-v9` run starts. A
