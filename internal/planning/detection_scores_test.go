@@ -34,11 +34,17 @@ var expectedPatterns = map[string]string{
 	// Held-out pairs of the v8 evaluation, annotated when they were built.
 	"simple-erp/poc-patterns-v8/skip-master-status-holdout": "skip",
 	"simple-erp/poc-patterns-v8/nfc-ap-invoice-holdout":     "nfc",
-	"pln-project-tracker/tau-skip":                          "skip",
-	"pln-project-tracker/tau-skip-drawn":                    "skip",
-	"pln-project-tracker/tau-redo":                          "redo",
-	"pln-project-tracker/tau-switch":                        "switch",
-	"pln-project-tracker/nfc-stored":                        "nfc",
+	// Held-out pairs of the v9 evaluation, annotated when they were built.
+	// The add-task, add-gateway and control pairs hold no pattern.
+	"simple-erp/poc-patterns-v9/skip-po-cancel-holdout":  "skip",
+	"simple-erp/poc-patterns-v9/redo-ap-resolve-holdout": "redo",
+	"simple-erp/poc-patterns-v9/switch-adj-post-holdout": "switch",
+	"simple-erp/poc-patterns-v9/nfc-adj-create-holdout":  "nfc",
+	"pln-project-tracker/tau-skip":                       "skip",
+	"pln-project-tracker/tau-skip-drawn":                 "skip",
+	"pln-project-tracker/tau-redo":                       "redo",
+	"pln-project-tracker/tau-switch":                     "switch",
+	"pln-project-tracker/nfc-stored":                     "nfc",
 }
 
 // supersededPairs were rebuilt so that before.bpmn is the canonical

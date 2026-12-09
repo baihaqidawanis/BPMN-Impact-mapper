@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" xmlns:tns="https://simple-erp.local/bpm-haqi/role-staff-l3-inv-balances" id="Definitions_role_staff_l3_inv_balances" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-inv-balances" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_inv_balances" name="Lihat saldo per gudang dan produk - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Semua role; saldo saat ini, tanpa mutasi.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_inv_balances">
+      <bpmn:lane id="Lane_role_staff_l3_inv_balances_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_inv_balances_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_read</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_Flow_3_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_inv_balances_Flow_4_prepare_result</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_inv_balances_start" name="Perlu informasi">
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_inv_balances_input" name="Buka halaman saldo stok">
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_inv_balances_read" name="Autentikasi dan baca data">
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_inv_balances_valid" name="Baca berhasil?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_0" sourceRef="role_staff_l3_inv_balances_start" targetRef="role_staff_l3_inv_balances_input"/>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_1" sourceRef="role_staff_l3_inv_balances_input" targetRef="role_staff_l3_inv_balances_read"/>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_2" sourceRef="role_staff_l3_inv_balances_read" targetRef="role_staff_l3_inv_balances_valid"/>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_3" name="Ya; Data ditampilkan; tanpa perubahan" sourceRef="role_staff_l3_inv_balances_valid" targetRef="role_staff_l3_inv_balances_Flow_3_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_4" name="Tidak; Gagal membaca; tampilkan pesan" sourceRef="role_staff_l3_inv_balances_valid" targetRef="role_staff_l3_inv_balances_Flow_4_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="role_staff_l3_inv_balances_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_inv_balances_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sendTask id="role_staff_l3_inv_balances_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_inv_balances_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_result_to_end" sourceRef="role_staff_l3_inv_balances_result_activity" targetRef="role_staff_l3_inv_balances_done"/>
+    <bpmn:exclusiveGateway id="role_staff_l3_inv_balances_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_3_prepared</bpmn:incoming>
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_4_prepared</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_inv_balances_Flow_3_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_3_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_3_prepared" sourceRef="role_staff_l3_inv_balances_Flow_3_prepare_result" targetRef="role_staff_l3_inv_balances_result_merge"/>
+    <bpmn:task id="role_staff_l3_inv_balances_Flow_4_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_inv_balances_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_inv_balances_Flow_4_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_Flow_4_prepared" sourceRef="role_staff_l3_inv_balances_Flow_4_prepare_result" targetRef="role_staff_l3_inv_balances_result_merge"/>
+    <bpmn:sequenceFlow id="role_staff_l3_inv_balances_result_joined" sourceRef="role_staff_l3_inv_balances_result_merge" targetRef="role_staff_l3_inv_balances_result_activity"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_inv_balances">
+    <bpmn:participant id="Pool_role_staff_l3_inv_balances" name="Simple ERP" processRef="Process_role_staff_l3_inv_balances"/>
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram_role_staff_l3_inv_balances">
+    <bpmndi:BPMNPlane id="Plane_role_staff_l3_inv_balances" bpmnElement="Collab_role_staff_l3_inv_balances">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_inv_balances_di" bpmnElement="Pool_role_staff_l3_inv_balances" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="20" y="30" width="1635" height="445"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_inv_balances_1_di" bpmnElement="Lane_role_staff_l3_inv_balances_1" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="50" y="160" width="1605" height="315"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_inv_balances_0_di" bpmnElement="Lane_role_staff_l3_inv_balances_0" isHorizontal="true" bioc:stroke="#000000" bioc:fill="#ffffff" color:background-color="#ffffff" color:border-color="#000000">
+        <dc:Bounds x="50" y="30" width="1605" height="130"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_start_di" bpmnElement="role_staff_l3_inv_balances_start" bioc:stroke="#4caf50" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#4caf50">
+        <dc:Bounds x="105" y="84" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="44.0" y="129" width="160" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_input_di" bpmnElement="role_staff_l3_inv_balances_input" bioc:stroke="#9c27b0" bioc:fill="#f3e5f5" color:background-color="#f3e5f5" color:border-color="#9c27b0">
+        <dc:Bounds x="195" y="62" width="178" height="82"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_read_di" bpmnElement="role_staff_l3_inv_balances_read" bioc:stroke="#ff9800" bioc:fill="#fff3e0" color:background-color="#fff3e0" color:border-color="#ff9800">
+        <dc:Bounds x="435" y="255" width="178" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_valid_di" bpmnElement="role_staff_l3_inv_balances_valid" isMarkerVisible="true" bioc:stroke="#ffc107" bioc:fill="#fff8e1" color:background-color="#fff8e1" color:border-color="#ffc107">
+        <dc:Bounds x="690" y="273" width="54" height="54"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="605" y="240" width="100" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_0_di" bpmnElement="role_staff_l3_inv_balances_Flow_0" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="143" y="103"/>
+        <di:waypoint x="195" y="103"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_1_di" bpmnElement="role_staff_l3_inv_balances_Flow_1" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="373" y="103"/>
+        <di:waypoint x="403" y="103"/>
+        <di:waypoint x="403" y="300"/>
+        <di:waypoint x="435" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_2_di" bpmnElement="role_staff_l3_inv_balances_Flow_2" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="613" y="300"/>
+        <di:waypoint x="690" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_3_di" bpmnElement="role_staff_l3_inv_balances_Flow_3" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="717" y="273"/>
+        <di:waypoint x="717" y="205"/>
+        <di:waypoint x="820" y="205"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="703.5" y="174" width="130" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_4_di" bpmnElement="role_staff_l3_inv_balances_Flow_4" bioc:stroke="#000000" color:border-color="#000000">
+        <di:waypoint x="717" y="327"/>
+        <di:waypoint x="717" y="395"/>
+        <di:waypoint x="820" y="395"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="703.5" y="364" width="130" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_result_activity_di" bpmnElement="role_staff_l3_inv_balances_result_activity" bioc:stroke="#ff9800" bioc:fill="#fff3e0">
+        <dc:Bounds x="1248" y="255" width="200" height="90"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_done_di" bpmnElement="role_staff_l3_inv_balances_done" bioc:stroke="#e53935" bioc:fill="#ffcdd2">
+        <dc:Bounds x="1543" y="281" width="38" height="38"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1482.0" y="326" width="160" height="28"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_result_to_end_di" bpmnElement="role_staff_l3_inv_balances_result_to_end">
+        <di:waypoint x="1448" y="300"/>
+        <di:waypoint x="1543" y="300"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_result_merge_di" bpmnElement="role_staff_l3_inv_balances_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="1118" y="273" width="54" height="54"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_Flow_3_prepare_result_di" bpmnElement="role_staff_l3_inv_balances_Flow_3_prepare_result">
+        <dc:Bounds x="820" y="168" width="205" height="74"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_3_prepared_di" bpmnElement="role_staff_l3_inv_balances_Flow_3_prepared">
+        <di:waypoint x="1025" y="205"/>
+        <di:waypoint x="1145" y="205"/>
+        <di:waypoint x="1145" y="273"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="role_staff_l3_inv_balances_Flow_4_prepare_result_di" bpmnElement="role_staff_l3_inv_balances_Flow_4_prepare_result">
+        <dc:Bounds x="820" y="358" width="205" height="74"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_Flow_4_prepared_di" bpmnElement="role_staff_l3_inv_balances_Flow_4_prepared">
+        <di:waypoint x="1025" y="395"/>
+        <di:waypoint x="1145" y="395"/>
+        <di:waypoint x="1145" y="327"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_inv_balances_result_joined_di" bpmnElement="role_staff_l3_inv_balances_result_joined">
+        <di:waypoint x="1172" y="300"/>
+        <di:waypoint x="1248" y="300"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

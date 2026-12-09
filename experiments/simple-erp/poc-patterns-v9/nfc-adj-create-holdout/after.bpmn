@@ -1,0 +1,316 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_role_staff_l3_adj_create" targetNamespace="https://simple-erp.local/bpm-haqi/role-staff-l3-adj-create" exporter="Simple ERP source-backed documentation" exporterVersion="1">
+  <bpmn:process id="Process_role_staff_l3_adj_create" name="Catat stock opname / adjustment - Staff" isExecutable="false">
+    <bpmn:documentation>Level 3; generator source snapshot; descriptive as-is working tree, not deployed-runtime proof.
+Tidak ada endpoint edit atau copy adjustment saat ini. Pelaksana request: Staff; guard backend tetap berlaku.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_role_staff_l3_adj_create">
+      <bpmn:lane id="Lane_role_staff_l3_adj_create_0" name="Staff">
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_input</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_role_staff_l3_adj_create_1" name="Sistem Simple ERP">
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_effect0</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_effect1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_result_activity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_result_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>role_staff_l3_adj_create_Flow_6_prepare_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LockReviewRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReturnAdjustmentReceipt</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LoadReviewRoute</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReviewRouteDecision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ApplyAdjustmentReview</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RejectReviewRequest</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="AdjustmentReviewer" name="Peninjau adjustment">
+        <bpmn:flowNodeRef>RequestAdjustmentReview</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="role_staff_l3_adj_create_start" name="Kebutuhan aksi">
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="role_staff_l3_adj_create_input" name="UI: satu produk dan counted quantity">
+      <bpmn:documentation>API menerima beberapa line; form saat ini hanya mengirim satu line.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_0</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="role_staff_l3_adj_create_check" name="Warehouse/produk aktif; line ada; counted quantity nonnegatif">
+      <bpmn:documentation>Setelah kontrol akses HTTP; lihat l3-kontrol-request. Tidak ada endpoint edit atau copy adjustment saat ini.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_1</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="role_staff_l3_adj_create_valid" name="Syarat terpenuhi?" gatewayDirection="Diverging">
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_2</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="role_staff_l3_adj_create_effect0" name="Snapshot saldo; simpan counted quantity pada adjustment DRAFT">
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_3</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="role_staff_l3_adj_create_effect1" name="Audit INV-ADJ-001; commit">
+      <bpmn:incoming>ReviewRouteLocked</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_0" sourceRef="role_staff_l3_adj_create_start" targetRef="role_staff_l3_adj_create_input" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_1" sourceRef="role_staff_l3_adj_create_input" targetRef="role_staff_l3_adj_create_check" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_2" sourceRef="role_staff_l3_adj_create_check" targetRef="role_staff_l3_adj_create_valid" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_3" name="Ya" sourceRef="role_staff_l3_adj_create_valid" targetRef="role_staff_l3_adj_create_effect0">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Ya</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_4" sourceRef="role_staff_l3_adj_create_effect0" targetRef="LockReviewRoute" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_5" sourceRef="role_staff_l3_adj_create_effect1" targetRef="ReturnAdjustmentReceipt" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_6" name="Tidak; Ditolak / gagal; tidak commit" sourceRef="role_staff_l3_adj_create_valid" targetRef="role_staff_l3_adj_create_Flow_6_prepare_result">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="text/plain">Tidak</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:endEvent id="role_staff_l3_adj_create_done" name="Respons dikirim">
+      <bpmn:incoming>role_staff_l3_adj_create_result_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sendTask id="role_staff_l3_adj_create_result_activity" name="Kirim respons hasil aksi (sukses atau gagal)">
+      <bpmn:documentation>Explicit presentation of existing response handling. Preserve success/error status and payload; no extra commit or state change.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_adj_create_result_joined</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_result_to_end</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_result_to_end" sourceRef="role_staff_l3_adj_create_result_activity" targetRef="role_staff_l3_adj_create_done" />
+    <bpmn:exclusiveGateway id="role_staff_l3_adj_create_result_merge" gatewayDirection="Converging">
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_6_prepared</bpmn:incoming>
+      <bpmn:incoming>ApplyAdjustmentReviewDone</bpmn:incoming>
+      <bpmn:incoming>RejectReviewRequestDone</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_result_joined</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="role_staff_l3_adj_create_Flow_6_prepare_result" name="Siapkan hasil cabang">
+      <bpmn:documentation>Hasil mengikuti kondisi cabang yang masuk. Langkah ini memodelkan penyiapan hasil aksi yang sudah ada tanpa menambah aksi bisnis atau perubahan status.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_6</bpmn:incoming>
+      <bpmn:outgoing>role_staff_l3_adj_create_Flow_6_prepared</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_Flow_6_prepared" sourceRef="role_staff_l3_adj_create_Flow_6_prepare_result" targetRef="role_staff_l3_adj_create_result_merge" />
+    <bpmn:sequenceFlow id="role_staff_l3_adj_create_result_joined" sourceRef="role_staff_l3_adj_create_result_merge" targetRef="role_staff_l3_adj_create_result_activity" />
+    <bpmn:serviceTask id="LockReviewRoute" name="Tetapkan jalur review adjustment">
+      <bpmn:documentation>Setelah snapshot saldo disimpan, hitung total selisih absolut |counted quantity - snapshot quantity| semua baris adjustment. Total di bawah ambang review mendapat jalur STANDARD; total yang mencapai ambang mendapat SENIOR. Simpan jalur untuk ID adjustment yang sama dalam transaksi pembuatan DRAFT. Perubahan ambang berikutnya hanya berlaku pada adjustment baru.</bpmn:documentation>
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_4</bpmn:incoming>
+      <bpmn:outgoing>ReviewRouteLocked</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="ReturnAdjustmentReceipt" name="Konfirmasi adjustment DRAFT">
+      <bpmn:incoming>role_staff_l3_adj_create_Flow_5</bpmn:incoming>
+      <bpmn:outgoing>ContinueToReview</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:userTask id="RequestAdjustmentReview" name="Kirim keputusan review adjustment">
+      <bpmn:documentation>Ini request approve atau reject untuk adjustment yang sama setelah disubmit, dan dapat datang setelah transaksi pembuatan selesai.</bpmn:documentation>
+      <bpmn:incoming>ContinueToReview</bpmn:incoming>
+      <bpmn:outgoing>ReadReviewRoute</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="LoadReviewRoute" name="Cek hak dari jalur adjustment">
+      <bpmn:documentation>Pada request approve atau reject, baca jalur adjustment yang sama sebelum mutasi. Jalur STANDARD boleh direview Supervisor atau Super Admin; SENIOR hanya oleh Super Admin. Ambang yang berubah tidak mengubah jalur yang sudah tersimpan. Pertahankan pemeriksaan status SUBMITTED, versi, self-review, alasan reject, dan snapshot saldo saat approve.</bpmn:documentation>
+      <bpmn:incoming>ReadReviewRoute</bpmn:incoming>
+      <bpmn:outgoing>ReviewRouteLoaded</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="ReviewRouteDecision" name="Review diizinkan?" gatewayDirection="Diverging" default="ReviewRouteDenied">
+      <bpmn:incoming>ReviewRouteLoaded</bpmn:incoming>
+      <bpmn:outgoing>ReviewRouteAllowed</bpmn:outgoing>
+      <bpmn:outgoing>ReviewRouteDenied</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="ApplyAdjustmentReview" name="Proses approve atau reject">
+      <bpmn:incoming>ReviewRouteAllowed</bpmn:incoming>
+      <bpmn:outgoing>ApplyAdjustmentReviewDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="RejectReviewRequest" name="Tolak request review">
+      <bpmn:documentation>Jika jalur kosong, tidak valid, atau role peninjau tidak cocok dengan jalur, tolak request review tanpa mengubah status, versi, reviewer, alasan, atau audit adjustment.</bpmn:documentation>
+      <bpmn:incoming>ReviewRouteDenied</bpmn:incoming>
+      <bpmn:outgoing>RejectReviewRequestDone</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="ApplyAdjustmentReviewDone" sourceRef="ApplyAdjustmentReview" targetRef="role_staff_l3_adj_create_result_merge" />
+    <bpmn:sequenceFlow id="RejectReviewRequestDone" sourceRef="RejectReviewRequest" targetRef="role_staff_l3_adj_create_result_merge" />
+    <bpmn:sequenceFlow id="ReviewRouteLocked" sourceRef="LockReviewRoute" targetRef="role_staff_l3_adj_create_effect1" />
+    <bpmn:sequenceFlow id="ContinueToReview" sourceRef="ReturnAdjustmentReceipt" targetRef="RequestAdjustmentReview" name="Review berikutnya" />
+    <bpmn:sequenceFlow id="ReadReviewRoute" sourceRef="RequestAdjustmentReview" targetRef="LoadReviewRoute" />
+    <bpmn:sequenceFlow id="ReviewRouteLoaded" sourceRef="LoadReviewRoute" targetRef="ReviewRouteDecision" />
+    <bpmn:sequenceFlow id="ReviewRouteAllowed" sourceRef="ReviewRouteDecision" targetRef="ApplyAdjustmentReview" name="Ya">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">(jalur tersimpan = STANDARD dan role Supervisor atau Super Admin) atau (jalur tersimpan = SENIOR dan role Super Admin); syarat review lain lolos</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ReviewRouteDenied" sourceRef="ReviewRouteDecision" targetRef="RejectReviewRequest" name="Tidak" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collab_role_staff_l3_adj_create">
+    <bpmn:participant id="Pool_role_staff_l3_adj_create" name="Simple ERP" processRef="Process_role_staff_l3_adj_create" />
+  </bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="StructuralDiagram">
+    <bpmndi:BPMNPlane id="StructuralPlane" bpmnElement="Collab_role_staff_l3_adj_create">
+      <bpmndi:BPMNShape id="Pool_role_staff_l3_adj_create_di" bpmnElement="Pool_role_staff_l3_adj_create" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="2795" height="670" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_adj_create_0_di" bpmnElement="Lane_role_staff_l3_adj_create_0" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_role_staff_l3_adj_create_1_di" bpmnElement="Lane_role_staff_l3_adj_create_1" isHorizontal="true">
+        <dc:Bounds x="50" y="190" width="2765" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AdjustmentReviewer_di" bpmnElement="AdjustmentReviewer" isHorizontal="true">
+        <dc:Bounds x="50" y="560" width="2765" height="150" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_start_di" bpmnElement="role_staff_l3_adj_create_start">
+        <dc:Bounds x="90" y="95.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46.0" y="144.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_input_di" bpmnElement="role_staff_l3_adj_create_input">
+        <dc:Bounds x="205" y="73.5" width="180" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_check_di" bpmnElement="role_staff_l3_adj_create_check">
+        <dc:Bounds x="430" y="317.5" width="205" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_valid_di" bpmnElement="role_staff_l3_adj_create_valid" isMarkerVisible="true">
+        <dc:Bounds x="690" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="657" y="403" width="124" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_effect0_di" bpmnElement="role_staff_l3_adj_create_effect0">
+        <dc:Bounds x="800" y="317.5" width="175" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_effect1_di" bpmnElement="role_staff_l3_adj_create_effect1">
+        <dc:Bounds x="1205" y="317.5" width="150" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_done_di" bpmnElement="role_staff_l3_adj_create_done">
+        <dc:Bounds x="2710" y="339.0" width="42.0" height="42.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2666.0" y="388.0" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_result_activity_di" bpmnElement="role_staff_l3_adj_create_result_activity">
+        <dc:Bounds x="2460" y="317.5" width="178" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_result_merge_di" bpmnElement="role_staff_l3_adj_create_result_merge" isMarkerVisible="true">
+        <dc:Bounds x="2355" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2317.5" y="394.5" width="130" height="31" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="role_staff_l3_adj_create_Flow_6_prepare_result_di" bpmnElement="role_staff_l3_adj_create_Flow_6_prepare_result">
+        <dc:Bounds x="990" y="207.5" width="176" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LockReviewRoute_di" bpmnElement="LockReviewRoute">
+        <dc:Bounds x="1010" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReturnAdjustmentReceipt_di" bpmnElement="ReturnAdjustmentReceipt">
+        <dc:Bounds x="1390" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RequestAdjustmentReview_di" bpmnElement="RequestAdjustmentReview">
+        <dc:Bounds x="1585" y="592.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LoadReviewRoute_di" bpmnElement="LoadReviewRoute">
+        <dc:Bounds x="1780" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReviewRouteDecision_di" bpmnElement="ReviewRouteDecision" isMarkerVisible="true">
+        <dc:Bounds x="1990" y="332.5" width="55.0" height="55.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1950" y="278" width="135" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApplyAdjustmentReview_di" bpmnElement="ApplyAdjustmentReview">
+        <dc:Bounds x="2100" y="317.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RejectReviewRequest_di" bpmnElement="RejectReviewRequest">
+        <dc:Bounds x="2100" y="440.5" width="160" height="85.0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_0_di" bpmnElement="role_staff_l3_adj_create_Flow_0">
+        <di:waypoint x="132.0" y="116.0" />
+        <di:waypoint x="205" y="116.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_1_di" bpmnElement="role_staff_l3_adj_create_Flow_1">
+        <di:waypoint x="385" y="116.0" />
+        <di:waypoint x="412" y="116" />
+        <di:waypoint x="412" y="360" />
+        <di:waypoint x="430" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_2_di" bpmnElement="role_staff_l3_adj_create_Flow_2">
+        <di:waypoint x="635" y="360.0" />
+        <di:waypoint x="690" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_3_di" bpmnElement="role_staff_l3_adj_create_Flow_3">
+        <di:waypoint x="745.0" y="360.0" />
+        <di:waypoint x="800" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="750" y="320" width="45" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_4_di" bpmnElement="role_staff_l3_adj_create_Flow_4">
+        <di:waypoint x="975" y="360.0" />
+        <di:waypoint x="1010" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_5_di" bpmnElement="role_staff_l3_adj_create_Flow_5">
+        <di:waypoint x="1355" y="360.0" />
+        <di:waypoint x="1390" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_6_di" bpmnElement="role_staff_l3_adj_create_Flow_6">
+        <di:waypoint x="717.5" y="332.5" />
+        <di:waypoint x="717.5" y="250" />
+        <di:waypoint x="990" y="250.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="735" y="210" width="245" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_result_to_end_di" bpmnElement="role_staff_l3_adj_create_result_to_end">
+        <di:waypoint x="2638" y="360.0" />
+        <di:waypoint x="2710" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_Flow_6_prepared_di" bpmnElement="role_staff_l3_adj_create_Flow_6_prepared">
+        <di:waypoint x="1166" y="250.0" />
+        <di:waypoint x="2382.5" y="250" />
+        <di:waypoint x="2382.5" y="332.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="role_staff_l3_adj_create_result_joined_di" bpmnElement="role_staff_l3_adj_create_result_joined">
+        <di:waypoint x="2410.0" y="360.0" />
+        <di:waypoint x="2460" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ApplyAdjustmentReviewDone_di" bpmnElement="ApplyAdjustmentReviewDone">
+        <di:waypoint x="2260" y="360.0" />
+        <di:waypoint x="2355" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="RejectReviewRequestDone_di" bpmnElement="RejectReviewRequestDone">
+        <di:waypoint x="2260" y="483.0" />
+        <di:waypoint x="2382.5" y="483" />
+        <di:waypoint x="2382.5" y="387.5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRouteLocked_di" bpmnElement="ReviewRouteLocked">
+        <di:waypoint x="1170" y="360.0" />
+        <di:waypoint x="1205" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ContinueToReview_di" bpmnElement="ContinueToReview">
+        <di:waypoint x="1550" y="360.0" />
+        <di:waypoint x="1567" y="360" />
+        <di:waypoint x="1567" y="635" />
+        <di:waypoint x="1585" y="635.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1395" y="465" width="165" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReadReviewRoute_di" bpmnElement="ReadReviewRoute">
+        <di:waypoint x="1745" y="635.0" />
+        <di:waypoint x="1762" y="635" />
+        <di:waypoint x="1762" y="360" />
+        <di:waypoint x="1780" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRouteLoaded_di" bpmnElement="ReviewRouteLoaded">
+        <di:waypoint x="1940" y="360.0" />
+        <di:waypoint x="1990" y="360.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRouteAllowed_di" bpmnElement="ReviewRouteAllowed">
+        <di:waypoint x="2045.0" y="360.0" />
+        <di:waypoint x="2100" y="360.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2048" y="317" width="50" height="35" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ReviewRouteDenied_di" bpmnElement="ReviewRouteDenied">
+        <di:waypoint x="2017.5" y="387.5" />
+        <di:waypoint x="2017.5" y="483" />
+        <di:waypoint x="2100" y="483.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2023" y="445" width="78" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
