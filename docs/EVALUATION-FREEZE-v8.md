@@ -171,3 +171,9 @@ fix found during the campaign becomes v9 with its own held-out cases. A
 reference correction is allowed only before any result of that case is read
 (runs may already exist; scoring is automatic and is not opened before the
 review) and is recorded here with its reason.
+
+On 9 December 2026, after `test-v8` finished, Haqi asked for its results
+before reviewing the references of `skip-master-status-holdout` and
+`nfc-ap-invoice-holdout`. The `test-v8` scores were read at 17:10; the
+references of all four held-out cases are therefore locked as committed in
+`c854919`, and no correction is allowed from here on.
