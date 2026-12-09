@@ -111,6 +111,7 @@ func (e FocusedEngine) reviseFocusedPlan(ctx context.Context, id string, s *Agen
 			}
 		}
 	}
+	adoptCalledTargets(s, child)
 	s.Revisions++
 	s.Role = Reviewer
 	s.ProgressMessage = "Checking the targeted correction; no additional revision loop is allowed."

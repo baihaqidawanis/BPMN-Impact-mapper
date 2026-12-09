@@ -309,9 +309,7 @@ func (e FocusedEngine) Run(ctx context.Context, id string, original EvidenceBund
 			s.Turns += child.Turns
 			s.Tools += child.Tools
 			s.Revisions += child.Revisions
-			for _, target := range child.ProductionCalledTargets {
-				s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, target)
-			}
+			adoptCalledTargets(&s, child)
 			for _, o := range child.Observations {
 				o.Request.ChangeIndex = i
 				s.Observations = append(s.Observations, o)

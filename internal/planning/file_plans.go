@@ -777,6 +777,7 @@ func (e FocusedEngine) planFileTarget(ctx context.Context, id string, s *AgentSe
 	}
 	for _, p := range child.Draft {
 		if p.ChangeType == primary.ChangeType && p.ElementID == primary.ElementID && p.File == primary.File && p.Symbol == primary.Symbol {
+			adoptCalledTargets(s, child)
 			plan := p
 			return &plan, nil
 		}

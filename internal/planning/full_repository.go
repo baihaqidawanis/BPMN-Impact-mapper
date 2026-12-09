@@ -384,6 +384,7 @@ func (e FullRepositoryEngine) Run(ctx context.Context, id string, original Evide
 		}
 		if batch.Status == "COMPLETE" {
 			s.Draft = append(s.Draft, batch.Draft...)
+			adoptCalledTargets(&s, batch)
 		} else if len(batch.Draft) > 0 {
 			issues = append(issues, fmt.Sprintf("Planning batch %d draft withheld because reviewer approval is incomplete; inspect its checkpoint.", batchIndex+1))
 		}

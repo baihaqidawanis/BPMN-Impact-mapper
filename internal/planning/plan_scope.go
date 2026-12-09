@@ -121,6 +121,16 @@ func appendCalledTarget(list []CalledTarget, target CalledTarget) []CalledTarget
 	return append(list, target)
 }
 
+// adoptCalledTargets keeps the production-reach facts a child session recorded
+// when its plans were validated. The run that takes those plans over exports
+// them later without an import graph, so without the facts the export rejects
+// a plan the child accepted.
+func adoptCalledTargets(s *AgentSession, child AgentSession) {
+	for _, target := range child.ProductionCalledTargets {
+		s.ProductionCalledTargets = appendCalledTarget(s.ProductionCalledTargets, target)
+	}
+}
+
 func normalizeScopePath(p string) string {
 	return strings.ToLower(strings.TrimPrefix(path.Clean(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")), "./"))
 }

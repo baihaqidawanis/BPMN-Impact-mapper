@@ -260,6 +260,7 @@ func (e FocusedEngine) consolidateSameFilePlans(ctx context.Context, id string, 
 			continue
 		}
 		s.Draft[canon] = merged
+		adoptCalledTargets(s, child)
 		for _, i := range idx {
 			if i != canon {
 				s.Draft[i] = consolidatedPointer(s.Draft[i], merged, title(merged))

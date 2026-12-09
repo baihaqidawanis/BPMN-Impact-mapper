@@ -385,3 +385,54 @@ func TestFileGroupKeepsEvidenceTheAnalystCited(t *testing.T) {
 		t.Fatalf("expected store plan, store pointer and test plan, got %v", planKeys(s.Draft))
 	}
 }
+
+// reachingTools adds import-graph facts to readingSourceTools: an entry point
+// reaches every production file.
+type reachingTools struct{ readingSourceTools }
+
+func (reachingTools) ProductionReach(file string) (bool, bool) { return !isTestSourcePath(file), true }
+func (reachingTools) TestReach(string) (map[string]bool, bool) { return nil, false }
+
+// A Planner child validates a domain plan of an invisible switch with the
+// import graph. The run keeps that reach fact, so the session it stores, which
+// holds no import graph, still exports the plan.
+func TestFileGroupedPlanKeepsChildReachFactsForExport(t *testing.T) {
+	file := "backend/internal/orders/domain/order.go"
+	cand := Candidate{File: file, Symbol: "Order.Review", Module: "backend", Layer: "domain", SuggestedAction: domain.ActionVerify,
+		Evidence: []EvidenceItem{{ID: "ev-d", Type: "SOURCE_TOOL", Location: file + ":40", Excerpt: "func (o *Order) Review(approve bool) error {"}}}
+	bundle := EvidenceBundle{Version: BundleVersion, AnalysisID: "analysis-reach", InputFingerprint: "fp-reach", ProcessContext: fixtureServerSwitchProcessContext(),
+		Changes: []ChangeInput{{ChangeType: domain.AddGateway, ElementID: "prodGw", ElementName: "Any inactive product?",
+			After: &ElementInput{ID: "prodGw", Type: "exclusiveGateway", Name: "Any inactive product?"}, Candidates: []Candidate{cand}}}}
+	bundle.ContextID, _ = ComputeContextID(bundle)
+	if !hasInvisibleSwitch(bundle.ProcessContext) {
+		t.Fatal("fixture must hold an invisible switch")
+	}
+	var feedback []string
+	e := FocusedEngine{UltraLight: true, Strategy: StrategyStandard, Model: fileGroupedModel(&feedback, map[string][][]Candidate{}, false),
+		Tools: reachingTools{readingSourceTools{"reach-facts"}}, Store: memorySessions{}}
+	s, err := e.Run(context.Background(), "reach-facts", bundle)
+	if err != nil {
+		t.Fatalf("run failed: %v (%v)", err, s.Feedback)
+	}
+	planned := false
+	for _, p := range s.Draft {
+		planned = planned || (p.File == file && p.Action == domain.ActionModify)
+	}
+	if !planned {
+		t.Fatalf("the Planner child's domain plan must enter the run: %v", planKeys(s.Draft))
+	}
+	if !(sessionCallerCatalog{targets: s.ProductionCalledTargets}).HasProductionCaller(file, "Order.Review") {
+		t.Fatalf("run lost the reach fact its Planner child recorded: %+v", s.ProductionCalledTargets)
+	}
+	partial, err := s.PartialPlan()
+	if err != nil {
+		t.Fatalf("partial export failed: %v", err)
+	}
+	exported := false
+	for _, p := range partial.Plans {
+		exported = exported || p.File == file
+	}
+	if !exported {
+		t.Fatalf("export withheld the domain plan the run accepted: %v", partial.ReviewIssues)
+	}
+}
