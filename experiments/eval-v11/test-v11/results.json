@@ -1,0 +1,294 @@
+{
+ "runs": [
+  {
+   "run": "1",
+   "case": "skip-adj-cancel-repeat-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "76ed0d6a7c5daa7b4e71f5173d72ccee",
+   "session_id": "3555cd61d889bdfa83080058c44bf8c8",
+   "plan_id": "0fbf6aa62feff39400e0a8218f623d74",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "196161",
+   "started_at": "2026-12-10T03:15:59",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "skip_invisible_bypass"
+   ],
+   "files": {
+    "precision": 0.6667,
+    "recall": 1,
+    "f1": 0.8,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 1,
+    "false_negatives": 0,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [
+     "backend/internal/inventory/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ],
+    "false_positive_files": [
+     "frontend/features/purchasing/purchase-order-panel.tsx"
+    ],
+    "false_negative_files": []
+   }
+  },
+  {
+   "run": "2",
+   "case": "switch-adj-reverse-approver-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "647b8bfa9ae11c904ab5b96f01f1bc16",
+   "session_id": "b0f91500c3be327ed7eb9fcf4bef4c58",
+   "plan_id": "8924ae0c76e21cb58ede3f9a6f5b529b",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "123222",
+   "started_at": "2026-12-10T03:21:39",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "switch_invisible_branch"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [
+     "backend/internal/inventory/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ],
+    "false_positive_files": [],
+    "false_negative_files": []
+   }
+  },
+  {
+   "run": "3",
+   "case": "redo-pr-create-duplicate-product-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "0ce3c136c83a7714f5ebe33ebf46ceaf",
+   "session_id": "dc880be73a7fd241d4e09886f830234f",
+   "plan_id": "0900a44aaa90689f1106666ce1fb7ac4",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "207805",
+   "started_at": "2026-12-10T03:25:49",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "redo_invisible_loop"
+   ],
+   "files": {
+    "precision": 0,
+    "recall": 0,
+    "f1": 0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 1,
+    "false_negatives": 2,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [],
+    "false_positive_files": [
+     "frontend/features/sales/delivery-panel.tsx"
+    ],
+    "false_negative_files": [
+     "backend/internal/purchasing/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ]
+   }
+  },
+  {
+   "run": "4",
+   "case": "redo-gr-cancel-reason-length-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "b97a06089a1249ae22aa62e4a595237f",
+   "session_id": "caac9404607bb782ab84646b0eca2de6",
+   "plan_id": "dc6edf6485fc1f7dc80edc1a4b814045",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "177349",
+   "started_at": "2026-12-10T03:31:39",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "redo_invisible_loop"
+   ],
+   "files": {
+    "precision": 0,
+    "recall": 0,
+    "f1": 0,
+    "mandatory_found": false,
+    "true_positives": 0,
+    "false_positives": 1,
+    "false_negatives": 2,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [],
+    "false_positive_files": [
+     "frontend/features/purchasing/purchase-request-panel.tsx"
+    ],
+    "false_negative_files": [
+     "backend/internal/purchasing/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ]
+   }
+  },
+  {
+   "run": "5",
+   "case": "switch-pr-copy-active-lines-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "be35cf4b0be0ff3b0d1e1da9aac2d22c",
+   "session_id": "3da86df1d59457eab55e8f9908af599f",
+   "plan_id": "c20c63aa8820eb558096b833078b305c",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "167258",
+   "started_at": "2026-12-10T03:36:17",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "switch_invisible_branch"
+   ],
+   "files": {
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [
+     "backend/internal/purchasing/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ],
+    "false_positive_files": [],
+    "false_negative_files": []
+   }
+  },
+  {
+   "run": "6",
+   "case": "nfc-po-convert-issue-route-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "d0f808109709d8de97620fec1a7c3873",
+   "session_id": "d3f28ae818ac7e5b9771b60ec84d1b35",
+   "plan_id": "637e8599695d601eb4c47c58ebdcf675",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "518551",
+   "started_at": "2026-12-10T03:40:58",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "nfc_stored_route"
+   ],
+   "files": {
+    "precision": 0.5,
+    "recall": 1,
+    "f1": 0.6667,
+    "mandatory_found": true,
+    "true_positives": 2,
+    "false_positives": 2,
+    "false_negatives": 0,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [
+     "backend/internal/purchasing/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ],
+    "false_positive_files": [
+     "backend/internal/purchasing/adapter/http/handler.go",
+     "backend/internal/purchasing/adapter/http/handler_test.go"
+    ],
+    "false_negative_files": []
+   }
+  },
+  {
+   "run": "7",
+   "case": "nfc-gr-post-reverse-route-holdout",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "954b958f8a368673227796a39c14cb8e",
+   "session_id": "b287b9e41cc347c8323b9e7b90a3fd9e",
+   "plan_id": "095ca6b56765ef2d1acaa41c575dcebe",
+   "status": "NEEDS_REVIEW",
+   "active_ms": "541316",
+   "started_at": "2026-12-10T03:51:29",
+   "note": "Review finished. Model approval is not independent validation.",
+   "problems": [],
+   "detectors": [
+    "nfc_stored_route"
+   ],
+   "files": {
+    "precision": 0.25,
+    "recall": 0.5,
+    "f1": 0.3333,
+    "mandatory_found": false,
+    "true_positives": 1,
+    "false_positives": 3,
+    "false_negatives": 1,
+    "new_files": []
+   },
+   "file_lists": {
+    "true_positive_files": [
+     "backend/internal/purchasing/adapter/postgres/store.go"
+    ],
+    "false_positive_files": [
+     "backend/internal/inventory/adapter/postgres/store.go",
+     "backend/internal/sales/adapter/postgres/store.go",
+     "backend/test/integration/operations_test.go"
+    ],
+    "false_negative_files": [
+     "backend/test/integration/finance_test.go"
+    ]
+   }
+  },
+  {
+   "run": "8",
+   "case": "unchanged-master-list-control",
+   "mode": "on",
+   "seed": "42",
+   "analysis_id": "2f07586a980fd2c6ae2160cc39feed6f",
+   "session_id": "",
+   "plan_id": "",
+   "status": "NO_CHANGE",
+   "active_ms": "",
+   "started_at": "2026-12-10T04:02:34",
+   "note": "Diff reported no BPMN change; planning was not started.",
+   "problems": [],
+   "detectors": [],
+   "files": {
+    "control": true,
+    "no_plan": false,
+    "false_edit": false,
+    "false_positive_files": [],
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "mandatory_found": true,
+    "true_positives": 0,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "new_files": [],
+    "no_change": true
+   }
+  }
+ ],
+ "tests": {}
+}

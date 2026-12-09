@@ -1,0 +1,9 @@
+run,case,mode,seed,analysis_id,session_id,plan_id,status,active_ms,started_at,note
+1,skip-adj-cancel-repeat-holdout,on,42,76ed0d6a7c5daa7b4e71f5173d72ccee,3555cd61d889bdfa83080058c44bf8c8,0fbf6aa62feff39400e0a8218f623d74,NEEDS_REVIEW,196161,2026-12-10T03:15:59,Review finished. Model approval is not independent validation.
+2,switch-adj-reverse-approver-holdout,on,42,647b8bfa9ae11c904ab5b96f01f1bc16,b0f91500c3be327ed7eb9fcf4bef4c58,8924ae0c76e21cb58ede3f9a6f5b529b,NEEDS_REVIEW,123222,2026-12-10T03:21:39,Review finished. Model approval is not independent validation.
+3,redo-pr-create-duplicate-product-holdout,on,42,0ce3c136c83a7714f5ebe33ebf46ceaf,dc880be73a7fd241d4e09886f830234f,0900a44aaa90689f1106666ce1fb7ac4,NEEDS_REVIEW,207805,2026-12-10T03:25:49,Review finished. Model approval is not independent validation.
+4,redo-gr-cancel-reason-length-holdout,on,42,b97a06089a1249ae22aa62e4a595237f,caac9404607bb782ab84646b0eca2de6,dc6edf6485fc1f7dc80edc1a4b814045,NEEDS_REVIEW,177349,2026-12-10T03:31:39,Review finished. Model approval is not independent validation.
+5,switch-pr-copy-active-lines-holdout,on,42,be35cf4b0be0ff3b0d1e1da9aac2d22c,3da86df1d59457eab55e8f9908af599f,c20c63aa8820eb558096b833078b305c,NEEDS_REVIEW,167258,2026-12-10T03:36:17,Review finished. Model approval is not independent validation.
+6,nfc-po-convert-issue-route-holdout,on,42,d0f808109709d8de97620fec1a7c3873,d3f28ae818ac7e5b9771b60ec84d1b35,637e8599695d601eb4c47c58ebdcf675,NEEDS_REVIEW,518551,2026-12-10T03:40:58,Review finished. Model approval is not independent validation.
+7,nfc-gr-post-reverse-route-holdout,on,42,954b958f8a368673227796a39c14cb8e,b287b9e41cc347c8323b9e7b90a3fd9e,095ca6b56765ef2d1acaa41c575dcebe,NEEDS_REVIEW,541316,2026-12-10T03:51:29,Review finished. Model approval is not independent validation.
+8,unchanged-master-list-control,on,42,2f07586a980fd2c6ae2160cc39feed6f,,,NO_CHANGE,,2026-12-10T04:02:34,Diff reported no BPMN change; planning was not started.
