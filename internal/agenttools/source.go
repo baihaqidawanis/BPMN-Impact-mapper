@@ -29,16 +29,23 @@ type Snapshot struct {
 	lexical   *retrieval.BM25
 	warnings  []string
 
-	schemaOnce sync.Once
-	schema     []planning.SchemaTable
-	httpOnce   sync.Once
-	httpErrors []planning.HTTPErrorContract
-	goOnce     sync.Once
-	goMembers  *planning.GoMemberIndex
-	identOnce  sync.Once
-	idents     map[string]bool
-	reachOnce  sync.Once
-	reachIdx   *reachIndex
+	schemaOnce  sync.Once
+	schema      []planning.SchemaTable
+	httpOnce    sync.Once
+	httpErrors  []planning.HTTPErrorContract
+	goOnce      sync.Once
+	goMembers   *planning.GoMemberIndex
+	identOnce   sync.Once
+	idents      map[string]bool
+	reachOnce   sync.Once
+	reachIdx    *reachIndex
+	scriptOnce  sync.Once
+	scriptIdx   *scriptIndex
+	callOnce    sync.Once
+	callNames   map[string]map[string]bool // Go test file -> names it calls
+	wiringNames map[string]bool            // names a package main calls
+	declOnce    sync.Once
+	declNames   map[string][]string // Go production file -> functions and methods it declares
 }
 
 func digest(v any) string {

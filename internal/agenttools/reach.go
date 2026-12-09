@@ -1,12 +1,15 @@
 package agenttools
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/baihaqidawan/bpmn-impact-mapper/internal/planning"
 )
 
 // reachIndex holds the Go import graph of the snapshot: which package each
@@ -190,13 +193,20 @@ func (s *Snapshot) ProductionReach(file string) (reached, known bool) {
 	return false, true
 }
 
-// TestReach lists the production Go files a Go test can reach: the files of
-// its own package and of every package of the snapshot it imports, directly
-// or through the imports of production packages. Known is false for files the
-// Go import graph does not hold and for tests that import no package of the
-// snapshot and have no production file in their own package.
+// TestReach lists the production files a test can reach. For a Go test: the
+// files of its own package and of every package of the snapshot it imports,
+// directly or through the imports of production packages. For a JavaScript or
+// TypeScript test: the non-test scripts it imports, directly or transitively,
+// through relative specifiers and tsconfig path aliases. Known is false for
+// files no import graph holds and for tests that reach no file of the snapshot.
 func (s *Snapshot) TestReach(file string) (map[string]bool, bool) {
-	if s == nil || !isGoTestFile(file) {
+	if s == nil {
+		return nil, false
+	}
+	if isScriptTestFile(file) {
+		return s.scriptTestReach(file)
+	}
+	if !isGoTestFile(file) {
 		return nil, false
 	}
 	r := s.reach()
@@ -232,4 +242,150 @@ func (s *Snapshot) TestReach(file string) (map[string]bool, bool) {
 		return nil, false
 	}
 	return reached, true
+}
+
+// TestsReaching lists, in path order, the tests whose static import reach
+// holds a production file (TestReach), with the facts a planner ranks them
+// by: whether the test belongs to the file's package or imports it directly
+// (a script test: imports the file itself), how many production files it
+// reaches, and which functions and methods declared in the file a Go test
+// calls by name.
+func (s *Snapshot) TestsReaching(file string) []planning.ReachingTest {
+	if s == nil || file == "" || isGoTestFile(file) || isScriptTestFile(file) {
+		return nil
+	}
+	r := s.reach()
+	var tests []string
+	for f := range r.dir {
+		if isGoTestFile(f) {
+			tests = append(tests, f)
+		}
+	}
+	if isScriptFile(file) {
+		// A script under a tests directory that other tests import is a
+		// helper, not a test of its own.
+		helpers := map[string]bool{}
+		for f, targets := range s.scripts().imports {
+			if isScriptTestFile(f) {
+				for _, target := range targets {
+					helpers[target] = true
+				}
+			}
+		}
+		for f := range s.files {
+			if isScriptTestFile(f) && !helpers[f] {
+				tests = append(tests, f)
+			}
+		}
+	}
+	sort.Strings(tests)
+	where := map[string][2]string{}
+	for _, a := range s.artifacts {
+		if _, seen := where[a.File]; !seen && a.Module != "" {
+			where[a.File] = [2]string{a.Module, a.Layer}
+		}
+	}
+	var out []planning.ReachingTest
+	for _, t := range tests {
+		reached, known := s.TestReach(t)
+		if !known || !reached[file] {
+			continue
+		}
+		fact := planning.ReachingTest{File: t, Module: where[t][0], Layer: where[t][1], Reach: len(reached)}
+		if isGoTestFile(t) {
+			dir := r.dir[file]
+			fact.Direct = r.dir[t] == dir || r.imports[t][dir]
+			fact.Calls = s.goTestCalls(t, file)
+		} else {
+			for _, target := range s.scripts().imports[t] {
+				if target == file {
+					fact.Direct = true
+				}
+			}
+		}
+		out = append(out, fact)
+	}
+	return out
+}
+
+// goTestCalls lists the functions and methods declared in a Go production
+// file that a Go test calls by name, leaving out the wiring an entry point
+// (package main) also calls, such as a constructor or route registration:
+// calling those alone shows no behaviour of the file under test. Names are
+// not resolved to types, so a method of another type with the same name also
+// counts.
+func (s *Snapshot) goTestCalls(test, file string) []string {
+	s.callOnce.Do(func() {
+		s.callNames = map[string]map[string]bool{}
+		s.wiringNames = map[string]bool{}
+		fset := token.NewFileSet()
+		for f, content := range s.files {
+			if !strings.HasSuffix(f, ".go") {
+				continue
+			}
+			tree, err := parser.ParseFile(fset, f, content, parser.SkipObjectResolution)
+			if err != nil {
+				continue
+			}
+			switch {
+			case isGoTestFile(f):
+				s.callNames[f] = goCallNames(tree)
+			case tree.Name.Name == "main":
+				for name := range goCallNames(tree) {
+					s.wiringNames[name] = true
+				}
+			}
+		}
+	})
+	s.declOnce.Do(func() {
+		s.declNames = map[string][]string{}
+		fset := token.NewFileSet()
+		for f, content := range s.files {
+			if !strings.HasSuffix(f, ".go") || isGoTestFile(f) {
+				continue
+			}
+			tree, err := parser.ParseFile(fset, f, content, parser.SkipObjectResolution)
+			if err != nil {
+				continue
+			}
+			for _, d := range tree.Decls {
+				if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name != "_" && fn.Name.Name != "init" {
+					s.declNames[f] = append(s.declNames[f], fn.Name.Name)
+				}
+			}
+		}
+	})
+	called := s.callNames[test]
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range s.declNames[file] {
+		if called[name] && !s.wiringNames[name] && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// goCallNames lists the names a Go file calls: plain functions, selected
+// functions and methods, and generic instantiations.
+func goCallNames(tree *ast.File) map[string]bool {
+	names := map[string]bool{}
+	ast.Inspect(tree, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			switch fn := call.Fun.(type) {
+			case *ast.Ident:
+				names[fn.Name] = true
+			case *ast.SelectorExpr:
+				names[fn.Sel.Name] = true
+			case *ast.IndexExpr:
+				if id, ok := fn.X.(*ast.Ident); ok {
+					names[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return names
 }
