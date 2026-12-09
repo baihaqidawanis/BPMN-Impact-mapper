@@ -4,6 +4,18 @@ Untuk konteks lengkap, buka [TEAMWORK.md](TEAMWORK.md). Halaman ini memuat check
 
 ## Lanjut dari sini
 
+### 10 Desember 2026 (pagi) · Claude · v11 negatif (F1 0,543), perbaikan v12 di kasus dev v11: 0,881
+
+- **v11 dibekukan dan dijalankan** (`freeze-eval-v11` = `52b8a69`, delapan held-out, seed 42). Rata-rata F1 tujuh kasus **0,543** (P 0,488, R 0,643), di bawah 0,626, jadi v11 dilaporkan negatif. Kontrol NO_CHANGE. Per kasus: switch 1,00 dan 1,00, skip 0,80, NFC 0,67 dan 0,33, redo 0 dan 0. Dua perubahan terakhir v11 (`5aba774`, `954f3f5`) membaca source pasangan file domain dan tesnya; di dev redo v10 naik dari 0 ke 1,00. Rincian di [EVALUATION-FREEZE-v11.md](../docs/EVALUATION-FREEZE-v11.md) dan [results.md](../experiments/eval-v11/test-v11/results.md). Turunnya NFC dev v10 ke 0,40 berasal dari varians model: input Analyst dan Planner identik byte demi byte dengan run v10.
+- **Perbaikan v12** (Haqi setuju memakai kasus v11 sebagai dev dulu; semua generik dan diuji ulang pada 38 sesi tersimpan v8 sampai v11):
+  - `9fc7e2c`: pada redo yang kondisinya bukan versi usang, bila jendela `inspect_source` menyebar ke beberapa fungsi dan tidak menempel ke seed, fungsi yang menjadi seed dibaca langsung. Replay: 5 bacaan file acuan, 1 kandidat WEAK di luar acuan.
+  - `d055c16`: edit file Go ber-SQL ditolak bila rencananya menyebut tabel skema yang tidak pernah disebut file itu. Replay: 3 dari 270 rencana ditolak, ketiganya FP store lintas modul.
+  - `7745404`: edit file Go ditolak bila rencananya hanya menyebut fungsi yang dideklarasikan file lain. Replay: 2 ditolak, keduanya FP (handler NFC v11, store purchasing v8).
+  - `967ab4a`: panel frontend yang tidak memanggil fungsi yang direncanakan diturunkan ke WEAK bila ada file script lain di repo yang memanggilnya. Replay: 6 panel salah pilih diturunkan, tidak ada file acuan.
+- **Run dev v12** (binary HEAD `967ab4a`, `.data/dev-v12c`, kasus v11): skip 0,67, switch 1,00 dan 1,00, redo 1,00 dan 1,00, NFC 1,00 dan 0,50. Rata-rata **0,881**, gabungan 12 TP, 1 FP, 2 FN. Angka ini dev, bukan held-out.
+- **Belum ditangani:** pada skip, `operations_test.go` menempel ke perubahan yang menunjuk store purchasing (NO_ACTION) dan tidak dipasangkan ulang ke perubahan yang mengedit store inventory. Pada NFC gr-reverse, integrasi `finance_test.go` (satu-satunya tes yang memanggil `ReverseReceipt`) tetap VERIFY karena tidak punya bukti source, dan `operations_test.go` menjadi FP. Memberi bukti panggilan ke tes yang sudah RELEVANT sudah dicoba di replay: 2 file acuan berbanding 5 di luar acuan, jadi tidak dipakai.
+- **Lanjut dari sini:** untuk klaim v12 perlu held-out baru dari proses Level 3 yang belum dipakai. Kasusnya ditulis setelah perubahan kode, dan urutan ini dicatat sebagai keterbatasan di freeze doc v12. Lalu protokol v18, freeze, dan run satu seed. Rubrik E3 v5 dan pembaruan buku masih menunggu izin Haqi.
+
 ### 10 Desember 2026 (dini hari) · Claude · hasil v10: F1 0,626, add-task dan add-gateway 0,767
 
 - **Sepuluh run v10 selesai** (seed 42, semua valid, kontrol NO_CHANGE tanpa false edit). F1 per kasus: add-task adj-review-note 1,00, add-task master-create-audit 1,00, add-task ap-invoice-void-confirm 0,67, add-gateway ap-payment-void-period 0,67, add-gateway master-code-format 0,50, skip 1,00, nfc 0,80, redo 0,00, switch 0,00. Rata-rata sembilan kasus P 0,667, R 0,667, F1 **0,626** (gabungan 13 TP, 8 FP, 6 FN). Menurut aturan yang dikunci, v10 dilaporkan sebagai hasil negatif (di bawah 0,700). Lima kasus add-task dan add-gateway rata-rata **0,767** (v9: 0,45); empat kasus pola 0,45 (v9: 0,825). Rincian: bagian Result di [EVALUATION-FREEZE-v10.md](../docs/EVALUATION-FREEZE-v10.md) dan [results.md](../experiments/eval-v10/test-v10/results.md).
